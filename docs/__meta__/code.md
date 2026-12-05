@@ -305,7 +305,8 @@ member that specializes another adds a further segment:
 ```
 
 The groups in use are `principle-*` (universal principles), `tf-*` (how the provider models Terraform
-resources, data sources and attributes), and `go-*` (language conventions). A
+resources, data sources and attributes), `go-*` (language conventions), and `tests-*` (how tests are
+written). A
 code rule that fits none of them is standalone, and a new group is created by writing its first member.
 
 ### A Prefix Names The Subject, Not The Language
