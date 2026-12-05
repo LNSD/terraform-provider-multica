@@ -54,7 +54,7 @@ return diags.Append(resp.State.Set(ctx, toModel(must(r.client.GetWidget(ctx, id)
 // ✅ Good — each step reads, fails and reports on its own line
 widget, err := r.client.GetWidget(ctx, id)
 if err != nil {
-	resp.Diagnostics.AddError("Reading widget failed", err.Error())
+	resp.Diagnostics.AddError("Unable to read widget", err.Error())
 	return
 }
 state := toModel(widget)

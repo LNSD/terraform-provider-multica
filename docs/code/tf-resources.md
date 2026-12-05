@@ -40,7 +40,7 @@ diagnostic.
 // ❌ Bad — a deleted object fails every plan until someone edits the state by hand
 widget, err := r.client.GetWidget(ctx, state.ID.ValueString())
 if err != nil {
-	resp.Diagnostics.AddError("Reading widget failed", err.Error())
+	resp.Diagnostics.AddError("Unable to read widget", err.Error())
 	return
 }
 ```
@@ -53,7 +53,7 @@ if errors.Is(err, client.ErrNotFound) {
 	return
 }
 if err != nil {
-	resp.Diagnostics.AddError("Reading widget failed", err.Error())
+	resp.Diagnostics.AddError("Unable to read widget", err.Error())
 	return
 }
 ```

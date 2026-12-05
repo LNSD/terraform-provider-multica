@@ -23,14 +23,14 @@ if err == nil {
 	state := toModel(agent)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 } else {
-	resp.Diagnostics.AddError("Reading agent failed", err.Error())
+	resp.Diagnostics.AddError("Unable to read agent", err.Error())
 }
 ```
 
 ```go
 // ✅ Good — the error exits, the normal path reads straight down
 if err != nil {
-	resp.Diagnostics.AddError("Reading agent failed", err.Error())
+	resp.Diagnostics.AddError("Unable to read agent", err.Error())
 	return
 }
 state := toModel(agent)

@@ -38,13 +38,24 @@ func (self *Client) GetBaseUrl() string
 func (c *Client) BaseURL() string
 ```
 
+## 5. Never Shadow a Builtin or an Import
+
+Do not name a variable or parameter after a predeclared identifier (`len`, `new`, `error`, `string`,
+`copy`) or an imported package (`url`, `path`, `client`): the shadowed name stops working in that scope.
+
 ## Checklist
 
 - [ ] No underscores in Go identifiers; initialisms keep one case
 - [ ] No identifier repeats its package name
 - [ ] Receivers are one or two letters and the same across a type's methods
+- [ ] No identifier shadows a builtin or an imported package
 - [ ] Constructors are `New<Type>`/`New`; field getters carry no `Get` prefix
 
 ## References
 
 - [go-fn-params](go-fn-params.md) - Related: Owns the shape of a function's parameters
+
+## External References
+
+- [Effective Go — Names](https://go.dev/doc/effective_go#names)
+- [Google Go Style Guide — Decisions: Naming](https://google.github.io/styleguide/go/decisions#naming)
