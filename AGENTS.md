@@ -77,7 +77,7 @@ The skills are lorecraft's, copied into `.agents/skills/`; update them from
 ## Checks
 
 - Run `lorecraft check` (or `lc check`) after changing anything under `docs/__meta__/`,
-  `docs/code/`, or `.agents/skills/`. CI runs it too.
+  `docs/code/`, or `.agents/skills/`. CI runs it in the Docs workflow.
 - Run `go build ./...`, `go vet ./...`, and `go test ./...` before you finish.
   Acceptance tests (`TF_ACC=1`) need a running Multica server.
 - Regenerate docs with `go generate ./...` after you change a schema.
