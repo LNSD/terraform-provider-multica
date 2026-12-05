@@ -1,0 +1,32 @@
+package resources
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// providerClient returns the API client the provider hands every resource in
+// Configure. It reports an error when providerData is anything else, which
+// is a bug in the provider.
+func providerClient(providerData any, diags *diag.Diagnostics) *client.Client {
+	multicaClient, ok := providerData.(*client.Client)
+	if !ok {
+		diags.AddError(
+			"Unexpected provider data",
+			fmt.Sprintf("The resource expected a *client.Client and got %T. This is a bug in the provider; please report it.", providerData),
+		)
+		return nil
+	}
+	return multicaClient
+}
+
+// hasSurroundingSpace reports whether value starts or ends with whitespace.
+// The server trims such values, so the state would never match the
+// configuration.
+func hasSurroundingSpace(value string) bool {
+	return strings.TrimSpace(value) != value
+}

@@ -1,0 +1,255 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// labelColorPattern is the form the server stores a color in. The server
+// also accepts upper case and a missing "#", but returns the normalised form,
+// so any other spelling would show a change on every plan.
+var labelColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+var (
+	_ resource.ResourceWithConfigure      = &labelResource{}
+	_ resource.ResourceWithImportState    = &labelResource{}
+	_ resource.ResourceWithValidateConfig = &labelResource{}
+)
+
+// NewLabelResource returns the multica_label resource.
+func NewLabelResource() resource.Resource {
+	return &labelResource{}
+}
+
+// labelResource manages one Multica label.
+type labelResource struct {
+	client *client.Client
+}
+
+// labelModel maps the multica_label schema.
+type labelModel struct {
+	ID           types.String `tfsdk:"id"`
+	ResourceType types.String `tfsdk:"resource_type"`
+	Name         types.String `tfsdk:"name"`
+	Description  types.String `tfsdk:"description"`
+	Color        types.String `tfsdk:"color"`
+}
+
+func (r *labelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_label"
+}
+
+func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "A label in the Multica workspace, attachable to issues, agents or skills.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "UUID of the label. Also the import ID.",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"resource_type": schema.StringAttribute{
+				Description: "What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString("issue"),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"name": schema.StringAttribute{
+				Description: "Name, unique among the workspace's labels of the same resource type. At most 32 characters.",
+				Required:    true,
+			},
+			"description": schema.StringAttribute{
+				Description: "Free-text summary.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+			},
+			"color": schema.StringAttribute{
+				Description: "Color as lower-case hex, for example `#3b82f6`.",
+				Required:    true,
+			},
+		},
+	}
+}
+
+func (r *labelResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	// ProviderData is nil until the provider itself is configured.
+	if req.ProviderData == nil {
+		return
+	}
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *labelResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config labelModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if isKnown(config.ResourceType) {
+		resourceType := config.ResourceType.ValueString()
+		if resourceType != "issue" && resourceType != "agent" && resourceType != "skill" {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("resource_type"),
+				"Invalid label resource type",
+				fmt.Sprintf("The resource type %q is not supported. Use \"issue\", \"agent\" or \"skill\".", resourceType),
+			)
+		}
+	}
+
+	if isKnown(config.Name) && hasSurroundingSpace(config.Name.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("name"),
+			"Invalid label name",
+			fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", config.Name.ValueString()),
+		)
+	}
+	if isKnown(config.Description) && hasSurroundingSpace(config.Description.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("description"),
+			"Invalid label description",
+			"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.",
+		)
+	}
+
+	if isKnown(config.Color) && !labelColorPattern.MatchString(config.Color.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("color"),
+			"Invalid label color",
+			fmt.Sprintf("The color %q is not a lower-case hex color. Write it as \"#\" and six digits 0-9 or a-f, for example \"#3b82f6\".", config.Color.ValueString()),
+		)
+	}
+}
+
+func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan labelModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	request := client.CreateLabelRequest{
+		ResourceType: plan.ResourceType.ValueString(),
+		Name:         plan.Name.ValueString(),
+		Description:  plan.Description.ValueString(),
+		Color:        plan.Color.ValueString(),
+	}
+	label, err := r.client.Labels.Create(ctx, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to create label",
+			fmt.Sprintf("Creating label %q in Multica failed: %s. Label names must be unique per resource type.", plan.Name.ValueString(), err),
+		)
+		return
+	}
+
+	applyLabel(&plan, label)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state labelModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.LabelID(state.ID.ValueString())
+	label, err := r.client.Labels.Get(ctx, id)
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read label",
+			fmt.Sprintf("Reading label %q from Multica failed: %s. Check that the token can access the workspace.", id, err),
+		)
+		return
+	}
+
+	applyLabel(&state, label)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state labelModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := plan.Name.ValueString()
+	description := plan.Description.ValueString()
+	color := plan.Color.ValueString()
+	request := client.UpdateLabelRequest{
+		Name:        &name,
+		Description: &description,
+		Color:       &color,
+	}
+
+	id := client.LabelID(state.ID.ValueString())
+	label, err := r.client.Labels.Update(ctx, id, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to update label",
+			fmt.Sprintf("Updating label %q in Multica failed: %s.", id, err),
+		)
+		return
+	}
+
+	applyLabel(&plan, label)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *labelResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state labelModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.LabelID(state.ID.ValueString())
+	err := r.client.Labels.Delete(ctx, id)
+	// A label already gone is what Delete wants.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to delete label",
+			fmt.Sprintf("Deleting label %q in Multica failed: %s.", id, err),
+		)
+	}
+}
+
+func (r *labelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// applyLabel copies what the server returned into model.
+func applyLabel(model *labelModel, label *client.Label) {
+	model.ID = types.StringValue(string(label.ID))
+	model.ResourceType = types.StringValue(label.ResourceType)
+	model.Name = types.StringValue(label.Name)
+	model.Description = types.StringValue(label.Description)
+	model.Color = types.StringValue(label.Color)
+}

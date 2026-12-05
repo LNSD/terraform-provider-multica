@@ -21,3 +21,9 @@ type MemberID string
 
 // TeamID identifies a team of members.
 type TeamID string
+
+// ProjectID identifies a project.
+type ProjectID string
+
+// LabelID identifies a label.
+type LabelID string

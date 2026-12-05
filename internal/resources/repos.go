@@ -1,0 +1,255 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+var (
+	_ resource.ResourceWithConfigure      = &reposResource{}
+	_ resource.ResourceWithImportState    = &reposResource{}
+	_ resource.ResourceWithValidateConfig = &reposResource{}
+)
+
+// NewReposResource returns the multica_repos resource.
+func NewReposResource() resource.Resource {
+	return &reposResource{}
+}
+
+// reposResource manages the whole list of Git repositories registered with
+// the workspace. Multica only replaces that list as a whole, so the resource
+// holds all of it (see docs/code/tf-attrs.md).
+type reposResource struct {
+	client *client.Client
+}
+
+// reposModel maps the multica_repos schema.
+type reposModel struct {
+	ID    types.String `tfsdk:"id"`
+	Repos []repoModel  `tfsdk:"repos"`
+}
+
+// repoModel is one entry of the repos attribute.
+type repoModel struct {
+	URL         types.String `tfsdk:"url"`
+	Description types.String `tfsdk:"description"`
+}
+
+func (r *reposResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_repos"
+}
+
+func (r *reposResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "The Git repositories registered with the Multica workspace, which its agents can check out. " +
+			"This is the whole list: a repository missing here is removed from the workspace. Declare it once per workspace. " +
+			"Destroying the resource removes every repository. Only workspace owners and admins may change it.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "UUID of the workspace. Also the import ID.",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"repos": schema.ListNestedAttribute{
+				Description: "The repositories, in the order the workspace lists them.",
+				Required:    true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"url": schema.StringAttribute{
+							Description: "http(s) or ssh Git URL, unique within the list.",
+							Required:    true,
+						},
+						"description": schema.StringAttribute{
+							Description: "Tells agents what the repository is for.",
+							Optional:    true,
+							Computed:    true,
+							Default:     stringdefault.StaticString(""),
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (r *reposResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	// ProviderData is nil until the provider itself is configured.
+	if req.ProviderData == nil {
+		return
+	}
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan reposModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(r.setRepos(ctx, plan.Repos)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	plan.ID = types.StringValue(string(r.client.WorkspaceID()))
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *reposResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state reposModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	workspaceID := r.client.WorkspaceID()
+	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
+	// The workspace itself is gone, and its repositories with it.
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read repositories",
+			fmt.Sprintf("Reading the repositories of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
+		)
+		return
+	}
+
+	state.Repos = []repoModel{}
+	for _, repo := range workspace.Repos {
+		state.Repos = append(state.Repos, repoModel{
+			URL:         types.StringValue(repo.URL),
+			Description: types.StringValue(repo.Description),
+		})
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state reposModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.setRepos(ctx, plan.Repos)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	plan.ID = state.ID
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state reposModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.setRepos(ctx, nil)...)
+}
+
+func (r *reposResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+func (r *reposResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var reposList types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("repos"), &reposList)...)
+	if resp.Diagnostics.HasError() || !isKnown(reposList) {
+		return
+	}
+	var repos []repoModel
+	resp.Diagnostics.Append(reposList.ElementsAs(ctx, &repos, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The server trims every value and drops a repeated URL. Either would
+	// make the stored list differ from the configuration on every plan.
+	seenURLs := map[string]bool{}
+	for i, repo := range repos {
+		urlPath := path.Root("repos").AtListIndex(i).AtName("url")
+		if isKnown(repo.URL) {
+			repoURL := repo.URL.ValueString()
+			if hasSurroundingSpace(repoURL) {
+				resp.Diagnostics.AddAttributeError(urlPath, "Invalid repository URL",
+					fmt.Sprintf("The URL %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", repoURL))
+			}
+			if seenURLs[repoURL] {
+				resp.Diagnostics.AddAttributeError(urlPath, "Duplicate repository URL",
+					fmt.Sprintf("The URL %q is listed more than once. Multica keeps only the first entry, so list each repository once.", repoURL))
+			}
+			seenURLs[repoURL] = true
+		}
+		if isKnown(repo.Description) && hasSurroundingSpace(repo.Description.ValueString()) {
+			resp.Diagnostics.AddAttributeError(path.Root("repos").AtListIndex(i).AtName("description"), "Invalid repository description",
+				"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.")
+		}
+	}
+}
+
+// checkWorkspace reports an error when the state belongs to another workspace
+// than the one the provider is configured for. Writing anyway would replace
+// the repository list of the wrong workspace.
+func (r *reposResource) checkWorkspace(stateID types.String) diag.Diagnostics {
+	var diags diag.Diagnostics
+	workspaceID := client.WorkspaceID(stateID.ValueString())
+	if workspaceID != r.client.WorkspaceID() {
+		diags.AddError(
+			"Repositories of another workspace",
+			fmt.Sprintf("The resource holds the repositories of workspace %q, but the provider is configured for workspace %q. Configure the provider for that workspace, or remove the resource from the state and import it with the provider's workspace ID.", workspaceID, r.client.WorkspaceID()),
+		)
+	}
+	return diags
+}
+
+// setRepos replaces the workspace's repositories with repos.
+func (r *reposResource) setRepos(ctx context.Context, repos []repoModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	request := []client.WorkspaceRepo{}
+	for _, repo := range repos {
+		request = append(request, client.WorkspaceRepo{
+			URL:         repo.URL.ValueString(),
+			Description: repo.Description.ValueString(),
+		})
+	}
+	if err := r.client.Workspaces.SetRepos(ctx, request); err != nil {
+		diags.AddError(
+			"Unable to set repositories",
+			fmt.Sprintf("Setting the repositories of workspace %q failed: %s. Only workspace owners and admins may change them.", r.client.WorkspaceID(), err),
+		)
+	}
+	return diags
+}

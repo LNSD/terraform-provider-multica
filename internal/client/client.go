@@ -29,6 +29,10 @@ type Client struct {
 
 	// Agents is the /api/agents endpoints (agents.go).
 	Agents *AgentsService
+	// Labels is the /api/labels endpoints (labels.go).
+	Labels *LabelsService
+	// Projects is the /api/projects endpoints (projects.go).
+	Projects *ProjectsService
 	// Runtimes is the /api/runtimes endpoints (runtimes.go).
 	Runtimes *RuntimesService
 	// Workspaces is the /api/workspaces endpoints (workspaces.go).
@@ -82,6 +86,8 @@ func New(config Config) (*Client, error) {
 		userAgent:   userAgent,
 	}
 	client.Agents = &AgentsService{client: client}
+	client.Labels = &LabelsService{client: client}
+	client.Projects = &ProjectsService{client: client}
 	client.Runtimes = &RuntimesService{client: client}
 	client.Workspaces = &WorkspacesService{client: client}
 	return client, nil

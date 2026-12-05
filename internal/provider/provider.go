@@ -123,6 +123,9 @@ func (p *MulticaProvider) Configure(ctx context.Context, req provider.ConfigureR
 func (p *MulticaProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		resources.NewAgentResource,
+		resources.NewLabelResource,
+		resources.NewProjectResource,
+		resources.NewReposResource,
 	}
 }
 
