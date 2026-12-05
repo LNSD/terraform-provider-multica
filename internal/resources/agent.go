@@ -341,18 +341,15 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	id := client.AgentID(state.ID.ValueString())
 
 	// The skill bindings have their own endpoint, which replaces them all.
-	// They are set before the update so that the agent it returns lists them.
-	if !plan.SkillIDs.Equal(state.SkillIDs) {
-		var skillIDs []client.SkillID
-		resp.Diagnostics.Append(plan.SkillIDs.ElementsAs(ctx, &skillIDs, false)...)
+	// Their order around the update matters when the runtime changes: a
+	// runtime without skill support (Qoder Cloud) refuses an agent that has
+	// bindings, and refuses new bindings while the agent is on it. So an
+	// empty set is applied before the update and any other set after it.
+	skillsChanged := !plan.SkillIDs.Equal(state.SkillIDs)
+	clearingSkills := skillsChanged && len(plan.SkillIDs.Elements()) == 0
+	if clearingSkills {
+		resp.Diagnostics.Append(r.setSkills(ctx, id, plan.SkillIDs)...)
 		if resp.Diagnostics.HasError() {
-			return
-		}
-		if err := r.client.Agents.SetSkills(ctx, id, skillIDs); err != nil {
-			resp.Diagnostics.AddError(
-				"Unable to update agent skills",
-				fmt.Sprintf("Setting the skills of agent %q failed: %s. Every skill must exist in the agent's workspace.", id, err),
-			)
 			return
 		}
 	}
@@ -382,9 +379,37 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		}
 	}
 
+	plannedSkillIDs := plan.SkillIDs
 	plan.ID = state.ID
 	resp.Diagnostics.Append(applyAgent(ctx, &plan, agent)...)
+
+	if skillsChanged && !clearingSkills {
+		resp.Diagnostics.Append(r.setSkills(ctx, id, plannedSkillIDs)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		// The agent returned by the update predates the new bindings.
+		plan.SkillIDs = plannedSkillIDs
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// setSkills replaces the agent's skill bindings with skillIDs.
+func (r *agentResource) setSkills(ctx context.Context, id client.AgentID, skillIDs types.Set) diag.Diagnostics {
+	var diags diag.Diagnostics
+	var ids []client.SkillID
+	diags.Append(skillIDs.ElementsAs(ctx, &ids, false)...)
+	if diags.HasError() {
+		return diags
+	}
+	if err := r.client.Agents.SetSkills(ctx, id, ids); err != nil {
+		diags.AddError(
+			"Unable to update agent skills",
+			fmt.Sprintf("Setting the skills of agent %q failed: %s. Every skill must exist in the agent's workspace, and the agent's runtime must support skills.", id, err),
+		)
+	}
+	return diags
 }
 
 func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
