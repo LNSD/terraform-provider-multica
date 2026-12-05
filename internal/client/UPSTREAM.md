@@ -28,6 +28,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `CreateAgentRequest` (agents.go) | type | [`CreateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1457) |
 | `IsServedAvatarURLFor` (agents.go) | handler | [`resolveAvatarURL`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/avatar.go#L150) |
 | `UpdateAgentRequest` (agents.go) | type | [`UpdateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1891) |
+| `isAvatarSignature` (agents.go) | func | [`signAvatarKey`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/avatar.go#L95) |
 | `APIError` (errors.go) | func | [`writeError`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/handler.go#L649) |
 | `APIError` (errors.go) | func | [`writeErrorCode`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/handler.go#L657) |
 | `File` (files.go) | type | [`AttachmentResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L57) |
@@ -64,5 +65,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L101) |
 | `WorkspaceRepo` (workspaces.go) | type | [`workspaceRepoRef`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L452) |
 | `WorkspacesService.Get` (workspaces.go) | handler | [`GetWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L272) |
+| `WorkspacesService.SetAvatarURL` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
 | `WorkspacesService.SetRepos` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
+| `updateWorkspaceAvatar` (workspaces.go) | type | [`UpdateWorkspaceRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L442) |
 | `updateWorkspaceRepos` (workspaces.go) | type | [`UpdateWorkspaceRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L442) |

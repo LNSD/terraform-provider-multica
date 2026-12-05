@@ -128,6 +128,7 @@ func (p *MulticaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewProjectResource,
 		resources.NewReposResource,
 		resources.NewSkillResource,
+		resources.NewWorkspaceAvatarResource,
 	}
 }
 

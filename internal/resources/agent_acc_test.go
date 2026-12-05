@@ -24,12 +24,21 @@ var testProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 // TF_ACC itself is checked by resource.Test.
 func requireAcceptanceEnv(t *testing.T) string {
 	t.Helper()
-	for _, name := range []string{"MULTICA_SERVER_URL", "MULTICA_TOKEN", "MULTICA_WORKSPACE", envRuntimeID} {
+	requireServerEnv(t)
+	if os.Getenv(envRuntimeID) == "" && os.Getenv("TF_ACC") != "" {
+		t.Fatalf("%s must be set for acceptance tests", envRuntimeID)
+	}
+	return os.Getenv(envRuntimeID)
+}
+
+// requireServerEnv is requireAcceptanceEnv for a test that needs no runtime.
+func requireServerEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"MULTICA_SERVER_URL", "MULTICA_TOKEN", "MULTICA_WORKSPACE"} {
 		if os.Getenv(name) == "" && os.Getenv("TF_ACC") != "" {
 			t.Fatalf("%s must be set for acceptance tests", name)
 		}
 	}
-	return os.Getenv(envRuntimeID)
 }
 
 // agentFixture holds the attributes the acceptance steps vary.

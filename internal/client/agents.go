@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -307,6 +308,19 @@ func (s *AgentsService) Archive(ctx context.Context, id AgentID) error {
 	return nil
 }
 
+// isAvatarSignature reports whether signature has the shape the server signs
+// avatar keys with: an HMAC-SHA256 in unpadded base64url, 43 characters. A
+// third-party URL that merely contains /api/avatars/ fails this check.
+//
+//upstream:func signAvatarKey
+func isAvatarSignature(signature string) bool {
+	if len(signature) != 43 {
+		return false
+	}
+	_, err := base64.RawURLEncoding.DecodeString(signature)
+	return err == nil
+}
+
 // IsServedAvatarURLFor reports whether served is the URL the server returns
 // in place of the avatar stored at stored. For an image in private storage
 // the server returns /api/avatars/<signature>/<key>, where key is the end of
@@ -318,8 +332,8 @@ func IsServedAvatarURLFor(served, stored string) bool {
 	if !found {
 		return false
 	}
-	_, key, found := strings.Cut(afterPrefix, "/")
-	if !found || key == "" {
+	signature, key, found := strings.Cut(afterPrefix, "/")
+	if !found || key == "" || !isAvatarSignature(signature) {
 		return false
 	}
 	return strings.HasSuffix(stored, "/"+key)
