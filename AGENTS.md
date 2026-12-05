@@ -31,33 +31,53 @@ internal/client/       hand-written Multica API client
 internal/resources/    one file per resource, e.g. agent.go
 internal/datasources/  one file per data source
 examples/              HCL used by docs generation and acceptance tests
-docs/                  generated with tfplugindocs; do not edit by hand
+docs/                  Terraform Registry docs, generated with tfplugindocs; do not edit by hand
+docs/__meta__/         lorecraft specs for the agent-facing docs
+docs/code/             coding rules, governed by docs/__meta__/code*.md
+.agents/skills/        agent skills (.claude/skills links here)
 ```
+
+### Generated and agent-facing docs share `docs/`
+
+tfplugindocs owns `docs/index.md` and the Registry subdirectories
+(`resources/`, `data-sources/`, `guides/`, `functions/`, and the other
+directories it manages); `go generate ./...` replaces only those. lorecraft
+reads only `docs/__meta__/` and the corpora its specs name (`docs/code/`).
+`docs/schemas/` holds lorecraft's structure-spec JSON Schema for editors.
+Never name a lorecraft corpus after a tfplugindocs directory.
 
 ## Development environment
 
 A Nix flake (`flake.nix`) provides the toolchain: Go, gopls, make, GoReleaser,
 GnuPG, and OpenTofu for acceptance tests. Enter it with `nix develop`, or run
 `direnv allow` once to load it automatically. Then use the usual `make`
-targets. `GOTOOLCHAIN=local` is set, so Go never downloads another toolchain.
+targets. `lorecraft` (and its short name `lc`) runs a pinned release through
+`uvx`. `GOTOOLCHAIN=local` is set, so Go never downloads another toolchain.
 `tfplugindocs` stays pinned in `go.mod` and runs through `go generate ./...`.
 
-## Provider configuration
+## Coding rules
 
-- `server_url`, falling back to `MULTICA_SERVER_URL`.
-- `token`, a personal access token (`mul_...`), falling back to `MULTICA_TOKEN`.
-  Mark it `Sensitive`.
-- `workspace`, falling back to `MULTICA_WORKSPACE`.
+The coding rules live in `docs/code/`, one rule per document, and are checked
+with [lorecraft](https://github.com/LNSD/lorecraft). Find the ones that apply
+by their frontmatter:
 
-## Rules
+```sh
+grep -m 3 -E '^(description|type|scope):' docs/code/*.md
+```
 
-- Readability over cleverness. Write code that someone new to the design can
-  follow from top to bottom.
-- Every resource implements import (`ImportState`) and handles drift: when
-  `Read` gets a 404, remove the resource from state.
-- Model Multica's "set" endpoints that replace everything (for example agent
-  skill bindings and the env map) as full-state attributes. Never merge.
-- Mark secrets (env values, MCP config, tokens) `Sensitive` and never log them.
+- Run `/code-rules` before writing code, to load the rules that apply.
+- Run `/code-rules-check` before opening a PR, to check the change against them.
+- To add or change a rule, use `/docs-rules`; to change a spec in
+  `docs/__meta__/`, use `/docs-rules-creator`. Run `/skills-check` when you
+  edit a skill.
+
+The skills are lorecraft's, copied into `.agents/skills/`; update them from
+<https://github.com/LNSD/lorecraft/tree/main/skills>.
+
+## Checks
+
+- Run `lorecraft check` (or `lc check`) after changing anything under `docs/__meta__/`,
+  `docs/code/`, or `.agents/skills/`. CI runs it in the Docs workflow.
 - Run `go build ./...`, `go vet ./...`, and `go test ./...` before you finish.
   Acceptance tests (`TF_ACC=1`) need a running Multica server.
 - Regenerate docs with `go generate ./...` after you change a schema.

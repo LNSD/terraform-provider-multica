@@ -1,0 +1,23 @@
+{
+  "$schema": "../schemas/structure.spec.json",
+  "description": "Narrows code.spec.json for docs/code/go-*.md, which is applied as well. The prose authority is docs/__meta__/code-go.md. A go document's rule sections are named by their rules, so this file adds only the fixed type, the scopes allowed, and that References is not optional here.",
+  "frontmatter": {
+    "type": "object",
+    "properties": {
+      "type": { "const": "core" },
+      "scope": {
+        "pattern": "^(?:global|pkg:golang/[^\\s@?#]+)$",
+        "$comment": "global, or the package URL of the one Go module a go-* document is about."
+      }
+    }
+  },
+  "outline": [
+    { "any": true },
+    {
+      "section": "References",
+      "description": "Links to the document's neighbours, one entry each: a go document it refines as Extends, first in the list; siblings as Related; a principle document as Foundation.",
+      "examples": ["- [go-errors](go-errors.md) - Extends: Owns how an error is handled once returned\n- [go-fn-params](go-fn-params.md) - Related: Owns where the context parameter goes"]
+    },
+    { "any": true }
+  ]
+}
