@@ -34,6 +34,14 @@ examples/              HCL used by docs generation and acceptance tests
 docs/                  generated with tfplugindocs; do not edit by hand
 ```
 
+## Development environment
+
+A Nix flake (`flake.nix`) provides the toolchain: Go, gopls, make, GoReleaser,
+GnuPG, and OpenTofu for acceptance tests. Enter it with `nix develop`, or run
+`direnv allow` once to load it automatically. Then use the usual `make`
+targets. `GOTOOLCHAIN=local` is set, so Go never downloads another toolchain.
+`tfplugindocs` stays pinned in `go.mod` and runs through `go generate ./...`.
+
 ## Provider configuration
 
 - `server_url`, falling back to `MULTICA_SERVER_URL`.
