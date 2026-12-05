@@ -14,6 +14,8 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `invocationTargetJSON` (agent_permission.go) | type | [`AgentInvocationTargetDTO`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_permission.go#L17) |
 | `permissionJSON` (agent_permission.go) | type | [`CreateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1457) |
 | `permissionJSON` (agent_permission.go) | type | [`UpdateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1891) |
+| `AgentsService.SetSkills` (agent_skills.go) | handler | [`SetAgentSkills`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L2909) |
+| `setAgentSkillsJSON` (agent_skills.go) | type | [`SetAgentSkillsRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L322) |
 | `Agent` (agents.go) | type | [`AgentResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L57) |
 | `Agent.custom_args_redacted` | field since v0.14.0 | |
 | `AgentSkill` (agents.go) | type | [`AgentSkillSummary`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L100) |
@@ -44,6 +46,16 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `Runtime` (runtimes.go) | type | [`AgentRuntimeResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L28) |
 | `RuntimesService.List` (runtimes.go) | handler | [`ListAgentRuntimes`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L1322) |
 | `Client.ServerVersion` (server_config.go) | handler | [`GetConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/config.go#L135) |
+| `CreateSkillRequest` (skills.go) | type | [`CreateSkillRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L292) |
+| `Skill` (skills.go) | type | [`SkillResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L58) |
+| `SkillFile` (skills.go) | type | [`SkillFileResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L107) |
+| `SkillFile` (skills.go) | type | [`CreateSkillFileRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L300) |
+| `SkillWithFiles` (skills.go) | type | [`SkillWithFilesResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L146) |
+| `SkillsService.Create` (skills.go) | handler | [`CreateSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L542) |
+| `SkillsService.Delete` (skills.go) | handler | [`DeleteSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L806) |
+| `SkillsService.Get` (skills.go) | handler | [`GetSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L481) |
+| `SkillsService.Update` (skills.go) | handler | [`UpdateSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L661) |
+| `UpdateSkillRequest` (skills.go) | type | [`UpdateSkillRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L305) |
 | `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L101) |
 | `WorkspaceRepo` (workspaces.go) | type | [`workspaceRepoRef`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L452) |
 | `WorkspacesService.Get` (workspaces.go) | handler | [`GetWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L272) |

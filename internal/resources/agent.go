@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -62,6 +63,7 @@ type agentModel struct {
 	McpConfig          types.String `tfsdk:"mcp_config"`
 	Visibility         types.String `tfsdk:"visibility"`
 	MaxConcurrentTasks types.Int64  `tfsdk:"max_concurrent_tasks"`
+	SkillIDs           types.Set    `tfsdk:"skill_ids"`
 }
 
 func (r *agentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -144,6 +146,13 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					int64planmodifier.UseStateForUnknown(),
 				},
 			},
+			"skill_ids": schema.SetAttribute{
+				Description: "UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Computed:    true,
+				Default:     setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
+			},
 		},
 	}
 }
@@ -195,6 +204,8 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(plan.CustomArgs.ElementsAs(ctx, &customArgs, false)...)
 	var customEnv map[string]string
 	resp.Diagnostics.Append(plan.CustomEnv.ElementsAs(ctx, &customEnv, false)...)
+	var skillIDs []client.SkillID
+	resp.Diagnostics.Append(plan.SkillIDs.ElementsAs(ctx, &skillIDs, false)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -210,6 +221,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		CustomArgs:    customArgs,
 		CustomEnv:     customEnv,
 		Permission:    &permission,
+		SkillIDs:      skillIDs,
 	}
 	if !plan.McpConfig.IsNull() {
 		request.McpConfig = json.RawMessage(plan.McpConfig.ValueString())
@@ -327,6 +339,24 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	id := client.AgentID(state.ID.ValueString())
+
+	// The skill bindings have their own endpoint, which replaces them all.
+	// They are set before the update so that the agent it returns lists them.
+	if !plan.SkillIDs.Equal(state.SkillIDs) {
+		var skillIDs []client.SkillID
+		resp.Diagnostics.Append(plan.SkillIDs.ElementsAs(ctx, &skillIDs, false)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if err := r.client.Agents.SetSkills(ctx, id, skillIDs); err != nil {
+			resp.Diagnostics.AddError(
+				"Unable to update agent skills",
+				fmt.Sprintf("Setting the skills of agent %q failed: %s. Every skill must exist in the agent's workspace.", id, err),
+			)
+			return
+		}
+	}
+
 	agent, err := r.client.Agents.Update(ctx, id, request)
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -399,6 +429,14 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	model.ThinkingLevel = types.StringValue(agent.ThinkingLevel)
 	model.Visibility = types.StringValue(visibilityOf(agent))
 	model.MaxConcurrentTasks = types.Int64Value(int64(agent.MaxConcurrentTasks))
+
+	skillIDs := []string{}
+	for _, skill := range agent.Skills {
+		skillIDs = append(skillIDs, string(skill.ID))
+	}
+	skillIDsValue, setDiags := types.SetValueFrom(ctx, types.StringType, skillIDs)
+	diags.Append(setDiags...)
+	model.SkillIDs = skillIDsValue
 
 	if !agent.CustomArgsRedacted {
 		// A nil slice would become a null list, and the attribute defaults to [].

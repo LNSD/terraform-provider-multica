@@ -58,6 +58,7 @@ variable "github_token" {
 - `max_concurrent_tasks` (Number) How many tasks the agent runs at once. The server picks a default when unset.
 - `mcp_config` (String, Sensitive) MCP server configuration, as a JSON document. Use `jsonencode` to write it.
 - `model` (String) Model ID the runtime uses. Empty means the runtime default.
+- `skill_ids` (Set of String) UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent.
 - `thinking_level` (String) Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime.
 - `visibility` (String) Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Defaults to `private`.
 
