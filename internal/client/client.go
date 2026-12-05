@@ -1,0 +1,138 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// defaultTimeout bounds a single HTTP request.
+const defaultTimeout = 30 * time.Second
+
+// Client talks to one Multica server on behalf of one workspace.
+//
+// Client only sends requests (see do). The endpoints of each API object live
+// in their own service, reached through a field: client.Agents.Get(...).
+type Client struct {
+	baseURL     string
+	token       string
+	workspaceID WorkspaceID
+	httpClient  *http.Client
+	userAgent   string
+
+	// Agents is the /api/agents endpoints (agents.go).
+	Agents *AgentsService
+}
+
+// Config holds the settings needed to build a Client.
+type Config struct {
+	// ServerURL is the Multica server, for example https://api.multica.ai.
+	// It must be an absolute http or https URL.
+	ServerURL string
+	// Token is a personal access token (mul_...).
+	Token string
+	// WorkspaceID selects the workspace every request acts on. It is sent
+	// as the X-Workspace-ID header.
+	WorkspaceID WorkspaceID
+	// UserAgent is optional.
+	UserAgent string
+	// HTTPClient is optional. Tests use it to point at a fake server.
+	HTTPClient *http.Client
+}
+
+// New returns a Client for the given configuration.
+func New(config Config) (*Client, error) {
+	serverURL, err := url.Parse(config.ServerURL)
+	if err != nil || (serverURL.Scheme != "http" && serverURL.Scheme != "https") || serverURL.Host == "" {
+		return nil, fmt.Errorf("multica client: server URL %q must be an absolute http or https URL", config.ServerURL)
+	}
+	if config.Token == "" {
+		return nil, errors.New("multica client: token is required")
+	}
+	if config.WorkspaceID == "" {
+		return nil, errors.New("multica client: workspace ID is required")
+	}
+
+	httpClient := config.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: defaultTimeout}
+	}
+
+	userAgent := config.UserAgent
+	if userAgent == "" {
+		userAgent = "terraform-provider-multica"
+	}
+
+	client := &Client{
+		baseURL:     strings.TrimRight(config.ServerURL, "/"),
+		token:       config.Token,
+		workspaceID: config.WorkspaceID,
+		httpClient:  httpClient,
+		userAgent:   userAgent,
+	}
+	client.Agents = &AgentsService{client: client}
+	return client, nil
+}
+
+// WorkspaceID returns the workspace this client acts on.
+func (c *Client) WorkspaceID() WorkspaceID {
+	return c.workspaceID
+}
+
+// do sends one request and decodes a JSON response into out.
+//
+// body is encoded as JSON when it is not nil. out may be nil when the caller
+// does not need the response body. A non-2xx status becomes an *APIError.
+func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	var requestBody io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("encode %s %s request: %w", method, path, err)
+		}
+		requestBody = bytes.NewReader(encoded)
+	}
+
+	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, requestBody)
+	if err != nil {
+		return fmt.Errorf("build %s %s request: %w", method, path, err)
+	}
+	// Same headers as the official CLI (server/internal/cli/client.go, setHeaders).
+	request.Header.Set("Authorization", "Bearer "+c.token)
+	request.Header.Set("X-Workspace-ID", string(c.workspaceID))
+	request.Header.Set("User-Agent", c.userAgent)
+	request.Header.Set("Accept", "application/json")
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", method, path, err)
+	}
+	defer response.Body.Close()
+
+	responseBody, err := io.ReadAll(response.Body)
+	if err != nil {
+		return fmt.Errorf("read %s %s response: %w", method, path, err)
+	}
+
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return newAPIError(method, path, response.StatusCode, responseBody)
+	}
+
+	if out == nil || len(responseBody) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(responseBody, out); err != nil {
+		return fmt.Errorf("decode %s %s response: %w", method, path, err)
+	}
+	return nil
+}

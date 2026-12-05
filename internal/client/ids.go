@@ -1,0 +1,23 @@
+package client
+
+// Typed IDs. Every Multica object is identified by a UUID string, and giving
+// each kind its own type makes passing, say, a runtime ID where an agent ID
+// is expected a compile error instead of a 404 at run time.
+
+// WorkspaceID identifies a workspace.
+type WorkspaceID string
+
+// AgentID identifies an agent.
+type AgentID string
+
+// RuntimeID identifies an agent runtime.
+type RuntimeID string
+
+// SkillID identifies a skill.
+type SkillID string
+
+// MemberID identifies a workspace member (a user).
+type MemberID string
+
+// TeamID identifies a team of members.
+type TeamID string

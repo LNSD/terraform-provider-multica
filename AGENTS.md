@@ -76,6 +76,29 @@ grep -m 3 -E '^(description|type|scope):' docs/code/*.md
 The skills are lorecraft's, copied into `.agents/skills/`; update them from
 <https://github.com/LNSD/lorecraft/tree/main/skills>.
 
+## Supported Multica versions
+
+The provider supports the three newest Multica release lines, every patch
+release included. A release line is a major version; while Multica is below
+1.0 it is a minor version (0.12, 0.13, 0.14), because a 0.x minor release
+may break the API.
+
+- `internal/client/UPSTREAM_VERSION` is the newest release the client
+  targets. `internal/client/MINIMUM_SERVER_VERSION` is the first release of
+  the oldest supported line.
+- `scripts/upstream-versions.sh` derives the supported releases from that
+  policy and fails if `MINIMUM_SERVER_VERSION` is out of step.
+- CI (`upstream-contract` workflow) checks the client against every supported
+  release, and weekly against the newest Multica release.
+- To move to a new Multica release: bump `UPSTREAM_VERSION`, fix what the
+  contract test reports, then set `MINIMUM_SERVER_VERSION` to what the script
+  asks for (support for the oldest line drops).
+- Traceability to upstream is recorded with `//upstream:` directives in the
+  client source (see `internal/client/doc.go`), checked by the contract test,
+  and listed in the generated `internal/client/UPSTREAM.md`. A field that only
+  some supported releases have carries `//upstream:since <release>`, and code
+  using it must cope with a server that does not send it.
+
 ## Checks
 
 - Run `lorecraft check` (or `lc check`) after changing anything under `docs/__meta__/`,
