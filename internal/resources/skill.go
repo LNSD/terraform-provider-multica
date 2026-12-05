@@ -2,6 +2,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -99,15 +100,31 @@ func (r *skillResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 
+	if isKnown(config.Name) && config.Name.ValueString() == "" {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("name"),
+			"Invalid skill name",
+			"The skill name is empty. Give the skill a name.",
+		)
+	}
+
 	if !isKnown(config.Files) {
 		return
 	}
 	for filePath := range config.Files.Elements() {
-		if client.IsReservedSkillFilePath(filePath) {
+		_, err := client.NewSkillFilePath(filePath)
+		switch {
+		case errors.Is(err, client.ErrReservedSkillFilePath):
 			resp.Diagnostics.AddAttributeError(
 				path.Root("files"),
 				"Invalid skill file path",
 				fmt.Sprintf("The file %q is reserved for the skill's main content, and Multica drops it. Put its text in the content attribute instead.", filePath),
+			)
+		case err != nil:
+			resp.Diagnostics.AddAttributeError(
+				path.Root("files"),
+				"Invalid skill file path",
+				fmt.Sprintf("The file %q is not a clean relative path inside the skill directory. Write it like \"scripts/run.sh\": no leading \"/\", no \"..\", \".\" or doubled \"/\", and \"/\" instead of \"\\\".", filePath),
 			)
 		}
 	}
@@ -126,11 +143,16 @@ func (r *skillResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
+	plannedFiles, err := skillFiles(files)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("files"), "Invalid skill file path", fmt.Sprintf("%s.", err))
+		return
+	}
 	request := client.CreateSkillRequest{
 		Name:        plan.Name.ValueString(),
 		Description: plan.Description.ValueString(),
 		Content:     plan.Content.ValueString(),
-		Files:       skillFiles(files),
+		Files:       plannedFiles,
 	}
 	skill, err := r.client.Skills.Create(ctx, request)
 	if err != nil {
@@ -189,7 +211,11 @@ func (r *skillResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 	content := plan.Content.ValueString()
-	plannedFiles := skillFiles(files)
+	plannedFiles, err := skillFiles(files)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("files"), "Invalid skill file path", fmt.Sprintf("%s.", err))
+		return
+	}
 	request := client.UpdateSkillRequest{
 		Name:        &name,
 		Description: &description,
@@ -238,12 +264,19 @@ func (r *skillResource) ImportState(ctx context.Context, req resource.ImportStat
 
 // skillFiles turns the files attribute into the request's file list. It is
 // never nil, so an update with no files deletes them all.
-func skillFiles(files map[string]string) []client.SkillFile {
-	result := []client.SkillFile{}
+//
+// ValidateConfig has already checked every path, so an error here means a
+// path was unknown at validation time and turned out invalid.
+func skillFiles(files map[string]string) ([]client.SkillFileRequest, error) {
+	result := []client.SkillFileRequest{}
 	for filePath, content := range files {
-		result = append(result, client.SkillFile{Path: filePath, Content: content})
+		checkedPath, err := client.NewSkillFilePath(filePath)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, client.SkillFileRequest{Path: checkedPath, Content: content})
 	}
-	return result
+	return result, nil
 }
 
 // applySkill copies what the server returned into model.

@@ -49,7 +49,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `CreateSkillRequest` (skills.go) | type | [`CreateSkillRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L292) |
 | `Skill` (skills.go) | type | [`SkillResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L58) |
 | `SkillFile` (skills.go) | type | [`SkillFileResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L107) |
-| `SkillFile` (skills.go) | type | [`CreateSkillFileRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L300) |
+| `SkillFileRequest` (skills.go) | type | [`CreateSkillFileRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L300) |
 | `SkillWithFiles` (skills.go) | type | [`SkillWithFilesResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L146) |
 | `SkillsService.Create` (skills.go) | handler | [`CreateSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L542) |
 | `SkillsService.Delete` (skills.go) | handler | [`DeleteSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L806) |

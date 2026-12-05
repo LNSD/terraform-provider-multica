@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path"
-	"strings"
 )
 
 // Skill is a workspace skill, as the server returns it.
@@ -35,26 +33,24 @@ type SkillWithFiles struct {
 	Files []SkillFile `json:"files"`
 }
 
-// SkillFile is one supporting file of a skill.
+// SkillFile is one supporting file of a skill, as the server returns it.
 //
 //upstream:type SkillFileResponse
-//upstream:type CreateSkillFileRequest
 type SkillFile struct {
 	// Path is relative to the skill's directory, for example
-	// "scripts/run.sh". "SKILL.md" is reserved for Skill.Content.
+	// "scripts/run.sh".
 	Path string `json:"path"`
 	// Content is the file body.
 	Content string `json:"content"`
 }
 
-// IsReservedSkillFilePath reports whether filePath names the skill's
-// SKILL.md, which holds Skill.Content. The server drops a supporting file
-// with such a path without an error.
+// SkillFileRequest is one supporting file to write. Its path has been
+// checked by NewSkillFilePath.
 //
-// It mirrors IsReservedContentPath in upstream server/internal/skill, which
-// the contract test cannot check: it only reads the handler package.
-func IsReservedSkillFilePath(filePath string) bool {
-	return strings.EqualFold(path.Clean(filePath), "SKILL.md")
+//upstream:type CreateSkillFileRequest
+type SkillFileRequest struct {
+	Path    SkillFilePath `json:"path"`
+	Content string        `json:"content"`
 }
 
 // CreateSkillRequest is the body of POST /api/skills. Fields mean the same
@@ -62,10 +58,10 @@ func IsReservedSkillFilePath(filePath string) bool {
 //
 //upstream:type CreateSkillRequest
 type CreateSkillRequest struct {
-	Name        string      `json:"name"`
-	Description string      `json:"description"`
-	Content     string      `json:"content"`
-	Files       []SkillFile `json:"files,omitempty"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Content     string             `json:"content"`
+	Files       []SkillFileRequest `json:"files,omitempty"`
 }
 
 // UpdateSkillRequest is the body of PUT /api/skills/{id}. A nil field is
@@ -76,10 +72,10 @@ type CreateSkillRequest struct {
 //
 //upstream:type UpdateSkillRequest
 type UpdateSkillRequest struct {
-	Name        *string      `json:"name,omitempty"`
-	Description *string      `json:"description,omitempty"`
-	Content     *string      `json:"content,omitempty"`
-	Files       *[]SkillFile `json:"files,omitempty"`
+	Name        *string             `json:"name,omitempty"`
+	Description *string             `json:"description,omitempty"`
+	Content     *string             `json:"content,omitempty"`
+	Files       *[]SkillFileRequest `json:"files,omitempty"`
 }
 
 // SkillsService is the /api/skills endpoints. Reach it as Client.Skills.

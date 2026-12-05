@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -32,6 +33,9 @@ const (
 	// visibilityWorkspace: every member of the workspace may invoke it.
 	visibilityWorkspace = "workspace"
 )
+
+// uuidPattern is the form of every Multica object ID.
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 var (
 	_ resource.ResourceWithConfigure      = &agentResource{}
@@ -180,6 +184,22 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 				"Invalid visibility",
 				fmt.Sprintf("The visibility %q is not supported. Use %q or %q.", visibility, visibilityPrivate, visibilityWorkspace),
 			)
+		}
+	}
+
+	if isKnown(config.SkillIDs) {
+		for _, element := range config.SkillIDs.Elements() {
+			skillID, ok := element.(types.String)
+			if !ok || !isKnown(skillID) {
+				continue
+			}
+			if !uuidPattern.MatchString(skillID.ValueString()) {
+				resp.Diagnostics.AddAttributeError(
+					path.Root("skill_ids"),
+					"Invalid skill ID",
+					fmt.Sprintf("The skill ID %q is not a UUID. Use the id of a multica_skill resource.", skillID.ValueString()),
+				)
+			}
 		}
 	}
 
