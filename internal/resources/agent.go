@@ -153,15 +153,7 @@ func (r *agentResource) Configure(_ context.Context, req resource.ConfigureReque
 	if req.ProviderData == nil {
 		return
 	}
-	multicaClient, ok := req.ProviderData.(*client.Client)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected provider data",
-			fmt.Sprintf("The resource expected a *client.Client and got %T. This is a bug in the provider; please report it.", req.ProviderData),
-		)
-		return
-	}
-	r.client = multicaClient
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
 
 func (r *agentResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {

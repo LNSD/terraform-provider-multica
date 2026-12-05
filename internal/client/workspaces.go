@@ -23,6 +23,29 @@ type Workspace struct {
 	Description *string `json:"description"`
 	// IssuePrefix starts every issue key in the workspace, as in "GAIA-5".
 	IssuePrefix string `json:"issue_prefix"`
+	// Repos are the Git repositories registered with the workspace, which
+	// agents can check out. The server drops entries with a duplicate URL.
+	Repos []WorkspaceRepo `json:"repos"`
+}
+
+// WorkspaceRepo is one repository registered with a workspace.
+//
+//upstream:type workspaceRepoRef
+type WorkspaceRepo struct {
+	// URL is an http(s) or ssh Git URL, unique within the workspace.
+	URL string `json:"url"`
+	// Description tells agents what the repository is for. The server trims
+	// it.
+	Description string `json:"description,omitempty"`
+}
+
+// updateWorkspaceRepos is the part of PUT /api/workspaces/{id} that sets the
+// repositories. The other fields are omitted, so the server leaves them
+// unchanged.
+//
+//upstream:type UpdateWorkspaceRequest
+type updateWorkspaceRepos struct {
+	Repos []WorkspaceRepo `json:"repos"`
 }
 
 // WorkspacesService is the /api/workspaces endpoints. Reach it as
@@ -43,4 +66,23 @@ func (s *WorkspacesService) Get(ctx context.Context, id WorkspaceID) (*Workspace
 		return nil, fmt.Errorf("get workspace %q: %w", id, err)
 	}
 	return &workspace, nil
+}
+
+// SetRepos replaces the repositories of the client's workspace with repos.
+// A repository not in repos is removed.
+//
+// PUT /api/workspaces/{id}. Only the owner and admins may update a workspace.
+//
+//upstream:handler UpdateWorkspace
+func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo) error {
+	id := s.client.workspaceID
+	// The server ignores a null list, so "no repositories" must be sent as [].
+	if repos == nil {
+		repos = []WorkspaceRepo{}
+	}
+	path := "/api/workspaces/" + url.PathEscape(string(id))
+	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceRepos{Repos: repos}, nil); err != nil {
+		return fmt.Errorf("update repositories of workspace %q: %w", id, err)
+	}
+	return nil
 }
