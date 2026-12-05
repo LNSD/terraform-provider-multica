@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
+	"strings"
 )
 
 // Skill is a workspace skill, as the server returns it.
@@ -43,6 +45,16 @@ type SkillFile struct {
 	Path string `json:"path"`
 	// Content is the file body.
 	Content string `json:"content"`
+}
+
+// IsReservedSkillFilePath reports whether filePath names the skill's
+// SKILL.md, which holds Skill.Content. The server drops a supporting file
+// with such a path without an error.
+//
+// It mirrors IsReservedContentPath in upstream server/internal/skill, which
+// the contract test cannot check: it only reads the handler package.
+func IsReservedSkillFilePath(filePath string) bool {
+	return strings.EqualFold(path.Clean(filePath), "SKILL.md")
 }
 
 // CreateSkillRequest is the body of POST /api/skills. Fields mean the same

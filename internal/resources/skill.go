@@ -3,12 +3,10 @@ package resources
 import (
 	"context"
 	"fmt"
-	"path"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	tfpath "github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapdefault"
@@ -19,10 +17,6 @@ import (
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
-
-// skillContentFile is the path the server reserves for a skill's main
-// content. A supporting file with this path is dropped without an error.
-const skillContentFile = "SKILL.md"
 
 var (
 	_ resource.ResourceWithConfigure      = &skillResource{}
@@ -109,10 +103,9 @@ func (r *skillResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 	for filePath := range config.Files.Elements() {
-		// The server compares the cleaned path without regard to case.
-		if strings.EqualFold(path.Clean(filePath), skillContentFile) {
+		if client.IsReservedSkillFilePath(filePath) {
 			resp.Diagnostics.AddAttributeError(
-				tfpath.Root("files"),
+				path.Root("files"),
 				"Invalid skill file path",
 				fmt.Sprintf("The file %q is reserved for the skill's main content, and Multica drops it. Put its text in the content attribute instead.", filePath),
 			)
@@ -240,7 +233,7 @@ func (r *skillResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 func (r *skillResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, tfpath.Root("id"), req, resp)
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
 // skillFiles turns the files attribute into the request's file list. It is
