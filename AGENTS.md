@@ -54,6 +54,12 @@ docs/                  generated with tfplugindocs; do not edit by hand
   Acceptance tests (`TF_ACC=1`) need a running Multica server.
 - Regenerate docs with `go generate ./...` after you change a schema.
 
+## Work tracking
+
+- Work is planned and tracked in Multica (workspace `Gaia`, project
+  `terraform-provider-multica`), not in GitHub issues. Use the `multica` CLI
+  to read and update issues.
+
 ## Git
 
 - Use Conventional Commits, scoped by package (for example `feat(resources): add multica_agent`).
