@@ -12,8 +12,8 @@ import (
 // Agent is an AI agent in the workspace, as the server returns it.
 //
 // The server never returns the agent's environment variables here, only
-// whether it has any (HasCustomEnv). They have their own endpoint,
-// GET/PUT /api/agents/{id}/env, to be added with the multica_agent resource.
+// whether it has any (HasCustomEnv). They have their own endpoints (see
+// AgentsService.Env and AgentsService.SetEnv).
 //
 //upstream:type AgentResponse
 type Agent struct {

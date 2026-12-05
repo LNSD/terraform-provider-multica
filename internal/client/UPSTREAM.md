@@ -7,6 +7,10 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 
 | Client | Kind | Upstream |
 |---|---|---|
+| `AgentsService.Env` (agent_env.go) | handler | [`GetAgentEnv`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L141) |
+| `AgentsService.SetEnv` (agent_env.go) | handler | [`UpdateAgentEnv`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L194) |
+| `agentEnvJSON` (agent_env.go) | type | [`AgentEnvResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L42) |
+| `agentEnvJSON` (agent_env.go) | type | [`UpdateAgentEnvRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L50) |
 | `invocationTargetJSON` (agent_permission.go) | type | [`AgentInvocationTargetDTO`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_permission.go#L17) |
 | `permissionJSON` (agent_permission.go) | type | [`CreateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1457) |
 | `permissionJSON` (agent_permission.go) | type | [`UpdateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1891) |

@@ -3,6 +3,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"os"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -11,6 +12,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/resources"
 )
 
 // Environment variables read when an attribute is not set in the configuration.
@@ -35,8 +39,8 @@ type MulticaProviderModel struct {
 	Workspace types.String `tfsdk:"workspace"`
 }
 
-// Config is the resolved provider configuration handed to resources and
-// data sources. Every field is non-empty after Configure succeeds.
+// Config is the resolved provider configuration. Every field is non-empty
+// after Configure has checked it.
 type Config struct {
 	ServerURL string
 	Token     string
@@ -96,13 +100,29 @@ func (p *MulticaProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
-	// Resources and data sources receive this through their own Configure.
-	resp.DataSourceData = &config
-	resp.ResourceData = &config
+	multicaClient, err := client.New(client.Config{
+		ServerURL:   config.ServerURL,
+		Token:       config.Token,
+		WorkspaceID: client.WorkspaceID(config.Workspace),
+		UserAgent:   "terraform-provider-multica/" + p.version,
+	})
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to create Multica client",
+			fmt.Sprintf("Building the Multica API client failed: %s. Check the server_url attribute.", err),
+		)
+		return
+	}
+
+	// Resources and data sources receive the client through their own Configure.
+	resp.DataSourceData = multicaClient
+	resp.ResourceData = multicaClient
 }
 
 func (p *MulticaProvider) Resources(_ context.Context) []func() resource.Resource {
-	return []func() resource.Resource{}
+	return []func() resource.Resource{
+		resources.NewAgentResource,
+	}
 }
 
 func (p *MulticaProvider) DataSources(_ context.Context) []func() datasource.DataSource {
