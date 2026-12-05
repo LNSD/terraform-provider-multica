@@ -17,6 +17,7 @@ resource "multica_agent" "reviewer" {
   name         = "Reviewer"
   description  = "Reviews pull requests"
   instructions = "Review the pull request and report correctness bugs."
+  avatar_url   = "https://example.com/reviewer.png"
   runtime_id   = "00000000-0000-0000-0000-000000000000"
 
   model          = "claude-opus-5-5"
@@ -51,6 +52,7 @@ variable "github_token" {
 
 ### Optional
 
+- `avatar_url` (String, Sensitive) URL of the agent's picture, for example the `url` of a `multica_file`. Unset means the default avatar: Multica gives a new agent a random emoji, and removing a configured URL clears the avatar. Sensitive because a URL to a private upload carries its download signature.
 - `custom_args` (List of String) Extra command-line arguments passed to the agent CLI.
 - `custom_env` (Map of String, Sensitive) Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. Reading them is recorded in the workspace audit log.
 - `description` (String) Short free-text summary shown in the UI.

@@ -29,6 +29,8 @@ type Client struct {
 
 	// Agents is the /api/agents endpoints (agents.go).
 	Agents *AgentsService
+	// Files is the /api/upload-file and /api/attachments endpoints (files.go).
+	Files *FilesService
 	// Labels is the /api/labels endpoints (labels.go).
 	Labels *LabelsService
 	// Projects is the /api/projects endpoints (projects.go).
@@ -88,6 +90,7 @@ func New(config Config) (*Client, error) {
 		userAgent:   userAgent,
 	}
 	client.Agents = &AgentsService{client: client}
+	client.Files = &FilesService{client: client}
 	client.Labels = &LabelsService{client: client}
 	client.Projects = &ProjectsService{client: client}
 	client.Runtimes = &RuntimesService{client: client}
@@ -106,13 +109,37 @@ func (c *Client) WorkspaceID() WorkspaceID {
 // body is encoded as JSON when it is not nil. out may be nil when the caller
 // does not need the response body. A non-2xx status becomes an *APIError.
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	if body == nil {
+		return c.send(ctx, rawRequest{method: method, path: path}, out)
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("encode %s %s request: %w", method, path, err)
+	}
+	request := rawRequest{
+		method:      method,
+		path:        path,
+		contentType: "application/json",
+		body:        encoded,
+	}
+	return c.send(ctx, request, out)
+}
+
+// rawRequest is a request whose body is already encoded.
+type rawRequest struct {
+	method string
+	path   string
+	// contentType is sent only with a body.
+	contentType string
+	body        []byte
+}
+
+// send sends one request and decodes a JSON response into out, as do does.
+func (c *Client) send(ctx context.Context, raw rawRequest, out any) error {
+	method, path := raw.method, raw.path
 	var requestBody io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("encode %s %s request: %w", method, path, err)
-		}
-		requestBody = bytes.NewReader(encoded)
+	if raw.body != nil {
+		requestBody = bytes.NewReader(raw.body)
 	}
 
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, requestBody)
@@ -124,8 +151,8 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	request.Header.Set("X-Workspace-ID", string(c.workspaceID))
 	request.Header.Set("User-Agent", c.userAgent)
 	request.Header.Set("Accept", "application/json")
-	if body != nil {
-		request.Header.Set("Content-Type", "application/json")
+	if raw.body != nil {
+		request.Header.Set("Content-Type", raw.contentType)
 	}
 
 	response, err := c.httpClient.Do(request)

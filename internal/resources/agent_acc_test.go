@@ -32,12 +32,27 @@ func requireAcceptanceEnv(t *testing.T) string {
 	return os.Getenv(envRuntimeID)
 }
 
-func agentConfig(runtimeID, name, visibility, envValue string) string {
+// agentFixture holds the attributes the acceptance steps vary.
+type agentFixture struct {
+	runtimeID  string
+	name       string
+	visibility string
+	envValue   string
+	// avatarURL is left out of the config when empty.
+	avatarURL string
+}
+
+func agentConfig(f agentFixture) string {
+	avatarLine := ""
+	if f.avatarURL != "" {
+		avatarLine = fmt.Sprintf("avatar_url   = %q", f.avatarURL)
+	}
 	return fmt.Sprintf(`
 resource "multica_agent" "test" {
   name         = %q
   description  = "terraform acceptance test"
   instructions = "Do nothing."
+  %s
   runtime_id   = %q
   custom_args  = ["--verbose"]
   visibility   = %q
@@ -50,7 +65,7 @@ resource "multica_agent" "test" {
 
   mcp_config = jsonencode({ mcpServers = {} })
 }
-`, name, runtimeID, visibility, envValue)
+`, f.name, avatarLine, f.runtimeID, f.visibility, f.envValue)
 }
 
 func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
@@ -60,21 +75,35 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	// Each step's Check holds that step's expectations.
 	steps := []resource.TestStep{
 		{
-			Config: agentConfig(runtimeID, name, "private", "one"),
+			Config: agentConfig(agentFixture{
+				runtimeID:  runtimeID,
+				name:       name,
+				visibility: "private",
+				envValue:   "one",
+			}),
 			Check: resource.ComposeAggregateTestCheckFunc(
 				resource.TestCheckResourceAttrSet("multica_agent.test", "id"),
 				resource.TestCheckResourceAttr("multica_agent.test", "name", name),
 				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "private"),
 				resource.TestCheckResourceAttr("multica_agent.test", "max_concurrent_tasks", "2"),
 				resource.TestCheckResourceAttr("multica_agent.test", "custom_env.TEST_VALUE", "one"),
+				// Multica gives the agent a random emoji, which is the default.
+				resource.TestCheckNoResourceAttr("multica_agent.test", "avatar_url"),
 			),
 		},
 		{
-			Config: agentConfig(runtimeID, name+"-renamed", "workspace", "two"),
+			Config: agentConfig(agentFixture{
+				runtimeID:  runtimeID,
+				name:       name + "-renamed",
+				visibility: "workspace",
+				envValue:   "two",
+				avatarURL:  "https://example.com/two.png",
+			}),
 			Check: resource.ComposeAggregateTestCheckFunc(
 				resource.TestCheckResourceAttr("multica_agent.test", "name", name+"-renamed"),
 				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "workspace"),
 				resource.TestCheckResourceAttr("multica_agent.test", "custom_env.TEST_VALUE", "two"),
+				resource.TestCheckResourceAttr("multica_agent.test", "avatar_url", "https://example.com/two.png"),
 			),
 		},
 		{
@@ -84,6 +113,16 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			// The imported mcp_config is the server's re-encoding of the
 			// same document, so it is not compared byte for byte.
 			ImportStateVerifyIgnore: []string{"mcp_config"},
+		},
+		{
+			// Removing avatar_url restores the default avatar.
+			Config: agentConfig(agentFixture{
+				runtimeID:  runtimeID,
+				name:       name + "-renamed",
+				visibility: "workspace",
+				envValue:   "two",
+			}),
+			Check: resource.TestCheckNoResourceAttr("multica_agent.test", "avatar_url"),
 		},
 	}
 

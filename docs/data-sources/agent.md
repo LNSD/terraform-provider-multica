@@ -31,6 +31,7 @@ output "lead_runtime_id" {
 
 ### Read-Only
 
+- `avatar_url` (String, Sensitive) URL of the agent's picture, or an `emoji:` marker. Empty when the agent has no avatar. Sensitive because a URL to a private upload carries its download signature.
 - `description` (String) Short free-text summary.
 - `id` (String) UUID of the agent.
 - `model` (String) Model ID the runtime uses. Empty means the runtime default.

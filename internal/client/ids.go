@@ -27,3 +27,6 @@ type ProjectID string
 
 // LabelID identifies a label.
 type LabelID string
+
+// FileID identifies an uploaded file (an attachment).
+type FileID string

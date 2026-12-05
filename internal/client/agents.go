@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -304,4 +305,22 @@ func (s *AgentsService) Archive(ctx context.Context, id AgentID) error {
 		return fmt.Errorf("archive agent %q: %w", id, err)
 	}
 	return nil
+}
+
+// IsServedAvatarURLFor reports whether served is the URL the server returns
+// in place of the avatar stored at stored. For an image in private storage
+// the server returns /api/avatars/<signature>/<key>, where key is the end of
+// the stored URL.
+//
+//upstream:handler resolveAvatarURL
+func IsServedAvatarURLFor(served, stored string) bool {
+	_, afterPrefix, found := strings.Cut(served, "/api/avatars/")
+	if !found {
+		return false
+	}
+	_, key, found := strings.Cut(afterPrefix, "/")
+	if !found || key == "" {
+		return false
+	}
+	return strings.HasSuffix(stored, "/"+key)
 }

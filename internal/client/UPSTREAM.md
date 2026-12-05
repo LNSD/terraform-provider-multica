@@ -26,9 +26,14 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `AgentsService.Update` (agents.go) | handler | [`UpdateAgent`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L2132) |
 | `ConversationStarter` (agents.go) | type | [`AgentConversationStarter`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L52) |
 | `CreateAgentRequest` (agents.go) | type | [`CreateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1457) |
+| `IsServedAvatarURLFor` (agents.go) | handler | [`resolveAvatarURL`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/avatar.go#L150) |
 | `UpdateAgentRequest` (agents.go) | type | [`UpdateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1891) |
 | `APIError` (errors.go) | func | [`writeError`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/handler.go#L649) |
 | `APIError` (errors.go) | func | [`writeErrorCode`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/handler.go#L657) |
+| `File` (files.go) | type | [`AttachmentResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L57) |
+| `FilesService.Delete` (files.go) | handler | [`DeleteAttachment`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L1519) |
+| `FilesService.Get` (files.go) | handler | [`GetAttachmentByID`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L788) |
+| `FilesService.Upload` (files.go) | handler | [`UploadFile`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L397) |
 | `CreateLabelRequest` (labels.go) | type | [`CreateLabelRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L70) |
 | `Label` (labels.go) | type | [`LabelResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L23) |
 | `LabelsService.Create` (labels.go) | handler | [`CreateLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L192) |
