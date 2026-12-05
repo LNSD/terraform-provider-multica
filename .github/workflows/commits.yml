@@ -10,6 +10,12 @@ jobs:
   # Only a pull request's own commits: the squash merge rewrites the message
   # that lands on main, and appends the `(#N)` the hook forbids writing by hand.
   fmt-check:
+    # Renovate writes its own messages, with no GAIA trailer or sign-off.
+    # A skipped job passes the required check. Both conditions must hold, so
+    # a person cannot skip the check by naming a branch `renovate/*`.
+    if: >-
+      !(startsWith(github.head_ref, 'renovate/')
+      && github.event.pull_request.user.login == 'renovate[bot]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
