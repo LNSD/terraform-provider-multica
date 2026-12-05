@@ -34,8 +34,10 @@ const (
 	visibilityWorkspace = "workspace"
 )
 
-// uuidPattern is the form of every Multica object ID.
-var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+// uuidPattern is the form every Multica object ID is returned in. The server
+// also accepts upper case, but returns lower case, so any other spelling
+// would show a change on every plan.
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 var (
 	_ resource.ResourceWithConfigure      = &agentResource{}
@@ -197,7 +199,7 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 				resp.Diagnostics.AddAttributeError(
 					path.Root("skill_ids"),
 					"Invalid skill ID",
-					fmt.Sprintf("The skill ID %q is not a UUID. Use the id of a multica_skill resource.", skillID.ValueString()),
+					fmt.Sprintf("The skill ID %q is not a lower-case UUID. Use the id of a multica_skill resource.", skillID.ValueString()),
 				)
 			}
 		}
