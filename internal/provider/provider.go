@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/datasources"
 	"github.com/LNSD/terraform-provider-multica/internal/resources"
 )
 
@@ -126,7 +127,12 @@ func (p *MulticaProvider) Resources(_ context.Context) []func() resource.Resourc
 }
 
 func (p *MulticaProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{}
+	return []func() datasource.DataSource{
+		datasources.NewAgentDataSource,
+		datasources.NewRuntimeDataSource,
+		datasources.NewRuntimesDataSource,
+		datasources.NewWorkspaceDataSource,
+	}
 }
 
 // valueOrEnv returns the configured value, or the environment variable when

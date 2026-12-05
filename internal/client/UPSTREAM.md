@@ -27,4 +27,8 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `UpdateAgentRequest` (agents.go) | type | [`UpdateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1891) |
 | `APIError` (errors.go) | func | [`writeError`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/handler.go#L649) |
 | `APIError` (errors.go) | func | [`writeErrorCode`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/handler.go#L657) |
+| `Runtime` (runtimes.go) | type | [`AgentRuntimeResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L28) |
+| `RuntimesService.List` (runtimes.go) | handler | [`ListAgentRuntimes`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L1322) |
 | `Client.ServerVersion` (server_config.go) | handler | [`GetConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/config.go#L135) |
+| `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L101) |
+| `WorkspacesService.Get` (workspaces.go) | handler | [`GetWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L272) |
