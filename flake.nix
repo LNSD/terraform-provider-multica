@@ -30,7 +30,7 @@
           packages = [
             pkgs.go # satisfies the `go` minimum in go.mod
             pkgs.gopls
-            pkgs.gnumake
+            pkgs.just
             pkgs.goreleaser
             pkgs.gnupg
             # Acceptance tests (TF_ACC=1) need a Terraform-compatible CLI.
@@ -39,15 +39,26 @@
             # Agent-facing docs checks: `lorecraft check`.
             lorecraft
             lc
+            # Commit message lint (`just check-commit-msg`) and the Git hooks
+            # that run it on every commit (`just install-git-hooks`).
+            pkgs.gitlint
+            pkgs.pre-commit
           ];
 
           # Use the Go from this shell; never let `go` download the
           # toolchain named in go.mod behind our back.
           GOTOOLCHAIN = "local";
 
-          # Point the acceptance test framework at OpenTofu.
           shellHook = ''
+            # Point the acceptance test framework at OpenTofu.
             export TF_ACC_TERRAFORM_PATH="${pkgs.opentofu}/bin/tofu"
+
+            # Install the commit-msg and pre-push hooks on entry, so nobody
+            # has to remember a manual step. Skipped outside a Git checkout.
+            if git rev-parse --git-dir >/dev/null 2>&1; then
+              just install-git-hooks >/dev/null \
+                || echo "warning: Git hooks not installed; run 'just install-git-hooks'" >&2
+            fi
           '';
         };
       });

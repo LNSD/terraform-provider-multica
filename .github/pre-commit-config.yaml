@@ -1,0 +1,31 @@
+# See https://pre-commit.com for more information
+# This config lives outside the default root path, so every pre-commit command
+# needs `--config .github/pre-commit-config.yaml`, installation included.
+# `just install-git-hooks` wraps exactly this, and the Nix dev shell runs it on entry:
+#   pre-commit install --config .github/pre-commit-config.yaml --hook-type commit-msg --hook-type pre-push
+repos:
+- repo: local
+  hooks:
+  ## Go hooks
+  - id: fmt-check
+    name: Check Go code formatting
+    language: system
+    entry: just fmt-check
+    types: [go]
+    stages: [pre-push, manual]
+    pass_filenames: false
+    require_serial: true
+  - id: vet
+    name: Vet Go code
+    language: system
+    entry: just vet
+    types: [go]
+    stages: [pre-push, manual]
+    pass_filenames: false
+    require_serial: true
+  ## Commit hooks
+  - id: commit-msg-check
+    name: Check the commit message
+    language: system
+    entry: gitlint --config .github/gitlint --staged --msg-filename
+    stages: [commit-msg]
