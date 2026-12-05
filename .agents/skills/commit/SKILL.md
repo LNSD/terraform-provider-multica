@@ -424,6 +424,9 @@ Check a draft before committing it, or a branch before pushing:
 just check-commit-msg origin/main..HEAD
 ```
 
+CI skips the check for Renovate's pull requests (a `renovate/*` branch opened by `renovate[bot]`),
+whose messages Renovate writes itself. Every other pull request is checked.
+
 The hook checks form only. The three gates above are what make a message worth reading; no tool runs
 them for you.
 

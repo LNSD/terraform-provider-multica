@@ -124,4 +124,6 @@ Related `just` recipes (`just` lists them all):
 - `just check-commit-msg origin/main..HEAD`: lint the messages in a range.
 
 CI runs `just check-commit-msg` over a pull request's commits (the `commits`
-workflow, job `fmt-check`, in `.github/workflows/commits.yml`).
+workflow, job `fmt-check`, in `.github/workflows/commits.yml`). The job is skipped for
+Renovate's pull requests (a `renovate/*` branch opened by `renovate[bot]`):
+Renovate writes its own messages, and a skipped job passes the required check.
