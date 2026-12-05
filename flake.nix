@@ -52,6 +52,9 @@
           shellHook = ''
             # Point the acceptance test framework at OpenTofu.
             export TF_ACC_TERRAFORM_PATH="${pkgs.opentofu}/bin/tofu"
+            # The framework's default provider namespace "-" is valid only on
+            # registry.opentofu.org, so OpenTofu refuses to init without this.
+            export TF_ACC_PROVIDER_NAMESPACE="lnsd"
 
             # Install the commit-msg and pre-push hooks on entry, so nobody
             # has to remember a manual step. Skipped outside a Git checkout.

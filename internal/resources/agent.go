@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -17,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -31,6 +33,11 @@ const (
 	// visibilityWorkspace: every member of the workspace may invoke it.
 	visibilityWorkspace = "workspace"
 )
+
+// uuidPattern is the form every Multica object ID is returned in. The server
+// also accepts upper case, but returns lower case, so any other spelling
+// would show a change on every plan.
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 var (
 	_ resource.ResourceWithConfigure      = &agentResource{}
@@ -62,6 +69,7 @@ type agentModel struct {
 	McpConfig          types.String `tfsdk:"mcp_config"`
 	Visibility         types.String `tfsdk:"visibility"`
 	MaxConcurrentTasks types.Int64  `tfsdk:"max_concurrent_tasks"`
+	SkillIDs           types.Set    `tfsdk:"skill_ids"`
 }
 
 func (r *agentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -144,6 +152,13 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					int64planmodifier.UseStateForUnknown(),
 				},
 			},
+			"skill_ids": schema.SetAttribute{
+				Description: "UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Computed:    true,
+				Default:     setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
+			},
 		},
 	}
 }
@@ -174,6 +189,22 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		}
 	}
 
+	if isKnown(config.SkillIDs) {
+		for _, element := range config.SkillIDs.Elements() {
+			skillID, ok := element.(types.String)
+			if !ok || !isKnown(skillID) {
+				continue
+			}
+			if !uuidPattern.MatchString(skillID.ValueString()) {
+				resp.Diagnostics.AddAttributeError(
+					path.Root("skill_ids"),
+					"Invalid skill ID",
+					fmt.Sprintf("The skill ID %q is not a lower-case UUID. Use the id of a multica_skill resource.", skillID.ValueString()),
+				)
+			}
+		}
+	}
+
 	// The value is a secret, so the diagnostic does not quote it.
 	if isKnown(config.McpConfig) && !json.Valid([]byte(config.McpConfig.ValueString())) {
 		resp.Diagnostics.AddAttributeError(
@@ -195,6 +226,8 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(plan.CustomArgs.ElementsAs(ctx, &customArgs, false)...)
 	var customEnv map[string]string
 	resp.Diagnostics.Append(plan.CustomEnv.ElementsAs(ctx, &customEnv, false)...)
+	var skillIDs []client.SkillID
+	resp.Diagnostics.Append(plan.SkillIDs.ElementsAs(ctx, &skillIDs, false)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -210,6 +243,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		CustomArgs:    customArgs,
 		CustomEnv:     customEnv,
 		Permission:    &permission,
+		SkillIDs:      skillIDs,
 	}
 	if !plan.McpConfig.IsNull() {
 		request.McpConfig = json.RawMessage(plan.McpConfig.ValueString())
@@ -327,6 +361,21 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	id := client.AgentID(state.ID.ValueString())
+
+	// The skill bindings have their own endpoint, which replaces them all.
+	// Their order around the update matters when the runtime changes: a
+	// runtime without skill support (Qoder Cloud) refuses an agent that has
+	// bindings, and refuses new bindings while the agent is on it. So an
+	// empty set is applied before the update and any other set after it.
+	skillsChanged := !plan.SkillIDs.Equal(state.SkillIDs)
+	clearingSkills := skillsChanged && len(plan.SkillIDs.Elements()) == 0
+	if clearingSkills {
+		resp.Diagnostics.Append(r.setSkills(ctx, id, plan.SkillIDs)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+
 	agent, err := r.client.Agents.Update(ctx, id, request)
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -352,9 +401,37 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		}
 	}
 
+	plannedSkillIDs := plan.SkillIDs
 	plan.ID = state.ID
 	resp.Diagnostics.Append(applyAgent(ctx, &plan, agent)...)
+
+	if skillsChanged && !clearingSkills {
+		resp.Diagnostics.Append(r.setSkills(ctx, id, plannedSkillIDs)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		// The agent returned by the update predates the new bindings.
+		plan.SkillIDs = plannedSkillIDs
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// setSkills replaces the agent's skill bindings with skillIDs.
+func (r *agentResource) setSkills(ctx context.Context, id client.AgentID, skillIDs types.Set) diag.Diagnostics {
+	var diags diag.Diagnostics
+	var ids []client.SkillID
+	diags.Append(skillIDs.ElementsAs(ctx, &ids, false)...)
+	if diags.HasError() {
+		return diags
+	}
+	if err := r.client.Agents.SetSkills(ctx, id, ids); err != nil {
+		diags.AddError(
+			"Unable to update agent skills",
+			fmt.Sprintf("Setting the skills of agent %q failed: %s. Every skill must exist in the agent's workspace, and the agent's runtime must support skills.", id, err),
+		)
+	}
+	return diags
 }
 
 func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -399,6 +476,14 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	model.ThinkingLevel = types.StringValue(agent.ThinkingLevel)
 	model.Visibility = types.StringValue(visibilityOf(agent))
 	model.MaxConcurrentTasks = types.Int64Value(int64(agent.MaxConcurrentTasks))
+
+	skillIDs := []string{}
+	for _, skill := range agent.Skills {
+		skillIDs = append(skillIDs, string(skill.ID))
+	}
+	skillIDsValue, setDiags := types.SetValueFrom(ctx, types.StringType, skillIDs)
+	diags.Append(setDiags...)
+	model.SkillIDs = skillIDsValue
 
 	if !agent.CustomArgsRedacted {
 		// A nil slice would become a null list, and the attribute defaults to [].

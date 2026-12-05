@@ -35,6 +35,8 @@ type Client struct {
 	Projects *ProjectsService
 	// Runtimes is the /api/runtimes endpoints (runtimes.go).
 	Runtimes *RuntimesService
+	// Skills is the /api/skills endpoints (skills.go).
+	Skills *SkillsService
 	// Workspaces is the /api/workspaces endpoints (workspaces.go).
 	Workspaces *WorkspacesService
 }
@@ -89,6 +91,7 @@ func New(config Config) (*Client, error) {
 	client.Labels = &LabelsService{client: client}
 	client.Projects = &ProjectsService{client: client}
 	client.Runtimes = &RuntimesService{client: client}
+	client.Skills = &SkillsService{client: client}
 	client.Workspaces = &WorkspacesService{client: client}
 	return client, nil
 }
