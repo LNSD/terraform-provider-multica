@@ -1,0 +1,27 @@
+name: commits
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Only a pull request's own commits: the squash merge rewrites the message
+  # that lands on main, and appends the `(#N)` the hook forbids writing by hand.
+  fmt-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The base commit must be present for the range to resolve.
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - name: Check commit messages
+        run: >-
+          nix develop --command just check-commit-msg
+          "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"

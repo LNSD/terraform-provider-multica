@@ -4,3 +4,5 @@
 *.tfstate*
 .multica/
 .direnv/
+__pycache__/
+*.py[cod]

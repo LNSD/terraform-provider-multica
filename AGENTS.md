@@ -35,6 +35,7 @@ docs/                  Terraform Registry docs, generated with tfplugindocs; do 
 docs/__meta__/         lorecraft specs for the agent-facing docs
 docs/code/             coding rules, governed by docs/__meta__/code*.md
 .agents/skills/        agent skills (.claude/skills links here)
+.github/gitlint        commit message rules (custom rules in .github/gitlint_rules/)
 ```
 
 ### Generated and agent-facing docs share `docs/`
@@ -48,10 +49,11 @@ Never name a lorecraft corpus after a tfplugindocs directory.
 
 ## Development environment
 
-A Nix flake (`flake.nix`) provides the toolchain: Go, gopls, make, GoReleaser,
-GnuPG, and OpenTofu for acceptance tests. Enter it with `nix develop`, or run
-`direnv allow` once to load it automatically. Then use the usual `make`
-targets. `lorecraft` (and its short name `lc`) runs a pinned release through
+A Nix flake (`flake.nix`) provides the toolchain: Go, gopls, just, GoReleaser,
+GnuPG, OpenTofu for acceptance tests, and gitlint and pre-commit for the Git
+hooks. Enter it with `nix develop`, or run
+`direnv allow` once to load it automatically. Then use the `just`
+recipes (`just` lists them). `lorecraft` (and its short name `lc`) runs a pinned release through
 `uvx`. `GOTOOLCHAIN=local` is set, so Go never downloads another toolchain.
 `tfplugindocs` stays pinned in `go.mod` and runs through `go generate ./...`.
 
@@ -90,6 +92,36 @@ The skills are lorecraft's, copied into `.agents/skills/`; update them from
 
 ## Git
 
-- Use Conventional Commits, scoped by package (for example `feat(resources): add multica_agent`).
+- Write commit messages with the `commit` skill (`.agents/skills/commit/`). It
+  holds the format, the scopes, and the gates a message must pass.
+- Format: Conventional Commits, `type(scope): description`, title at most 72
+  characters, no `(#N)` PR number. Types: `feat`, `fix`, `refactor`, `docs`,
+  `test`, `build`, `ci`, `chore`. Scopes are a fixed list in the skill
+  (`provider`, `client`, `resources`, `datasources`, `nix`, `ci`, ...).
+- A body, when there is one, is a one-line summary, optionally followed by 2 to
+  5 one-line `- ` bullets.
+- End every commit with a `Closes: GAIA-<n>` (finishes the issue) or
+  `Link: GAIA-<n>` (part of it) trailer naming its Multica issue,
+  before `Signed-off-by:`.
 - Sign off every commit (`git commit -s`).
 - Do not add AI attribution to commits or PRs.
+- Put the Multica issue key (`Closes GAIA-N`) on the last line of the PR
+  description, never in a PR title.
+
+### Commit hooks
+
+gitlint (`.github/gitlint`, custom rules in `.github/gitlint_rules/`) checks
+every commit message. Entering the dev shell (`nix develop` or `direnv allow`)
+installs the Git hooks from `.github/pre-commit-config.yaml`:
+
+- `commit-msg`: gitlint rejects a message that breaks the format.
+- `pre-push`: `just fmt-check` and `just vet` on Go changes.
+
+Related `just` recipes (`just` lists them all):
+
+- `just install-git-hooks` / `just remove-git-hooks`: install or remove the hooks.
+- `just run-git-hooks`: run every hook over every file.
+- `just check-commit-msg origin/main..HEAD`: lint the messages in a range.
+
+CI runs `just check-commit-msg` over a pull request's commits (the `commits`
+workflow, job `fmt-check`, in `.github/workflows/commits.yml`).
