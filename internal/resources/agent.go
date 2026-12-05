@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -61,6 +62,7 @@ type agentModel struct {
 	Name               types.String `tfsdk:"name"`
 	Description        types.String `tfsdk:"description"`
 	Instructions       types.String `tfsdk:"instructions"`
+	AvatarURL          types.String `tfsdk:"avatar_url"`
 	RuntimeID          types.String `tfsdk:"runtime_id"`
 	Model              types.String `tfsdk:"model"`
 	ThinkingLevel      types.String `tfsdk:"thinking_level"`
@@ -96,6 +98,13 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Optional:    true,
 				Computed:    true,
 				Default:     stringdefault.StaticString(""),
+			},
+			"avatar_url": schema.StringAttribute{
+				Description: "URL of the agent's picture, for example the `url` of a `multica_file`. " +
+					"Unset means the default avatar: Multica gives a new agent a random emoji, and removing a configured URL clears the avatar. " +
+					"Sensitive because a URL to a private upload carries its download signature.",
+				Optional:  true,
+				Sensitive: true,
 			},
 			"instructions": schema.StringAttribute{
 				Description: "The agent's system prompt.",
@@ -205,6 +214,19 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		}
 	}
 
+	// Multica trims the URL and treats an empty one as unset, so either
+	// would never match the state. The value is sensitive, so it is not quoted.
+	if isKnown(config.AvatarURL) {
+		avatarURL := config.AvatarURL.ValueString()
+		if avatarURL == "" || hasSurroundingSpace(avatarURL) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("avatar_url"),
+				"Invalid avatar URL",
+				"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the attribute for the default avatar, or the whitespace.",
+			)
+		}
+	}
+
 	// The value is a secret, so the diagnostic does not quote it.
 	if isKnown(config.McpConfig) && !json.Valid([]byte(config.McpConfig.ValueString())) {
 		resp.Diagnostics.AddAttributeError(
@@ -237,6 +259,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		Name:          plan.Name.ValueString(),
 		Description:   plan.Description.ValueString(),
 		Instructions:  plan.Instructions.ValueString(),
+		AvatarURL:     plan.AvatarURL.ValueStringPointer(),
 		RuntimeID:     client.RuntimeID(plan.RuntimeID.ValueString()),
 		Model:         plan.Model.ValueString(),
 		ThinkingLevel: plan.ThinkingLevel.ValueString(),
@@ -348,6 +371,7 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		Name:          &name,
 		Description:   &description,
 		Instructions:  &instructions,
+		AvatarURL:     avatarUpdate(plan.AvatarURL, state.AvatarURL),
 		RuntimeID:     &runtimeID,
 		Model:         &model,
 		ThinkingLevel: &thinkingLevel,
@@ -471,6 +495,7 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	model.Name = types.StringValue(agent.Name)
 	model.Description = types.StringValue(agent.Description)
 	model.Instructions = types.StringValue(agent.Instructions)
+	model.AvatarURL = avatarURLValue(model.AvatarURL, agent.AvatarURL)
 	model.RuntimeID = types.StringValue(string(agent.RuntimeID))
 	model.Model = types.StringValue(agent.Model)
 	model.ThinkingLevel = types.StringValue(agent.ThinkingLevel)
@@ -559,4 +584,35 @@ func visibilityOf(agent *client.Agent) string {
 // isKnown reports whether a value is set: neither null nor unknown.
 func isKnown(value attr.Value) bool {
 	return !value.IsNull() && !value.IsUnknown()
+}
+
+// avatarUpdate is the avatar_url to send on update. While the attribute
+// stays unset it sends nothing, so the emoji Multica gave the agent at
+// creation is kept. Removing a configured URL sends "", which clears it.
+func avatarUpdate(plan, state types.String) *string {
+	if plan.IsNull() && state.IsNull() {
+		return nil
+	}
+	avatarURL := plan.ValueString()
+	return &avatarURL
+}
+
+// avatarURLValue is the avatar_url to store, given the one the model holds
+// (the plan, or the previous state) and the one the server returned.
+func avatarURLValue(current types.String, server *string) types.String {
+	// A cleared avatar comes back as "" or null; both mean unset.
+	if server == nil || *server == "" {
+		return types.StringNull()
+	}
+	// Multica gives every agent created without an avatar a random
+	// "emoji:" one. While avatar_url is unset, that is the default.
+	if current.IsNull() && strings.HasPrefix(*server, "emoji:") {
+		return types.StringNull()
+	}
+	// An upload in private storage comes back as a signed URL for the same
+	// stored object.
+	if !current.IsNull() && client.IsServedAvatarURLFor(*server, current.ValueString()) {
+		return current
+	}
+	return types.StringValue(*server)
 }
