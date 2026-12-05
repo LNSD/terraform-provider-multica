@@ -65,3 +65,16 @@ func TestNewSkillFilePath_WithLowerCaseSkillMD_ReturnsReserved(t *testing.T) {
 		t.Errorf("NewSkillFilePath(%q) error = %v, want ErrReservedSkillFilePath", filePath, err)
 	}
 }
+
+func TestSkillFileRequest_WithUnsetPath_FailsToMarshal(t *testing.T) {
+	// Given
+	request := SkillFileRequest{Content: "echo hi"}
+
+	// When
+	_, err := json.Marshal(request)
+
+	// Then
+	if !errors.Is(err, ErrUnsafeSkillFilePath) {
+		t.Errorf("json.Marshal() error = %v, want ErrUnsafeSkillFilePath", err)
+	}
+}

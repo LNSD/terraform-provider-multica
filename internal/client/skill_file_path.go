@@ -20,7 +20,8 @@ var ErrReservedSkillFilePath = errors.New("multica client: SKILL.md is reserved 
 
 // SkillFilePath is the path of a supporting file to send to the server. It
 // can only be built with NewSkillFilePath, so a request never carries a path
-// the server would refuse or drop.
+// the server would refuse or drop. The zero value is not a usable path:
+// marshalling it fails.
 type SkillFilePath struct {
 	value string
 }
@@ -47,8 +48,13 @@ func (p SkillFilePath) String() string {
 	return p.value
 }
 
-// MarshalJSON writes the path as a JSON string.
+// MarshalJSON writes the path as a JSON string. It fails with
+// ErrUnsafeSkillFilePath for the zero value, which a caller gets by leaving
+// SkillFileRequest.Path unset instead of calling NewSkillFilePath.
 func (p SkillFilePath) MarshalJSON() ([]byte, error) {
+	if p.value == "" {
+		return nil, ErrUnsafeSkillFilePath
+	}
 	return json.Marshal(p.value)
 }
 
