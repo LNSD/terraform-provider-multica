@@ -1,0 +1,307 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+// Agent is an AI agent in the workspace, as the server returns it.
+//
+// The server never returns the agent's environment variables here, only
+// whether it has any (HasCustomEnv). They have their own endpoint,
+// GET/PUT /api/agents/{id}/env, to be added with the multica_agent resource.
+//
+//upstream:type AgentResponse
+type Agent struct {
+	// ID is the agent's UUID.
+	ID AgentID `json:"id"`
+	// WorkspaceID is the UUID of the workspace the agent belongs to.
+	WorkspaceID WorkspaceID `json:"workspace_id"`
+	// RuntimeID is the UUID of the runtime the agent runs on. It is "" when
+	// the agent is unbound: its runtime was deleted and it needs a new one
+	// before it can run again.
+	//
+	// The server also sends runtime_bound, which only restates whether this
+	// is empty. It is not decoded, so the two cannot disagree.
+	RuntimeID RuntimeID `json:"runtime_id"`
+	// Name is the display name, unique within the workspace.
+	Name string `json:"name"`
+	// Description is a short free-text summary shown in the UI.
+	Description string `json:"description"`
+	// Instructions is the agent's system prompt, written by its owner.
+	Instructions string `json:"instructions"`
+	// ConversationStarters are suggested first messages shown in chat. An
+	// empty list makes clients show their own default suggestions.
+	ConversationStarters []ConversationStarter `json:"conversation_starters"`
+	// AvatarURL is the agent's picture, or nil for the default avatar.
+	AvatarURL *string `json:"avatar_url"`
+	// RuntimeMode is copied from the agent's runtime (see Runtime.RuntimeMode).
+	RuntimeMode string `json:"runtime_mode"`
+	// RuntimeConfig is free-form, runtime-specific JSON configuration.
+	RuntimeConfig json.RawMessage `json:"runtime_config"`
+	// CustomArgs are extra command-line arguments passed to the agent CLI.
+	// Credential-like values are replaced by "****" when CustomArgsRedacted.
+	CustomArgs []string `json:"custom_args"`
+	// McpConfig is the agent's MCP server configuration as raw JSON. It can
+	// hold secrets; see McpConfigRedacted.
+	McpConfig json.RawMessage `json:"mcp_config"`
+	// HasCustomEnv reports whether the agent has environment variables.
+	HasCustomEnv bool `json:"has_custom_env"`
+	// McpConfigRedacted reports that the server hid McpConfig from this
+	// caller (only the owner and workspace admins see it).
+	McpConfigRedacted bool `json:"mcp_config_redacted"`
+	// CustomArgsRedacted reports that secret values in CustomArgs were
+	// replaced by "****" for this caller. Added in Multica v0.14.0; older
+	// servers do not send it, so it reads false.
+	//
+	//upstream:since v0.14.0
+	CustomArgsRedacted bool `json:"custom_args_redacted"`
+	// PermissionMode says who may invoke the agent: PermissionModePrivate
+	// (owner only) or PermissionModePublicTo (the allow-list in
+	// InvocationTargets). The server also sends the legacy visibility
+	// field, derived from this one; it is not decoded.
+	PermissionMode PermissionMode `json:"permission_mode"`
+	// InvocationTargets is the allow-list for a "public_to" agent. Empty for
+	// a private agent.
+	InvocationTargets []InvocationTarget `json:"invocation_targets"`
+	// Status is the agent's live state. Read only.
+	Status AgentStatus `json:"status"`
+	// MaxConcurrentTasks caps how many tasks the agent runs at once.
+	MaxConcurrentTasks int32 `json:"max_concurrent_tasks"`
+	// Model is the model ID the runtime uses, or "" for the runtime default.
+	Model string `json:"model"`
+	// ThinkingLevel is the reasoning-effort setting, or "" for the runtime
+	// default. Valid values depend on the runtime.
+	ThinkingLevel string `json:"thinking_level"`
+	// ServiceTier is the provider service tier, or "" for the default.
+	ServiceTier string `json:"service_tier"`
+	// OwnerID is the UUID of the member who owns the agent.
+	OwnerID *MemberID `json:"owner_id"`
+	// Skills are the workspace skills bound to the agent. They are changed
+	// with PUT /api/agents/{id}/skills, which replaces every binding.
+	Skills []AgentSkill `json:"skills"`
+	// CreatedAt is when the agent was created.
+	CreatedAt time.Time `json:"created_at"`
+	// UpdatedAt is when the agent last changed.
+	UpdatedAt time.Time `json:"updated_at"`
+	// ArchivedAt is when the agent was archived, or nil while it is active.
+	// An archived agent cannot run.
+	ArchivedAt *time.Time `json:"archived_at"`
+}
+
+// AgentStatus is an agent's live state, reported by the server.
+//
+// Upstream: the CHECK constraint on agent.status in server/migrations. A
+// newer server may report a value not listed here; it decodes unchanged.
+type AgentStatus string
+
+const (
+	// AgentStatusIdle means the agent is online and has no task.
+	AgentStatusIdle AgentStatus = "idle"
+	// AgentStatusWorking means the agent is running a task.
+	AgentStatusWorking AgentStatus = "working"
+	// AgentStatusBlocked means the agent's task waits on something.
+	AgentStatusBlocked AgentStatus = "blocked"
+	// AgentStatusError means the agent's last task failed.
+	AgentStatusError AgentStatus = "error"
+	// AgentStatusOffline means the agent's runtime is not connected.
+	AgentStatusOffline AgentStatus = "offline"
+)
+
+// ConversationStarter is a suggested first message for an agent.
+//
+//upstream:type AgentConversationStarter
+type ConversationStarter struct {
+	// Label is the short text shown on the suggestion chip.
+	Label string `json:"label"`
+	// Prompt is the message sent when the user picks the suggestion.
+	Prompt string `json:"prompt"`
+}
+
+// AgentSkill is a skill bound to an agent, as listed on Agent.Skills.
+//
+// Only the fields the provider needs are decoded.
+//
+//upstream:type AgentSkillSummary
+type AgentSkill struct {
+	// ID is the skill's UUID.
+	ID SkillID `json:"id"`
+	// Name is the skill's name.
+	Name string `json:"name"`
+}
+
+// CreateAgentRequest is the body of POST /api/agents.
+//
+// Fields mean the same as on Agent. Empty optional fields are omitted, and the
+// server applies its defaults. Unlike Agent, which mirrors whatever the
+// server sends, request types only allow valid input (see Permission).
+//
+//upstream:type CreateAgentRequest
+type CreateAgentRequest struct {
+	// Name is required.
+	Name                 string                `json:"name"`
+	Description          string                `json:"description,omitempty"`
+	Instructions         string                `json:"instructions,omitempty"`
+	ConversationStarters []ConversationStarter `json:"conversation_starters,omitempty"`
+	AvatarURL            *string               `json:"avatar_url,omitempty"`
+	// RuntimeID is required: the runtime the agent runs on.
+	RuntimeID     RuntimeID       `json:"runtime_id"`
+	RuntimeConfig json.RawMessage `json:"runtime_config,omitempty"`
+	// CustomEnv sets the agent's environment variables at creation. After
+	// that they can only be changed through /api/agents/{id}/env. Values are
+	// secrets.
+	CustomEnv  map[string]string `json:"custom_env,omitempty"`
+	CustomArgs []string          `json:"custom_args,omitempty"`
+	McpConfig  json.RawMessage   `json:"mcp_config,omitempty"`
+	// Permission says who may invoke the agent. Nil means private. It is
+	// sent as permission_mode and invocation_targets (see MarshalJSON).
+	Permission *Permission `json:"-"`
+	// MaxConcurrentTasks uses the server default when 0.
+	MaxConcurrentTasks int32  `json:"max_concurrent_tasks,omitempty"`
+	Model              string `json:"model,omitempty"`
+	ThinkingLevel      string `json:"thinking_level,omitempty"`
+	ServiceTier        string `json:"service_tier,omitempty"`
+	// SkillIDs are bound in the same transaction that creates the agent.
+	SkillIDs []SkillID `json:"skill_ids,omitempty"`
+}
+
+// MarshalJSON writes the request with Permission expanded into its two wire
+// fields.
+func (r CreateAgentRequest) MarshalJSON() ([]byte, error) {
+	// createAgentFields has the same fields but not this method, so
+	// marshalling it does not call MarshalJSON again.
+	type createAgentFields CreateAgentRequest
+	return json.Marshal(struct {
+		createAgentFields
+		permissionJSON
+	}{createAgentFields(r), permissionFields(r.Permission)})
+}
+
+// UpdateAgentRequest is the body of PUT /api/agents/{id}. Fields mean the
+// same as on Agent; a nil field is left unchanged (see the package docs).
+//
+// Environment variables cannot be changed here: the server rejects a body
+// with custom_env. Environment variables and skills have their own
+// endpoints (see Agent).
+//
+//upstream:type UpdateAgentRequest
+type UpdateAgentRequest struct {
+	Name                 *string                `json:"name,omitempty"`
+	Description          *string                `json:"description,omitempty"`
+	Instructions         *string                `json:"instructions,omitempty"`
+	ConversationStarters *[]ConversationStarter `json:"conversation_starters,omitempty"`
+	AvatarURL            *string                `json:"avatar_url,omitempty"`
+	RuntimeID            *RuntimeID             `json:"runtime_id,omitempty"`
+	// RuntimeConfig is left unchanged when empty.
+	RuntimeConfig json.RawMessage  `json:"runtime_config,omitempty"`
+	CustomArgs    *[]string        `json:"custom_args,omitempty"`
+	McpConfig     *json.RawMessage `json:"mcp_config,omitempty"`
+	// Permission replaces who may invoke the agent; nil leaves it
+	// unchanged. Only applied when the caller owns the agent; the server
+	// ignores it from anyone else.
+	Permission         *Permission `json:"-"`
+	MaxConcurrentTasks *int32      `json:"max_concurrent_tasks,omitempty"`
+	Model              *string     `json:"model,omitempty"`
+	// ThinkingLevel: a pointer to "" resets it to the runtime default.
+	ThinkingLevel *string `json:"thinking_level,omitempty"`
+	// ServiceTier: a pointer to "" resets it to the default.
+	ServiceTier *string `json:"service_tier,omitempty"`
+}
+
+// MarshalJSON writes the request with Permission expanded into its two wire
+// fields.
+func (r UpdateAgentRequest) MarshalJSON() ([]byte, error) {
+	// updateAgentFields has the same fields but not this method, so
+	// marshalling it does not call MarshalJSON again.
+	type updateAgentFields UpdateAgentRequest
+	return json.Marshal(struct {
+		updateAgentFields
+		permissionJSON
+	}{updateAgentFields(r), permissionFields(r.Permission)})
+}
+
+// AgentsService is the /api/agents endpoints. Reach it as Client.Agents.
+type AgentsService struct {
+	client *Client
+}
+
+func agentPath(id AgentID) string {
+	return "/api/agents/" + url.PathEscape(string(id))
+}
+
+// List returns the workspace's active agents.
+//
+// GET /api/agents. The response is a JSON array.
+//
+//upstream:handler ListAgents
+func (s *AgentsService) List(ctx context.Context) ([]Agent, error) {
+	var agents []Agent
+	if err := s.client.do(ctx, http.MethodGet, "/api/agents", nil, &agents); err != nil {
+		return nil, fmt.Errorf("list agents: %w", err)
+	}
+	return agents, nil
+}
+
+// Get returns one agent by UUID. An unknown ID is a 404 (IsNotFound).
+//
+// GET /api/agents/{id}
+//
+//upstream:handler GetAgent
+func (s *AgentsService) Get(ctx context.Context, id AgentID) (*Agent, error) {
+	var agent Agent
+	if err := s.client.do(ctx, http.MethodGet, agentPath(id), nil, &agent); err != nil {
+		return nil, fmt.Errorf("get agent %q: %w", id, err)
+	}
+	return &agent, nil
+}
+
+// Create creates an agent owned by the token's member and returns it.
+//
+// POST /api/agents
+//
+//upstream:handler CreateAgent
+func (s *AgentsService) Create(ctx context.Context, request CreateAgentRequest) (*Agent, error) {
+	if err := validatePermission(request.Permission); err != nil {
+		return nil, fmt.Errorf("create agent %q: %w", request.Name, err)
+	}
+	var agent Agent
+	if err := s.client.do(ctx, http.MethodPost, "/api/agents", request, &agent); err != nil {
+		return nil, fmt.Errorf("create agent %q: %w", request.Name, err)
+	}
+	return &agent, nil
+}
+
+// Update changes the non-nil fields of request and returns the agent.
+// Only the owner or a workspace admin may update an agent.
+//
+// PUT /api/agents/{id}
+//
+//upstream:handler UpdateAgent
+func (s *AgentsService) Update(ctx context.Context, id AgentID, request UpdateAgentRequest) (*Agent, error) {
+	if err := validatePermission(request.Permission); err != nil {
+		return nil, fmt.Errorf("update agent %q: %w", id, err)
+	}
+	var agent Agent
+	if err := s.client.do(ctx, http.MethodPut, agentPath(id), request, &agent); err != nil {
+		return nil, fmt.Errorf("update agent %q: %w", id, err)
+	}
+	return &agent, nil
+}
+
+// Archive archives an agent. Multica has no hard delete for agents, so
+// this is how the provider deletes one. An archived agent still answers
+// Get, with ArchivedAt set.
+//
+// POST /api/agents/{id}/archive
+//
+//upstream:handler ArchiveAgent
+func (s *AgentsService) Archive(ctx context.Context, id AgentID) error {
+	if err := s.client.do(ctx, http.MethodPost, agentPath(id)+"/archive", nil, nil); err != nil {
+		return fmt.Errorf("archive agent %q: %w", id, err)
+	}
+	return nil
+}
