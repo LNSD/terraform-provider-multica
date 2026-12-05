@@ -1,0 +1,92 @@
+{
+  "$schema": "../schemas/structure.spec.json",
+  "description": "Frontmatter, section structure, section word caps and token budget for a code rule in docs/code/. The prose authorities are docs/__meta__/code.md section 2 for the frontmatter, section 5 for the structure and section 1 (Avoid Context Bloat) for the length, which states the rule without fixing a number; this file is their machine-checkable half, and its caps and budget are that rule made decidable, set from the corpus as it stands. The order is: the document's own rule sections, then the Checklist, then the two reference sections, adjacent, with nothing after them. The word caps keep each section's prose concise: a word is a whitespace-delimited token of prose, and fenced code blocks and table rows are not counted, so an example costs no words. A section's cap covers its H3 children, and the cap on the `any` run applies to each of its sections alone. Rule is named here, ahead of the run, only for its own cap, since a namespace spec cannot lift this one's: Rule and Checklist each restate the whole document once, Rule before the examples and the Checklist after them. The reference sections are navigation and are not capped. Each named section also carries a `description`, what the section holds, and `examples`, samples of its body drawn from the corpus's own documents: an author whose document lacks the section is shown the description and the first example, and the rest serve a reader of this file. The token budget is on the whole file, frontmatter, code and tables included: what loading it costs an agent, in o200k_base tokens whichever agent reads it.",
+  "frontmatter": {
+    "type": "object",
+    "required": [
+      "name",
+      "description",
+      "type",
+      "scope"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "description": "Kebab-case. Must match the filename minus .md, which the checker verifies separately."
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "allOf": [
+          {
+            "pattern": "Load when",
+            "$comment": "The trigger clause naming the situations this document governs."
+          },
+          {
+            "not": {
+              "pattern": "\\.\\s*$"
+            },
+            "$comment": "No trailing period."
+          }
+        ]
+      },
+      "type": {
+        "enum": [
+          "principle",
+          "core",
+          "pkg",
+          "meta"
+        ],
+        "description": "The kind of code rule. meta is reserved for the specs in docs/__meta__/."
+      },
+      "scope": {
+        "type": "string",
+        "pattern": "^(?:global|pkg:[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*|pkg:[a-z][a-z0-9.+-]*/[^\\s@?#/]+(?:/[^\\s@?#/]+)*(?:@[^\\s?#]+)?(?:\\?[^\\s#]+)?(?:#\\S+)?)$",
+        "description": "global; pkg:<path> naming a package of this module by its directory relative to the module root, dotted for nesting, as in pkg:internal.client; or a core code rule's one dependency by its package URL, a purl written whole as the purl specification defines it, as in pkg:golang/github.com/hashicorp/terraform-plugin-framework; a purl holds a /, which a project package's scope never does."
+      }
+    }
+  },
+  "empty_sections": "forbidden",
+  "tokens": 5000,
+  "outline": [
+    {
+      "section": "Rule",
+      "optional": true,
+      "words": 700,
+      "description": "The rule stated whole, in the imperative present, before the examples; it restates nothing another document owns and carries no migration narrative.",
+      "examples": [
+        "Every resource implements import and handles drift. `ImportState` accepts the identifier the Multica API returns, and `Read` removes the resource from state when the API answers 404, so the next plan proposes to create it again instead of failing."
+      ]
+    },
+    {
+      "any": true,
+      "words": 350
+    },
+    {
+      "section": "Checklist",
+      "words": 250,
+      "description": "The last section a reader acts on: a verification list of items the author ticks before committing, each one a checkable statement of a rule in the document. It restates the whole document once, after the examples.",
+      "examples": [
+        "Before committing code, verify:\n\n- [ ] The resource implements `resource.ResourceWithImportState`\n- [ ] `Read` calls `resp.State.RemoveResource(ctx)` on a 404 and returns without an error diagnostic"
+      ]
+    },
+    {
+      "section": "References",
+      "optional": true,
+      "description": "Cross-references to other code rules, one bullet each, naming the relationship (Related, Foundation, Companion or Extends) and following the direction rules for the document's type.",
+      "examples": [
+        "- [tf-attrs](tf-attrs.md) - Related: Owns how an attribute is typed and computed\n- [principle-readability](principle-readability.md) - Foundation: Why the handlers stay plain"
+      ]
+    },
+    {
+      "section": "External References",
+      "optional": true,
+      "description": "Links to external articles, books or specifications that support the rules; adjacent to References and placed after it.",
+      "examples": [
+        "- [Terraform Plugin Framework — Resource import](https://developer.hashicorp.com/terraform/plugin/framework/resources/import)"
+      ]
+    }
+  ]
+}

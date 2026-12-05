@@ -39,3 +39,17 @@ jobs:
         run: |
           nix develop --command go generate ./...
           git diff --exit-code
+
+  lorecraft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      # Check the agent-facing docs (docs/__meta__, docs/code) and the agent
+      # skills. Exits 1 on an error finding, 2 when it cannot run.
+      - name: Check agent-facing docs
+        run: nix develop --command lorecraft check

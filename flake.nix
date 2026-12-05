@@ -10,6 +10,20 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+
+        # lorecraft checks the agent-facing docs (docs/__meta__, docs/code)
+        # and the agent skills. It is a Python tool published on PyPI, so
+        # run the pinned release through uvx on the Python from this flake.
+        lorecraftVersion = "0.4.0";
+        lorecraft = pkgs.writeShellScriptBin "lorecraft" ''
+          export UV_PYTHON_DOWNLOADS=never
+          exec ${pkgs.uv}/bin/uvx --python ${pkgs.python314}/bin/python3 \
+            lorecraft@${lorecraftVersion} "$@"
+        '';
+        # `lc` is lorecraft's short name.
+        lc = pkgs.writeShellScriptBin "lc" ''
+          exec ${lorecraft}/bin/lorecraft "$@"
+        '';
       in
       {
         devShells.default = pkgs.mkShell {
@@ -22,6 +36,9 @@
             # Acceptance tests (TF_ACC=1) need a Terraform-compatible CLI.
             # Terraform itself is unfree (BSL) in nixpkgs, so use OpenTofu.
             pkgs.opentofu
+            # Agent-facing docs checks: `lorecraft check`.
+            lorecraft
+            lc
           ];
 
           # Use the Go from this shell; never let `go` download the

@@ -1,0 +1,10 @@
+{
+  "$schema": "../schemas/structure.spec.json",
+  "description": "Narrows meta.spec.json for code.md and code-*.md in docs/__meta__; meta.spec.json is applied as well. The prose authority is docs/__meta__/meta-code.md. It adds no key: the family has the structure of every spec.",
+  "frontmatter": {
+    "type": "object",
+    "properties": {
+      "name": { "pattern": "^code(?:-[a-z0-9]+)*$" }
+    }
+  }
+}

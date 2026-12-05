@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/structure.spec.json",
+  "description": "Narrows code.spec.json for docs/code/principle-*.md, which is applied as well. The prose authority is docs/__meta__/code-principle.md. The frontmatter fixes type and scope. The four rule sections open the document, in this order; what closes it is code.spec.json's business.",
+  "frontmatter": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "const": "principle"
+      },
+      "scope": {
+        "const": "global"
+      }
+    }
+  },
+  "outline": [
+    {
+      "section": "Rule",
+      "description": "A clear, actionable statement of what to do and what not to do, including guidance on how to recognize violations.",
+      "examples": [
+        "Write code that someone who does not already know the design can follow from top to bottom. Prefer the obvious construct over the compact one, even when the compact one is more idiomatic. Do not introduce an abstraction, a generic or a closure parameter to save a few lines.\n\nIf explaining a function takes longer than reading two plain versions of it, it is too clever."
+      ]
+    },
+    {
+      "section": "Examples",
+      "description": "At least one and recommended no more than five Bad/Good pairs in Go, Bad first, idiomatic for this project (gofmt, Terraform Plugin Framework, errors wrapped with %w), each with a brief context and comments saying why it is bad or good. Examples are fabricated and cite no file; several are a numbered list.",
+      "examples": [
+        "```go\n// ❌ Bad — a generic helper saves four lines and costs every reader a detour\nfunc setIfKnown[T any](v basetypes.StringValue, f func(string) T) *T { ... }\n```\n\n```go\n// ✅ Good — two plain ifs, readable without leaving the function\nif !plan.Description.IsNull() {\n\tbody.Description = plan.Description.ValueString()\n}\n```"
+      ]
+    },
+    {
+      "section": "Why It Matters",
+      "description": "The practical consequences of violating the principle and the benefits of following it, focused on maintenance burden, coupling, bug risk and testability.",
+      "examples": [
+        "Code is read far more often than it is written. A compact construct that needs the design in the reader's head turns every later change into an archaeology session, and the bug hides where nobody could follow the code."
+      ]
+    },
+    {
+      "section": "Pragmatism Caveat",
+      "description": "When deviation from the principle is acceptable and what documentation it requires; it must state that undocumented violations are always wrong.",
+      "examples": [
+        "A genuinely subtle construct is allowed when the obvious one is wrong, for example to work around a framework quirk. Say why in a comment at that spot. An undocumented violation is always wrong."
+      ]
+    },
+    {
+      "any": true
+    }
+  ]
+}
