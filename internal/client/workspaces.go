@@ -26,6 +26,10 @@ type Workspace struct {
 	// Repos are the Git repositories registered with the workspace, which
 	// agents can check out. The server drops entries with a duplicate URL.
 	Repos []WorkspaceRepo `json:"repos"`
+	// AvatarURL is the workspace's picture, or nil (or "") when unset. For an
+	// image in private storage the server returns a signed URL; see
+	// IsServedAvatarURLFor.
+	AvatarURL *string `json:"avatar_url"`
 }
 
 // WorkspaceRepo is one repository registered with a workspace.
@@ -46,6 +50,15 @@ type WorkspaceRepo struct {
 //upstream:type UpdateWorkspaceRequest
 type updateWorkspaceRepos struct {
 	Repos []WorkspaceRepo `json:"repos"`
+}
+
+// updateWorkspaceAvatar is the part of PUT /api/workspaces/{id} that sets
+// the avatar. The other fields are omitted, so the server leaves them
+// unchanged.
+//
+//upstream:type UpdateWorkspaceRequest
+type updateWorkspaceAvatar struct {
+	AvatarURL string `json:"avatar_url"`
 }
 
 // WorkspacesService is the /api/workspaces endpoints. Reach it as
@@ -83,6 +96,21 @@ func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo)
 	path := "/api/workspaces/" + url.PathEscape(string(id))
 	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceRepos{Repos: repos}, nil); err != nil {
 		return fmt.Errorf("update repositories of workspace %q: %w", id, err)
+	}
+	return nil
+}
+
+// SetAvatarURL sets the avatar of the client's workspace to avatarURL. An
+// empty avatarURL clears it.
+//
+// PUT /api/workspaces/{id}. Only the owner and admins may update a workspace.
+//
+//upstream:handler UpdateWorkspace
+func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) error {
+	id := s.client.workspaceID
+	path := "/api/workspaces/" + url.PathEscape(string(id))
+	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceAvatar{AvatarURL: avatarURL}, nil); err != nil {
+		return fmt.Errorf("update avatar of workspace %q: %w", id, err)
 	}
 	return nil
 }
