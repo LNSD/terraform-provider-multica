@@ -3,12 +3,12 @@
 page_title: "multica_agent Resource - multica"
 subcategory: ""
 description: |-
-  An AI agent in the Multica workspace. Destroying the resource archives the agent: Multica has no hard delete for agents.
+  An AI agent in the Multica workspace. Destroying the resource archives the agent, and Multica cancels the agent's pending and running tasks. Multica has no hard delete for agents.
 ---
 
 # multica_agent (Resource)
 
-An AI agent in the Multica workspace. Destroying the resource archives the agent: Multica has no hard delete for agents.
+An AI agent in the Multica workspace. Destroying the resource archives the agent, and Multica cancels the agent's pending and running tasks. Multica has no hard delete for agents.
 
 ## Example Usage
 
