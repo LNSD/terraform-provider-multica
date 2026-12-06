@@ -83,10 +83,6 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 }
 
 func (r *labelResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	// ProviderData is nil until the provider itself is configured.
-	if req.ProviderData == nil {
-		return
-	}
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
 

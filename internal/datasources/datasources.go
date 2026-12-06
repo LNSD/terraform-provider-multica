@@ -15,13 +15,13 @@ import (
 // providerClient returns the client the provider passed to a data source's
 // Configure. It returns nil, with no error, before the provider itself is
 // configured.
-func providerClient(providerData any, diagnostics *diag.Diagnostics) *client.Client {
+func providerClient(providerData any, diags *diag.Diagnostics) *client.Client {
 	if providerData == nil {
 		return nil
 	}
 	multicaClient, ok := providerData.(*client.Client)
 	if !ok {
-		diagnostics.AddError(
+		diags.AddError(
 			"Unexpected provider data",
 			fmt.Sprintf("The data source expected a *client.Client and got %T. This is a bug in the provider; please report it.", providerData),
 		)

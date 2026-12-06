@@ -11,7 +11,10 @@ scope: "global"
 
 A function that does I/O, or calls one that does, takes `ctx context.Context` as its first parameter,
 after only the receiver. Pass the `ctx` the framework handed the CRUD method all the way down; never
-create `context.Background()` below `main`, and never store a context in a struct field.
+create `context.Background()` below `main`, and never store a context in a struct field. A test passes
+`t.Context()`. The only exception is test code with neither a caller context nor a `*testing.T`: `TestMain`,
+test-only callbacks whose signature the test framework fixes, such as a `CheckDestroy` function, and a
+test-only helper that such a callback calls to set up its context (a polling helper with a timeout).
 
 ```go
 // ❌ Bad — the request ignores Terraform's cancellation, so Ctrl-C hangs on a slow server
@@ -37,7 +40,7 @@ it into two functions, or use a named type.
 ## Checklist
 
 - [ ] Every I/O function takes `ctx context.Context` first and passes it down
-- [ ] No `context.Background()` below `main`, no context stored in a struct
+- [ ] No `context.Background()` below `main`, except in `TestMain`, test-framework callbacks with neither a caller context nor a `*testing.T`, and test-only helpers that set up the context for such a callback; tests pass `t.Context()`; no context stored in a struct
 - [ ] No function takes more than four parameters or swappable same-type parameters
 - [ ] No `bool` parameter switches behaviour
 

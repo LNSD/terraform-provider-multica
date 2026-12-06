@@ -1,7 +1,6 @@
 package resources
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,16 +28,16 @@ func TestReposDelete_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
 	}
 	repos := &reposResource{client: multicaClient}
 	var schemaResp resource.SchemaResponse
-	repos.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+	repos.Schema(t.Context(), resource.SchemaRequest{}, &schemaResp)
 	state := tfsdk.State{Schema: schemaResp.Schema}
-	diags := state.Set(context.Background(), &reposModel{ID: types.StringValue("ws-a"), Repos: []repoModel{}})
+	diags := state.Set(t.Context(), &reposModel{ID: types.StringValue("ws-a"), Repos: []repoModel{}})
 	if diags.HasError() {
 		t.Fatalf("state.Set() = %v", diags)
 	}
 	resp := resource.DeleteResponse{State: state}
 
 	//* When
-	repos.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
+	repos.Delete(t.Context(), resource.DeleteRequest{State: state}, &resp)
 
 	//* Then
 	if writes != 0 {

@@ -128,7 +128,7 @@ resource "multica_runtime_profile" "test" {
 		},
 		{
 			PreConfig: func() {
-				err := runtimeProfilesClient(t).Delete(context.Background(), client.RuntimeProfileID(firstID))
+				err := runtimeProfilesClient(t).Delete(t.Context(), client.RuntimeProfileID(firstID))
 				if err != nil {
 					t.Fatalf("RuntimeProfiles.Delete() error = %v", err)
 				}

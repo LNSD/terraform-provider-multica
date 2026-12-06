@@ -1,7 +1,6 @@
 package resources_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -69,7 +68,7 @@ func setWorkspaceRepos(t *testing.T, repos []client.WorkspaceRepo) {
 	if err != nil {
 		t.Fatalf("client.New() error = %v", err)
 	}
-	if err := multicaClient.Workspaces.SetRepos(context.Background(), repos); err != nil {
+	if err := multicaClient.Workspaces.SetRepos(t.Context(), repos); err != nil {
 		t.Fatalf("SetRepos() error = %v", err)
 	}
 }

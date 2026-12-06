@@ -156,7 +156,7 @@ resource "multica_property" "text" {
 
 // checkPropertyArchived fails unless the property id is archived, which is
 // what destroying the resource leaves.
-func checkPropertyArchived(id string) error {
+func checkPropertyArchived(ctx context.Context, id string) error {
 	multicaClient, err := client.New(client.Config{
 		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
 		Token:       os.Getenv("MULTICA_TOKEN"),
@@ -165,7 +165,7 @@ func checkPropertyArchived(id string) error {
 	if err != nil {
 		return err
 	}
-	property, err := multicaClient.Properties.Get(context.Background(), client.PropertyID(id))
+	property, err := multicaClient.Properties.Get(ctx, client.PropertyID(id))
 	if err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 			// provider, so declare nothing but a comment.
 			Config: "# nothing\n",
 			Check: func(*terraform.State) error {
-				return checkPropertyArchived(id)
+				return checkPropertyArchived(t.Context(), id)
 			},
 		},
 		{

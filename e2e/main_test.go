@@ -1,11 +1,5 @@
 //go:build e2e
 
-// Package e2e applies Terraform configurations with the provider against a
-// disposable Multica server and checks the result through the upstream
-// `multica` CLI, never through the provider's own client.
-//
-// Run it with `just test-e2e`. It needs Docker, and MULTICA_E2E_CLI set to a
-// `multica` binary of the release in internal/client/UPSTREAM_VERSION.
 package e2e
 
 import (
@@ -42,14 +36,12 @@ var providerFactories = map[string]func() (tfprotov6.ProviderServer, error){
 const e2eRuntimeEnv = "MULTICA_E2E_RUNTIME_ID"
 
 func TestMain(m *testing.M) {
-	os.Exit(run(m))
+	os.Exit(run(context.Background(), m))
 }
 
 // run starts the server, points the provider and the CLI at a fresh
 // workspace on it, and runs the tests. The containers are removed on return.
-func run(m *testing.M) int {
-	ctx := context.Background()
-
+func run(ctx context.Context, m *testing.M) int {
 	cliPath := os.Getenv("MULTICA_E2E_CLI")
 	if cliPath == "" {
 		fmt.Fprintln(os.Stderr, "MULTICA_E2E_CLI is not set; run the suite with `just test-e2e`")

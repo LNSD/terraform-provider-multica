@@ -1,7 +1,6 @@
 package client
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"testing"
@@ -20,7 +19,7 @@ func TestWorkspacesSetRepos_WithNil_SendsEmptyList(t *testing.T) {
 	})
 
 	//* When
-	err := c.Workspaces.SetRepos(context.Background(), nil)
+	err := c.Workspaces.SetRepos(t.Context(), nil)
 
 	//* Then
 	if err != nil {

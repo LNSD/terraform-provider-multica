@@ -1,7 +1,6 @@
 package resources_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -188,7 +187,7 @@ func setAgentPermission(t *testing.T, agentID, memberID string) {
 	}
 	permission := client.PublicPermission(client.MemberTarget(client.MemberID(memberID)))
 	request := client.UpdateAgentRequest{Permission: &permission}
-	if _, err := multicaClient.Agents.Update(context.Background(), client.AgentID(agentID), request); err != nil {
+	if _, err := multicaClient.Agents.Update(t.Context(), client.AgentID(agentID), request); err != nil {
 		t.Fatalf("Agents.Update() error = %v", err)
 	}
 }

@@ -1,7 +1,6 @@
 package resources
 
 import (
-	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -15,7 +14,7 @@ import (
 // setting max_concurrent_tasks to value, and returns its diagnostics.
 func validateMaxConcurrentTasks(t *testing.T, value int64) diag.Diagnostics {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	r := &agentResource{}
 	var schemaResp resource.SchemaResponse
 	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)

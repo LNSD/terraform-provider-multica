@@ -9,13 +9,20 @@ scope: "global"
 
 ## 1. Check Every Error, Never Panic
 
-Every returned `error` is checked on the line after the call. Provider code never calls `panic`, and never
-uses a `Must*` helper outside tests and package-level initialization of constant input: a panic inside a
-provider RPC crashes the plugin, and Terraform reports a stack trace instead of a diagnostic.
+Every returned `error` is checked on the line after the call. Provider code never calls `panic`, and calls a
+`Must*` helper only on inputs fixed in the source and known to be valid, so it cannot fail at run time: no
+argument comes from configuration, state or the API. Fixed inputs include literals, constants, framework type
+descriptors such as `types.StringType`, and package-level attribute type maps that are never modified. a panic
+inside a provider RPC crashes the plugin, and Terraform reports a stack trace instead of a diagnostic.
 
 ```go
 // ❌ Bad — a malformed server URL from the environment crashes the plugin mid-plan
 base := must(url.Parse(serverURL))
+```
+
+```go
+// ✅ Good — every input is fixed in the source and valid, so the helper cannot panic
+tags := types.SetValueMust(types.StringType, []attr.Value{types.StringValue("terraform")})
 ```
 
 ```go
@@ -60,7 +67,7 @@ Tests may stop on an error with `t.Fatal` and may use `Must*` helpers; a test fa
 ## Checklist
 
 - [ ] Every returned error is checked
-- [ ] No `panic` or `Must*` in provider code outside package-level initialization of constant input
+- [ ] No `panic` in provider code, and `Must*` only on inputs fixed in the source and known to be valid
 - [ ] Errors are branched on with `errors.Is` / `errors.As`, never by message text
 - [ ] Every `_ =` on an error has a comment saying why it is safe
 
