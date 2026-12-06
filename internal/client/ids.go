@@ -46,3 +46,10 @@ type PropertyID string
 
 // IssueStatusID identifies an issue status in the workspace catalog.
 type IssueStatusID string
+
+// RuntimeProfileID identifies a custom runtime profile.
+type RuntimeProfileID string
+
+// DaemonID identifies a machine running a Multica daemon. It is chosen by the
+// daemon, not a UUID.
+type DaemonID string

@@ -36,8 +36,3 @@ func providerClient(providerData any, diags *diag.Diagnostics) *client.Client {
 func hasSurroundingSpace(value string) bool {
 	return strings.TrimSpace(value) != value
 }
-
-// hexColorPattern is the form the server stores a label or property option
-// color in. The server also accepts upper case and a missing "#", but returns
-// the normalised form, so any other spelling would show a change on every plan.
-var hexColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)

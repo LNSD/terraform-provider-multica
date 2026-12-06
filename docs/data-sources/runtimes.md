@@ -38,6 +38,7 @@ output "claude_runtime_ids" {
 
 Read-Only:
 
+- `daemon_id` (String) ID of the machine whose daemon registered the runtime. Pass it to `multica_runtime_profile.daemon_id`. Null for a cloud runtime.
 - `id` (String) UUID of the runtime. Pass it to `multica_agent.runtime_id`.
 - `name` (String) Name of the runtime as Multica shows it.
 - `owner_id` (String) UUID of the member who owns the runtime.

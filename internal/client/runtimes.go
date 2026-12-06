@@ -17,6 +17,9 @@ type Runtime struct {
 	ID RuntimeID `json:"id"`
 	// WorkspaceID is the UUID of the workspace the runtime belongs to.
 	WorkspaceID WorkspaceID `json:"workspace_id"`
+	// DaemonID identifies the machine whose daemon registered the runtime,
+	// nil for a cloud runtime.
+	DaemonID *DaemonID `json:"daemon_id"`
 	// Name is the name the daemon proposed for the runtime.
 	Name string `json:"name"`
 	// CustomName is a display name a user set, or nil when the runtime
