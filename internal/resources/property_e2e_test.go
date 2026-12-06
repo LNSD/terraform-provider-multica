@@ -1,12 +1,16 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
 func propertyTextConfig(name, description, icon string) string {
@@ -150,19 +154,77 @@ resource "multica_property" "text" {
 	// resource.Test has failed t unless the plan was refused.
 }
 
-// An archived property keeps its name, so a property destroyed and created
-// again under the same name is refused.
-func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
+// checkPropertyArchived fails unless the property id is archived, which is
+// what destroying the resource leaves.
+func checkPropertyArchived(id string) error {
+	multicaClient, err := client.New(client.Config{
+		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
+		Token:       os.Getenv("MULTICA_TOKEN"),
+		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
+	})
+	if err != nil {
+		return err
+	}
+	property, err := multicaClient.Properties.Get(context.Background(), client.PropertyID(id))
+	if err != nil {
+		return err
+	}
+	if !property.Archived {
+		return fmt.Errorf("property %q is active after destroy, want it archived", id)
+	}
+	return nil
+}
+
+func TestAccProperty_TypeChangeUnderSameName_FailsAtPlan(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-reuse-%d", os.Getpid())
+	name := fmt.Sprintf("tf-acc-retype-%d", os.Getpid())
 	steps := []resource.TestStep{
 		{
 			Config: propertyTextConfig(name, "", ""),
 		},
 		{
+			Config: fmt.Sprintf(`
+resource "multica_property" "text" {
+  name = %q
+  type = "number"
+}
+`, name),
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(`Property type cannot change under the same name`),
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has failed t unless the type change was refused at plan.
+}
+
+// An archived property keeps its name, so a property destroyed and created
+// again under the same name is refused.
+func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-reuse-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: propertyTextConfig(name, "", ""),
+			Check: resource.TestCheckResourceAttrWith("multica_property.text", "id", func(value string) error {
+				id = value
+				return nil
+			}),
+		},
+		{
 			// Destroys the property: an empty configuration still needs the
 			// provider, so declare nothing but a comment.
 			Config: "# nothing\n",
+			Check: func(*terraform.State) error {
+				return checkPropertyArchived(id)
+			},
 		},
 		{
 			Config:      propertyTextConfig(name, "", ""),

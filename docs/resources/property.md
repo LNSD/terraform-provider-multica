@@ -37,7 +37,7 @@ resource "multica_property" "customer" {
 ### Required
 
 - `name` (String) Name, unique in the workspace regardless of case. At most 32 characters. Built-in issue field names such as `status` are reserved.
-- `type` (String) Value type: `text`, `number`, `select`, `multi_select`, `date`, `checkbox`, `url`, `actor`, `multi_actor`, `multi_text`, `multi_url`. Changing it replaces the property.
+- `type` (String) Value type: `text`, `number`, `select`, `multi_select`, `date`, `checkbox`, `url`, `actor`, `multi_actor`, `multi_text`, `multi_url`. Changing it replaces the property, which also needs a new `name`: the archived property keeps the old one.
 
 ### Optional
 
