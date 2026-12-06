@@ -10,6 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/provider"
 )
@@ -51,16 +54,17 @@ data "multica_member" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: a data source creates nothing.
 		ProtoV6ProviderFactories: providerFactories(),
 		Steps: []resource.TestStep{{
 			Config: config,
 			//* Then
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("data.multica_member.test", "id"),
-				resource.TestCheckResourceAttrSet("data.multica_member.test", "user_id"),
-				resource.TestCheckResourceAttr("data.multica_member.test", "email", email),
-				resource.TestCheckResourceAttr("data.multica_member.test", "role", "owner"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("user_id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("email"), knownvalue.StringExact(email)),
+				statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("role"), knownvalue.StringExact("owner")),
+			},
 		}},
 	})
 }
@@ -75,6 +79,7 @@ data "multica_member" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: a data source creates nothing.
 		ProtoV6ProviderFactories: providerFactories(),
 		Steps: []resource.TestStep{{
 			Config: config,
@@ -93,14 +98,15 @@ data "multica_members" "test" {}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: a data source creates nothing.
 		ProtoV6ProviderFactories: providerFactories(),
 		Steps: []resource.TestStep{{
 			Config: config,
 			//* Then
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("data.multica_members.test", "members.#", "1"),
-				resource.TestCheckResourceAttr("data.multica_members.test", "members.0.email", email),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+				statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
+			},
 		}},
 	})
 }
@@ -120,15 +126,16 @@ data "multica_members" "admins" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: a data source creates nothing.
 		ProtoV6ProviderFactories: providerFactories(),
 		Steps: []resource.TestStep{{
 			Config: config,
 			//* Then
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("data.multica_members.owners", "members.#", "1"),
-				resource.TestCheckResourceAttr("data.multica_members.owners", "members.0.email", email),
-				resource.TestCheckResourceAttr("data.multica_members.admins", "members.#", "0"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+				statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
+				statecheck.ExpectKnownValue("data.multica_members.admins", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)),
+			},
 		}},
 	})
 }

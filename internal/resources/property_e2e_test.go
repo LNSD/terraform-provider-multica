@@ -7,8 +7,11 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -40,19 +43,19 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	steps := []resource.TestStep{
 		{
 			Config: propertyTextConfig(name, "first", "flag"),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("multica_property.text", "id"),
-				resource.TestCheckResourceAttr("multica_property.text", "type", "text"),
-				resource.TestCheckNoResourceAttr("multica_property.text", "options"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("type"), knownvalue.StringExact("text")),
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("options"), knownvalue.Null()),
+			},
 		},
 		{
 			Config: propertyTextConfig(name+"-2", "second", "bug"),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_property.text", "name", name+"-2"),
-				resource.TestCheckResourceAttr("multica_property.text", "description", "second"),
-				resource.TestCheckResourceAttr("multica_property.text", "icon", "bug"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("description"), knownvalue.StringExact("second")),
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("icon"), knownvalue.StringExact("bug")),
+			},
 		},
 		{
 			ResourceName:      "multica_property.text",
@@ -63,12 +66,13 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a property and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
 
 func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
@@ -76,30 +80,23 @@ func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 	name := fmt.Sprintf("tf-acc-select-%d", os.Getpid())
 	low := `{ name = "Low", color = "#22c55e" }`
 	high := `{ name = "High", color = "#ef4444" }`
-	var lowID string
+	// The Low option keeps its ID wherever it moves in the list.
+	lowIDSame := statecheck.CompareValue(compare.ValuesSame())
 	steps := []resource.TestStep{
 		{
 			Config: propertySelectConfig(name, low),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_property.select", "options.#", "1"),
-				resource.TestCheckResourceAttrWith("multica_property.select", "options.0.id", func(id string) error {
-					lowID = id
-					return nil
-				}),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_property.select", tfjsonpath.New("options"), knownvalue.ListSizeExact(1)),
+				lowIDSame.AddStateValue("multica_property.select", tfjsonpath.New("options").AtSliceIndex(0).AtMapKey("id")),
+			},
 		},
 		{
 			Config: propertySelectConfig(name, high+", "+low),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_property.select", "options.#", "2"),
-				resource.TestCheckResourceAttr("multica_property.select", "options.0.name", "High"),
-				resource.TestCheckResourceAttrWith("multica_property.select", "options.1.id", func(id string) error {
-					if id != lowID {
-						return fmt.Errorf("got Low option id %q, want %q", id, lowID)
-					}
-					return nil
-				}),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_property.select", tfjsonpath.New("options"), knownvalue.ListSizeExact(2)),
+				statecheck.ExpectKnownValue("multica_property.select", tfjsonpath.New("options").AtSliceIndex(0).AtMapKey("name"), knownvalue.StringExact("High")),
+				lowIDSame.AddStateValue("multica_property.select", tfjsonpath.New("options").AtSliceIndex(1).AtMapKey("id")),
+			},
 		},
 		{
 			ResourceName:      "multica_property.select",
@@ -108,26 +105,22 @@ func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 		},
 		{
 			Config: propertySelectConfig(name, low),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_property.select", "options.#", "1"),
-				resource.TestCheckResourceAttrWith("multica_property.select", "options.0.id", func(id string) error {
-					if id != lowID {
-						return fmt.Errorf("got Low option id %q, want %q", id, lowID)
-					}
-					return nil
-				}),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_property.select", tfjsonpath.New("options"), knownvalue.ListSizeExact(1)),
+				lowIDSame.AddStateValue("multica_property.select", tfjsonpath.New("options").AtSliceIndex(0).AtMapKey("id")),
+			},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a property and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
 
 func TestAccProperty_OptionsOnTextType_FailsAtPlan(t *testing.T) {
@@ -142,6 +135,7 @@ resource "multica_property" "text" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a property and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{{
 			Config:      config,
@@ -196,6 +190,7 @@ resource "multica_property" "text" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a property and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
@@ -213,20 +208,21 @@ func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 	steps := []resource.TestStep{
 		{
 			Config: propertyTextConfig(name, "", ""),
-			Check: resource.TestCheckResourceAttrWith("multica_property.text", "id", func(value string) error {
-				id = value
-				return nil
-			}),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("id"), captureString{&id}),
+			},
 		},
 		{
 			// Destroys the property: an empty configuration still needs the
 			// provider, so declare nothing but a comment.
 			Config: "# nothing\n",
-			Check: func(*terraform.State) error {
-				return checkPropertyArchived(t.Context(), id)
-			},
 		},
 		{
+			PreConfig: func() {
+				if err := checkPropertyArchived(t.Context(), id); err != nil {
+					t.Error(err)
+				}
+			},
 			Config:      propertyTextConfig(name, "", ""),
 			ExpectError: regexp.MustCompile(`name already exists`),
 		},
@@ -234,6 +230,7 @@ func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a property and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})

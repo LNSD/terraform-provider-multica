@@ -1,11 +1,16 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 func TestAccProject_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
@@ -24,11 +29,11 @@ resource "multica_project" "test" {
   due_date    = "2027-01-31"
 }
 `, title),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("multica_project.test", "id"),
-				resource.TestCheckResourceAttr("multica_project.test", "status", "in_progress"),
-				resource.TestCheckResourceAttr("multica_project.test", "due_date", "2027-01-31"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("status"), knownvalue.StringExact("in_progress")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("due_date"), knownvalue.StringExact("2027-01-31")),
+			},
 		},
 		{
 			// Removing the optional attributes clears them on the server.
@@ -37,12 +42,12 @@ resource "multica_project" "test" {
   title = %q
 }
 `, title+"-renamed"),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_project.test", "title", title+"-renamed"),
-				resource.TestCheckResourceAttr("multica_project.test", "status", "planned"),
-				resource.TestCheckNoResourceAttr("multica_project.test", "description"),
-				resource.TestCheckNoResourceAttr("multica_project.test", "due_date"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("title"), knownvalue.StringExact(title+"-renamed")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("status"), knownvalue.StringExact("planned")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("description"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("due_date"), knownvalue.Null()),
+			},
 		},
 		{
 			ResourceName:      "multica_project.test",
@@ -54,9 +59,16 @@ resource "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
+}
+
+// getProject is the lookup checkDestroyed runs for multica_project.
+func getProject(ctx context.Context, c *client.Client, id string) error {
+	_, err := c.Projects.Get(ctx, client.ProjectID(id))
+	return err
 }

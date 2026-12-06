@@ -8,6 +8,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/provider"
 )
@@ -90,15 +93,15 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				visibility: "private",
 				envValue:   "one",
 			}),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("multica_agent.test", "id"),
-				resource.TestCheckResourceAttr("multica_agent.test", "name", name),
-				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "private"),
-				resource.TestCheckResourceAttr("multica_agent.test", "max_concurrent_tasks", "2"),
-				resource.TestCheckResourceAttr("multica_agent.test", "custom_env.TEST_VALUE", "one"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("name"), knownvalue.StringExact(name)),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("max_concurrent_tasks"), knownvalue.Int64Exact(2)),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("TEST_VALUE"), knownvalue.StringExact("one")),
 				// Multica gives the agent a random emoji, which is the default.
-				resource.TestCheckNoResourceAttr("multica_agent.test", "avatar_url"),
-			),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null()),
+			},
 		},
 		{
 			Config: agentConfig(agentFixture{
@@ -108,12 +111,12 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				envValue:   "two",
 				avatarURL:  "https://example.com/two.png",
 			}),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_agent.test", "name", name+"-renamed"),
-				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "workspace"),
-				resource.TestCheckResourceAttr("multica_agent.test", "custom_env.TEST_VALUE", "two"),
-				resource.TestCheckResourceAttr("multica_agent.test", "avatar_url", "https://example.com/two.png"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("TEST_VALUE"), knownvalue.StringExact("two")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/two.png")),
+			},
 		},
 		{
 			ResourceName:      "multica_agent.test",
@@ -131,16 +134,17 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				visibility: "workspace",
 				envValue:   "two",
 			}),
-			Check: resource.TestCheckNoResourceAttr("multica_agent.test", "avatar_url"),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null())},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }

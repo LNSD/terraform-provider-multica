@@ -5,7 +5,11 @@ import (
 	"os"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 // squadConfig declares two agents and a squad led by leader, the other
@@ -44,20 +48,20 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	steps := []resource.TestStep{
 		{
 			Config: squadConfig(runtimeID, name, "one", true),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("multica_squad.test", "id"),
-				resource.TestCheckResourceAttr("multica_squad.test", "handoff_mode", "direct"),
-				resource.TestCheckResourceAttr("multica_squad.test", "members.#", "1"),
-				resource.TestCheckResourceAttr("multica_squad.test", "members.0.role", "reviewer"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("handoff_mode"), knownvalue.StringExact("direct")),
+				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("role"), knownvalue.StringExact("reviewer")),
+			},
 		},
 		{
 			// Swapping the leader: the old leader stays a member as configured.
 			Config: squadConfig(runtimeID, name, "two", true),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrPair("multica_squad.test", "leader_id", "multica_agent.two", "id"),
-				resource.TestCheckResourceAttrPair("multica_squad.test", "members.0.id", "multica_agent.one", "id"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("leader_id"), "multica_agent.two", tfjsonpath.New("id"), compare.ValuesSame()),
+				statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("id"), "multica_agent.one", tfjsonpath.New("id"), compare.ValuesSame()),
+			},
 		},
 		{
 			ResourceName:      "multica_squad.test",
@@ -66,19 +70,20 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		},
 		{
 			// Dropping the member removes it from the squad.
-			Config: squadConfig(runtimeID, name, "two", false),
-			Check:  resource.TestCheckResourceAttr("multica_squad.test", "members.#", "0"),
+			Config:            squadConfig(runtimeID, name, "two", false),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(0))},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a squad and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
 
 // squadWithAvatar declares a squad led by a new agent, its avatar the
@@ -114,28 +119,29 @@ func TestAccSquad_SetChangeClearAvatar_ConvergesWithConfig(t *testing.T) {
 	name := fmt.Sprintf("tf-acc-squad-avatar-%d", os.Getpid())
 	steps := []resource.TestStep{
 		{
-			Config: squadWithAvatar(runtimeID, name, blackPixelPNG),
-			Check:  resource.TestCheckResourceAttrPair("multica_squad.test", "avatar_url", "multica_file.avatar", "url"),
+			Config:            squadWithAvatar(runtimeID, name, blackPixelPNG),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame())},
 		},
 		{
 			// New content uploads a new file and points the squad at it.
-			Config: squadWithAvatar(runtimeID, name, whitePixelPNG),
-			Check:  resource.TestCheckResourceAttrPair("multica_squad.test", "avatar_url", "multica_file.avatar", "url"),
+			Config:            squadWithAvatar(runtimeID, name, whitePixelPNG),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame())},
 		},
 		{
 			// Removing avatar_url clears the avatar.
-			Config: squadWithAvatar(runtimeID, name, ""),
-			Check:  resource.TestCheckNoResourceAttr("multica_squad.test", "avatar_url"),
+			Config:            squadWithAvatar(runtimeID, name, ""),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("avatar_url"), knownvalue.Null())},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a squad and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch,
+	// resource.Test has run every step's state checks and failed t on a mismatch,
 	// and a plan after each step that was not empty.
 }

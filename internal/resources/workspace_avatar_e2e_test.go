@@ -6,10 +6,12 @@ import (
 	"os"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-
-	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 func workspaceAvatarConfig(avatarURL string) string {
@@ -36,11 +38,7 @@ resource "multica_workspace_avatar" "test" {
 // checkWorkspaceAvatarCleared fails unless the workspace has no picture,
 // which is what destroying the resource leaves.
 func checkWorkspaceAvatarCleared(_ *terraform.State) error {
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
+	multicaClient, err := acceptanceClient()
 	if err != nil {
 		return err
 	}
@@ -55,21 +53,6 @@ func checkWorkspaceAvatarCleared(_ *terraform.State) error {
 	return nil
 }
 
-// checkAvatarIsFileURL fails unless the workspace avatar is the uploaded
-// file's URL. Unlike TestCheckResourceAttrPair, it does not quote the URLs,
-// which carry a download signature.
-func checkAvatarIsFileURL(state *terraform.State) error {
-	avatar := state.RootModule().Resources["multica_workspace_avatar.test"]
-	file := state.RootModule().Resources["multica_file.logo"]
-	if avatar == nil || file == nil {
-		return fmt.Errorf("multica_workspace_avatar.test or multica_file.logo is missing from the state")
-	}
-	if avatar.Primary.Attributes["avatar_url"] != file.Primary.Attributes["url"] {
-		return fmt.Errorf("multica_workspace_avatar.test avatar_url differs from multica_file.logo url")
-	}
-	return nil
-}
-
 // The test changes the workspace's picture, so run it only against a
 // disposable workspace.
 func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.T) {
@@ -78,14 +61,14 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 	steps := []resource.TestStep{
 		{
 			Config: workspaceAvatarConfig("https://example.com/tf-acc/one.png"),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_workspace_avatar.test", "id", os.Getenv("MULTICA_WORKSPACE")),
-				resource.TestCheckResourceAttr("multica_workspace_avatar.test", "avatar_url", "https://example.com/tf-acc/one.png"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv("MULTICA_WORKSPACE"))),
+				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/one.png")),
+			},
 		},
 		{
-			Config: workspaceAvatarConfig("https://example.com/tf-acc/two.png"),
-			Check:  resource.TestCheckResourceAttr("multica_workspace_avatar.test", "avatar_url", "https://example.com/tf-acc/two.png"),
+			Config:            workspaceAvatarConfig("https://example.com/tf-acc/two.png"),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/two.png"))},
 		},
 		{
 			ResourceName:      "multica_workspace_avatar.test",
@@ -96,7 +79,9 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 			// An upload in private storage is served under a signed URL,
 			// which must not show as a change.
 			Config: workspaceUploadedAvatarConfig(blackPixelPNG),
-			Check:  checkAvatarIsFileURL,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.CompareValuePairs("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), "multica_file.logo", tfjsonpath.New("url"), compare.ValuesSame()),
+			},
 		},
 	}
 
@@ -108,6 +93,6 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
+	// resource.Test has run every step's state checks and CheckDestroy, and failed t
 	// on a mismatch.
 }
