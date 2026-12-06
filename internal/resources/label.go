@@ -59,7 +59,7 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Description: "What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label.",
 				Optional:    true,
 				Computed:    true,
-				Default:     stringdefault.StaticString("issue"),
+				Default:     stringdefault.StaticString(string(client.LabelResourceIssue)),
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -94,8 +94,9 @@ func (r *labelResource) ValidateConfig(ctx context.Context, req resource.Validat
 	}
 
 	if isKnown(config.ResourceType) {
-		resourceType := config.ResourceType.ValueString()
-		if resourceType != "issue" && resourceType != "agent" && resourceType != "skill" {
+		switch resourceType := client.LabelResourceType(config.ResourceType.ValueString()); resourceType {
+		case client.LabelResourceIssue, client.LabelResourceAgent, client.LabelResourceSkill:
+		default:
 			resp.Diagnostics.AddAttributeError(
 				path.Root("resource_type"),
 				"Invalid label resource type",
@@ -136,7 +137,7 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	request := client.CreateLabelRequest{
-		ResourceType: plan.ResourceType.ValueString(),
+		ResourceType: client.LabelResourceType(plan.ResourceType.ValueString()),
 		Name:         plan.Name.ValueString(),
 		Description:  plan.Description.ValueString(),
 		Color:        plan.Color.ValueString(),
@@ -238,7 +239,7 @@ func (r *labelResource) ImportState(ctx context.Context, req resource.ImportStat
 // applyLabel copies what the server returned into model.
 func applyLabel(model *labelModel, label *client.Label) {
 	model.ID = types.StringValue(string(label.ID))
-	model.ResourceType = types.StringValue(label.ResourceType)
+	model.ResourceType = types.StringValue(string(label.ResourceType))
 	model.Name = types.StringValue(label.Name)
 	model.Description = types.StringValue(label.Description)
 	model.Color = types.StringValue(label.Color)

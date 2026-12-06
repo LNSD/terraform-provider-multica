@@ -20,9 +20,15 @@ import (
 // type. Upstream: validProjectStatuses and validProjectPriorities in
 // server/internal/handler/project.go.
 var (
-	projectStatuses   = []string{"planned", "in_progress", "paused", "completed", "cancelled"}
-	projectPriorities = []string{"urgent", "high", "medium", "low", "none"}
-	projectLeadTypes  = []string{"member", "agent"}
+	projectStatuses = []string{
+		string(client.ProjectPlanned), string(client.ProjectInProgress), string(client.ProjectPaused),
+		string(client.ProjectCompleted), string(client.ProjectCancelled),
+	}
+	projectPriorities = []string{
+		string(client.ProjectPriorityUrgent), string(client.ProjectPriorityHigh), string(client.ProjectPriorityMedium),
+		string(client.ProjectPriorityLow), string(client.ProjectPriorityNone),
+	}
+	projectLeadTypes = []string{string(client.ProjectLeadMember), string(client.ProjectLeadAgent)}
 )
 
 var (
@@ -86,13 +92,13 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Description: "One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`. Defaults to `planned`.",
 				Optional:    true,
 				Computed:    true,
-				Default:     stringdefault.StaticString("planned"),
+				Default:     stringdefault.StaticString(string(client.ProjectPlanned)),
 			},
 			"priority": schema.StringAttribute{
 				Description: "One of `urgent`, `high`, `medium`, `low`, `none`. Defaults to `none`.",
 				Optional:    true,
 				Computed:    true,
-				Default:     stringdefault.StaticString("none"),
+				Default:     stringdefault.StaticString(string(client.ProjectPriorityNone)),
 			},
 			"lead_type": schema.StringAttribute{
 				Description: "What `lead_id` names: `member` or `agent`. Set together with `lead_id`.",
@@ -167,9 +173,9 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		Title:       plan.Title.ValueString(),
 		Description: plan.Description.ValueStringPointer(),
 		Icon:        plan.Icon.ValueStringPointer(),
-		Status:      plan.Status.ValueString(),
-		Priority:    plan.Priority.ValueString(),
-		LeadType:    plan.LeadType.ValueStringPointer(),
+		Status:      client.ProjectStatus(plan.Status.ValueString()),
+		Priority:    client.ProjectPriority(plan.Priority.ValueString()),
+		LeadType:    (*client.ProjectLeadType)(plan.LeadType.ValueStringPointer()),
 		LeadID:      plan.LeadID.ValueStringPointer(),
 		StartDate:   plan.StartDate.ValueStringPointer(),
 		DueDate:     plan.DueDate.ValueStringPointer(),
@@ -226,9 +232,9 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		Title:       plan.Title.ValueString(),
 		Description: plan.Description.ValueStringPointer(),
 		Icon:        plan.Icon.ValueStringPointer(),
-		Status:      plan.Status.ValueString(),
-		Priority:    plan.Priority.ValueString(),
-		LeadType:    plan.LeadType.ValueStringPointer(),
+		Status:      client.ProjectStatus(plan.Status.ValueString()),
+		Priority:    client.ProjectPriority(plan.Priority.ValueString()),
+		LeadType:    (*client.ProjectLeadType)(plan.LeadType.ValueStringPointer()),
 		LeadID:      plan.LeadID.ValueStringPointer(),
 		StartDate:   plan.StartDate.ValueStringPointer(),
 		DueDate:     plan.DueDate.ValueStringPointer(),
@@ -279,9 +285,9 @@ func applyProject(model *projectModel, project *client.Project) {
 	model.Title = types.StringValue(project.Title)
 	model.Description = types.StringPointerValue(project.Description)
 	model.Icon = types.StringPointerValue(project.Icon)
-	model.Status = types.StringValue(project.Status)
-	model.Priority = types.StringValue(project.Priority)
-	model.LeadType = types.StringPointerValue(project.LeadType)
+	model.Status = types.StringValue(string(project.Status))
+	model.Priority = types.StringValue(string(project.Priority))
+	model.LeadType = types.StringPointerValue((*string)(project.LeadType))
 	model.LeadID = types.StringPointerValue(project.LeadID)
 	model.StartDate = types.StringPointerValue(project.StartDate)
 	model.DueDate = types.StringPointerValue(project.DueDate)

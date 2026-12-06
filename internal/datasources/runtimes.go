@@ -78,6 +78,7 @@ func (d *runtimesDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
+	// Empty, not nil: a nil slice would make the list null in state.
 	config.Runtimes = []runtimeModel{}
 	for _, runtime := range runtimes {
 		if provider != "" && runtime.Provider != provider {

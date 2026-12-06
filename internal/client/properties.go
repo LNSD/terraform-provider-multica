@@ -7,6 +7,36 @@ import (
 	"net/url"
 )
 
+// PropertyType is the type of the values a property holds.
+//
+// Upstream: validPropertyTypes in server/internal/handler/property.go.
+type PropertyType string
+
+const (
+	// PropertyText holds one line of text.
+	PropertyText PropertyType = "text"
+	// PropertyNumber holds a number.
+	PropertyNumber PropertyType = "number"
+	// PropertySelect holds one of the property's options.
+	PropertySelect PropertyType = "select"
+	// PropertyMultiSelect holds any of the property's options.
+	PropertyMultiSelect PropertyType = "multi_select"
+	// PropertyDate holds a calendar day.
+	PropertyDate PropertyType = "date"
+	// PropertyCheckbox holds a boolean.
+	PropertyCheckbox PropertyType = "checkbox"
+	// PropertyURL holds a URL.
+	PropertyURL PropertyType = "url"
+	// PropertyActor holds one member or agent.
+	PropertyActor PropertyType = "actor"
+	// PropertyMultiActor holds members and agents.
+	PropertyMultiActor PropertyType = "multi_actor"
+	// PropertyMultiText holds several lines of text.
+	PropertyMultiText PropertyType = "multi_text"
+	// PropertyMultiURL holds several URLs.
+	PropertyMultiURL PropertyType = "multi_url"
+)
+
 // Property is a custom issue property definition, as the server returns it.
 //
 // Only the fields the provider needs are decoded.
@@ -18,9 +48,8 @@ type Property struct {
 	// Name is unique in the workspace, compared case-insensitively, archived
 	// properties included. At most 32 characters.
 	Name string `json:"name"`
-	// Type is the value type, for example "text" or "select". It cannot
-	// change after creation.
-	Type string `json:"type"`
+	// Type is the value type. It cannot change after creation.
+	Type PropertyType `json:"type"`
 	// Description is a free-text summary, "" when unset.
 	Description string `json:"description"`
 	// Icon is an icon key from the server's catalog, "" when unset.
@@ -61,7 +90,7 @@ type PropertyOption struct {
 //upstream:type CreatePropertyRequest
 type CreatePropertyRequest struct {
 	Name        string          `json:"name"`
-	Type        string          `json:"type"`
+	Type        PropertyType    `json:"type"`
 	Description string          `json:"description,omitempty"`
 	Icon        string          `json:"icon,omitempty"`
 	Config      *PropertyConfig `json:"config,omitempty"`

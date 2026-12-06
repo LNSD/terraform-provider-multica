@@ -21,12 +21,17 @@ import (
 
 // propertyTypes are the value types the server accepts. Upstream:
 // validPropertyTypes in server/internal/handler/property.go.
-var propertyTypes = []string{"text", "number", "select", "multi_select", "date", "checkbox", "url", "actor", "multi_actor", "multi_text", "multi_url"}
+var propertyTypes = []string{
+	string(client.PropertyText), string(client.PropertyNumber), string(client.PropertySelect),
+	string(client.PropertyMultiSelect), string(client.PropertyDate), string(client.PropertyCheckbox),
+	string(client.PropertyURL), string(client.PropertyActor), string(client.PropertyMultiActor),
+	string(client.PropertyMultiText), string(client.PropertyMultiURL),
+}
 
 // propertyTypeHasOptions reports whether a property of type propertyType
 // takes options. Upstream: propertyTypeHasOptions.
 func propertyTypeHasOptions(propertyType string) bool {
-	return propertyType == "select" || propertyType == "multi_select"
+	return propertyType == string(client.PropertySelect) || propertyType == string(client.PropertyMultiSelect)
 }
 
 var (
@@ -310,7 +315,7 @@ func (r *propertyResource) Create(ctx context.Context, req resource.CreateReques
 
 	request := client.CreatePropertyRequest{
 		Name:        plan.Name.ValueString(),
-		Type:        plan.Type.ValueString(),
+		Type:        client.PropertyType(plan.Type.ValueString()),
 		Description: plan.Description.ValueString(),
 		Icon:        plan.Icon.ValueString(),
 		Config:      config,
@@ -450,7 +455,7 @@ func plannedPropertyConfig(ctx context.Context, plan propertyModel) (*client.Pro
 func applyProperty(ctx context.Context, model *propertyModel, property *client.Property) diag.Diagnostics {
 	model.ID = types.StringValue(string(property.ID))
 	model.Name = types.StringValue(property.Name)
-	model.Type = types.StringValue(property.Type)
+	model.Type = types.StringValue(string(property.Type))
 	model.Description = types.StringValue(property.Description)
 	model.Icon = types.StringValue(property.Icon)
 

@@ -21,9 +21,9 @@ import (
 // and UpdateAutopilot in server/internal/handler/autopilot.go. The status
 // "archived" is left out: destroying the resource archives the autopilot.
 var (
-	autopilotAssigneeTypes  = []string{"agent", "squad"}
+	autopilotAssigneeTypes  = []string{string(client.AutopilotAssigneeAgent), string(client.AutopilotAssigneeSquad)}
 	autopilotStatuses       = []string{string(client.AutopilotActive), string(client.AutopilotPaused)}
-	autopilotExecutionModes = []string{"create_issue", "run_only"}
+	autopilotExecutionModes = []string{string(client.AutopilotCreateIssue), string(client.AutopilotRunOnly)}
 )
 
 var (
@@ -87,7 +87,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Description: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`.",
 				Optional:    true,
 				Computed:    true,
-				Default:     stringdefault.StaticString("agent"),
+				Default:     stringdefault.StaticString(string(client.AutopilotAssigneeAgent)),
 			},
 			"assignee_id": schema.StringAttribute{
 				Description: "UUID of the agent or squad that does the work. An active autopilot needs an assignee with a runtime.",
@@ -103,7 +103,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Description: "`create_issue` (each run files an issue) or `run_only`. Defaults to `create_issue`.",
 				Optional:    true,
 				Computed:    true,
-				Default:     stringdefault.StaticString("create_issue"),
+				Default:     stringdefault.StaticString(string(client.AutopilotCreateIssue)),
 			},
 			"issue_title_template": schema.StringAttribute{
 				Description: "Title of the issues the autopilot files.",
@@ -158,9 +158,9 @@ func (r *autopilotResource) Create(ctx context.Context, req resource.CreateReque
 		Title:              plan.Title.ValueString(),
 		Description:        plan.Description.ValueStringPointer(),
 		ProjectID:          projectIDPointer(plan.ProjectID),
-		AssigneeType:       plan.AssigneeType.ValueString(),
+		AssigneeType:       client.AutopilotAssigneeType(plan.AssigneeType.ValueString()),
 		AssigneeID:         plan.AssigneeID.ValueString(),
-		ExecutionMode:      plan.ExecutionMode.ValueString(),
+		ExecutionMode:      client.AutopilotExecutionMode(plan.ExecutionMode.ValueString()),
 		IssueTitleTemplate: plan.IssueTitleTemplate.ValueStringPointer(),
 	}
 	autopilot, err := r.client.Autopilots.Create(ctx, request)
@@ -279,10 +279,10 @@ func autopilotUpdateRequest(plan autopilotModel) client.UpdateAutopilotRequest {
 		Title:              plan.Title.ValueString(),
 		Description:        plan.Description.ValueStringPointer(),
 		ProjectID:          projectIDPointer(plan.ProjectID),
-		AssigneeType:       plan.AssigneeType.ValueString(),
+		AssigneeType:       client.AutopilotAssigneeType(plan.AssigneeType.ValueString()),
 		AssigneeID:         plan.AssigneeID.ValueString(),
 		Status:             client.AutopilotStatus(plan.Status.ValueString()),
-		ExecutionMode:      plan.ExecutionMode.ValueString(),
+		ExecutionMode:      client.AutopilotExecutionMode(plan.ExecutionMode.ValueString()),
 		IssueTitleTemplate: plan.IssueTitleTemplate.ValueStringPointer(),
 	}
 }
@@ -305,9 +305,9 @@ func applyAutopilot(model *autopilotModel, autopilot *client.Autopilot) {
 	if autopilot.ProjectID != nil {
 		model.ProjectID = types.StringValue(string(*autopilot.ProjectID))
 	}
-	model.AssigneeType = types.StringValue(autopilot.AssigneeType)
+	model.AssigneeType = types.StringValue(string(autopilot.AssigneeType))
 	model.AssigneeID = types.StringValue(autopilot.AssigneeID)
 	model.Status = types.StringValue(string(autopilot.Status))
-	model.ExecutionMode = types.StringValue(autopilot.ExecutionMode)
+	model.ExecutionMode = types.StringValue(string(autopilot.ExecutionMode))
 	model.IssueTitleTemplate = types.StringPointerValue(autopilot.IssueTitleTemplate)
 }

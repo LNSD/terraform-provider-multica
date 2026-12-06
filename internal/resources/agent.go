@@ -592,6 +592,8 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	model.Visibility = visibilityFor(model.PermissionMode, model.InvocationTargets)
 	model.MaxConcurrentTasks = types.Int64Value(int64(agent.MaxConcurrentTasks))
 
+	// Empty, not nil: a nil slice would make a null set, and the attribute
+	// defaults to an empty one.
 	skillIDs := []string{}
 	for _, skill := range agent.Skills {
 		skillIDs = append(skillIDs, string(skill.ID))
@@ -862,7 +864,7 @@ func planPermission(config agentModel, plan *agentModel) diag.Diagnostics {
 			return diags
 		}
 		plan.PermissionMode = types.StringValue(permissionModePrivate)
-		targets := []client.InvocationTarget{}
+		var targets []client.InvocationTarget
 		if config.Visibility.ValueString() == visibilityWorkspace {
 			plan.PermissionMode = types.StringValue(permissionModePublicTo)
 			targets = append(targets, client.WorkspaceTarget())
@@ -951,7 +953,7 @@ func plannedPermission(ctx context.Context, plan agentModel) (client.Permission,
 	if diags.HasError() {
 		return client.Permission{}, diags
 	}
-	targets := []client.InvocationTarget{}
+	var targets []client.InvocationTarget
 	for _, model := range models {
 		id := model.ID.ValueString()
 		switch model.Type.ValueString() {
@@ -980,7 +982,7 @@ func plannedPermission(ctx context.Context, plan agentModel) (client.Permission,
 // allow-list the server returned.
 func invocationTargetsValue(targets []client.InvocationTarget) (types.Set, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	elements := []attr.Value{}
+	var elements []attr.Value
 	for _, target := range targets {
 		// The server stores a workspace target with the workspace's ID and
 		// returns it, but the attribute has no id for a workspace target.

@@ -7,6 +7,43 @@ import (
 	"net/url"
 )
 
+// IssueStatusCategory is the lifecycle category of an issue status, in the
+// form create takes it.
+type IssueStatusCategory string
+
+const (
+	// IssueStatusUnstarted is work not begun.
+	IssueStatusUnstarted IssueStatusCategory = "unstarted"
+	// IssueStatusStarted is work under way.
+	IssueStatusStarted IssueStatusCategory = "started"
+	// IssueStatusDone is finished work.
+	IssueStatusDone IssueStatusCategory = "done"
+	// IssueStatusClosed is work stopped without finishing.
+	IssueStatusClosed IssueStatusCategory = "closed"
+)
+
+// IssueStatusIcon is the shape an issue status is shown with.
+type IssueStatusIcon string
+
+const (
+	// IssueStatusIconDefault shows the category's default shape.
+	IssueStatusIconDefault IssueStatusIcon = ""
+	// IssueStatusIconDotted is a dotted circle.
+	IssueStatusIconDotted IssueStatusIcon = "dotted"
+	// IssueStatusIconCircle is an empty circle.
+	IssueStatusIconCircle IssueStatusIcon = "circle"
+	// IssueStatusIconHalf is a half-filled circle.
+	IssueStatusIconHalf IssueStatusIcon = "half"
+	// IssueStatusIconThreeQuarters is a three-quarters-filled circle.
+	IssueStatusIconThreeQuarters IssueStatusIcon = "three_quarters"
+	// IssueStatusIconCheck is a check mark.
+	IssueStatusIconCheck IssueStatusIcon = "check"
+	// IssueStatusIconSlash is a slashed circle.
+	IssueStatusIconSlash IssueStatusIcon = "slash"
+	// IssueStatusIconCross is a cross.
+	IssueStatusIconCross IssueStatusIcon = "cross"
+)
+
 // IssueStatus is an entry of the workspace's issue status catalog, as the
 // server returns it.
 //
@@ -30,8 +67,8 @@ type IssueStatus struct {
 	Category string `json:"category"`
 	// Color is a hex color, normalised by the server to lower-case "#rrggbb".
 	Color string `json:"color"`
-	// Icon is the status's shape, "" for the category default.
-	Icon string `json:"icon"`
+	// Icon is the status's shape.
+	Icon IssueStatusIcon `json:"icon"`
 	// IsSystem is true for the built-in statuses, which cannot be changed.
 	IsSystem bool `json:"is_system"`
 	// ArchivedAt is set once the status is archived, which is what DELETE
@@ -39,21 +76,20 @@ type IssueStatus struct {
 	ArchivedAt *string `json:"archived_at"`
 }
 
-// LifecycleCategory returns the status's category as create takes it:
-// "unstarted", "started", "done" or "closed". A value it does not know is
-// returned unchanged.
+// LifecycleCategory returns the status's category as create takes it. A
+// value it does not know is returned unchanged.
 //
 // The mapping mirrors issuestatus.WireCategory upstream.
-func (s *IssueStatus) LifecycleCategory() string {
+func (s *IssueStatus) LifecycleCategory() IssueStatusCategory {
 	switch s.Category {
 	case "backlog", "todo":
-		return "unstarted"
+		return IssueStatusUnstarted
 	case "in_progress", "in_review", "blocked":
-		return "started"
+		return IssueStatusStarted
 	case "cancelled":
-		return "closed"
+		return IssueStatusClosed
 	default:
-		return s.Category
+		return IssueStatusCategory(s.Category)
 	}
 }
 
@@ -63,11 +99,11 @@ func (s *IssueStatus) LifecycleCategory() string {
 //
 //upstream:type CreateIssueStatusRequest
 type CreateIssueStatusRequest struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Category    string `json:"category"`
-	Color       string `json:"color"`
-	Icon        string `json:"icon,omitempty"`
+	Name        string              `json:"name"`
+	Description string              `json:"description,omitempty"`
+	Category    IssueStatusCategory `json:"category"`
+	Color       string              `json:"color"`
+	Icon        IssueStatusIcon     `json:"icon,omitempty"`
 }
 
 // UpdateIssueStatusRequest is the body of PATCH /api/issue-statuses/{id}. A
@@ -76,10 +112,10 @@ type CreateIssueStatusRequest struct {
 //
 //upstream:type UpdateIssueStatusRequest
 type UpdateIssueStatusRequest struct {
-	Name        *string `json:"name,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Color       *string `json:"color,omitempty"`
-	Icon        *string `json:"icon,omitempty"`
+	Name        *string          `json:"name,omitempty"`
+	Description *string          `json:"description,omitempty"`
+	Color       *string          `json:"color,omitempty"`
+	Icon        *IssueStatusIcon `json:"icon,omitempty"`
 }
 
 // IssueStatusesService is the /api/issue-statuses endpoints. Reach it as

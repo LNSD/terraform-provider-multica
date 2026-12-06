@@ -7,6 +7,18 @@ import (
 	"net/url"
 )
 
+// LabelResourceType is what a label can be attached to.
+type LabelResourceType string
+
+const (
+	// LabelResourceIssue labels issues.
+	LabelResourceIssue LabelResourceType = "issue"
+	// LabelResourceAgent labels agents.
+	LabelResourceAgent LabelResourceType = "agent"
+	// LabelResourceSkill labels skills.
+	LabelResourceSkill LabelResourceType = "skill"
+)
+
 // Label is a workspace label, as the server returns it.
 //
 // Only the fields the provider needs are decoded.
@@ -15,9 +27,9 @@ import (
 type Label struct {
 	// ID is the label's UUID.
 	ID LabelID `json:"id"`
-	// ResourceType is what the label can be attached to: "issue", "agent"
-	// or "skill". It cannot change after creation.
-	ResourceType string `json:"resource_type"`
+	// ResourceType is what the label can be attached to. It cannot change
+	// after creation.
+	ResourceType LabelResourceType `json:"resource_type"`
 	// Name is unique among the workspace's labels of the same resource type,
 	// at most 32 characters.
 	Name string `json:"name"`
@@ -32,10 +44,10 @@ type Label struct {
 //
 //upstream:type CreateLabelRequest
 type CreateLabelRequest struct {
-	ResourceType string `json:"resource_type,omitempty"`
-	Name         string `json:"name"`
-	Description  string `json:"description,omitempty"`
-	Color        string `json:"color"`
+	ResourceType LabelResourceType `json:"resource_type,omitempty"`
+	Name         string            `json:"name"`
+	Description  string            `json:"description,omitempty"`
+	Color        string            `json:"color"`
 }
 
 // UpdateLabelRequest is the body of PUT /api/labels/{id}. A nil field is left
