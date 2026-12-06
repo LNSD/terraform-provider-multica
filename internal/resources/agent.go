@@ -1,5 +1,3 @@
-// Package resources implements the Multica Terraform resources, one file per
-// resource.
 package resources
 
 import (
@@ -212,10 +210,6 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 }
 
 func (r *agentResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	// ProviderData is nil until the provider itself is configured.
-	if req.ProviderData == nil {
-		return
-	}
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
 
@@ -648,11 +642,6 @@ func sameJSON(a, b []byte) bool {
 		return false
 	}
 	return reflect.DeepEqual(aValue, bValue)
-}
-
-// isKnown reports whether a value is set: neither null nor unknown.
-func isKnown(value attr.Value) bool {
-	return !value.IsNull() && !value.IsUnknown()
 }
 
 // validateAvatarURL rejects an avatar_url Multica would change: it trims the

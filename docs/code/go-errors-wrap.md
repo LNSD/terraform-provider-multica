@@ -1,6 +1,6 @@
 ---
 name: "go-errors-wrap"
-description: "Returning errors: wrap with fmt.Errorf and %w adding what was being done, sentinel errors declared as package vars, lowercase messages without punctuation, report once at the diagnostic boundary. Load when returning, wrapping or declaring an error"
+description: "Returning errors: wrap with fmt.Errorf and %w adding the operation and its subject, sentinel errors declared as package vars, lowercase messages without punctuation, report once at the diagnostic boundary. Load when returning, wrapping or declaring an error"
 type: "core"
 scope: "global"
 ---
@@ -9,8 +9,9 @@ scope: "global"
 
 ## 1. Wrap With What Was Being Done
 
-When returning an error from a call, wrap it with `fmt.Errorf("<what was being done>: %w", err)`. The
-context names the operation and its subject, not the word "error" or "failed". Use `%w`, never `%v`, so
+When returning an error from a call, wrap it with `fmt.Errorf("<operation>: %w", err)`. The
+context names the operation and its subject: a bare verb and its subject (`get agent`), or a label such as
+the request's `METHOD /path`, not the word "error" or "failed". Use `%w`, never `%v`, so
 `errors.Is` still sees the cause.
 
 ```go
@@ -19,8 +20,8 @@ return nil, err
 ```
 
 ```go
-// ✅ Good — reads as a chain: getting agent abc: GET /api/agents/abc: 404 Not Found
-return nil, fmt.Errorf("getting agent %s: %w", id, err)
+// ✅ Good — reads as a chain: archive label "bug": POST /api/labels/bug/archive: 404 Not Found
+return fmt.Errorf("archive label %q: %w", id, err)
 ```
 
 ## 2. Error Text Is a Lowercase Fragment
@@ -29,7 +30,7 @@ An error string is a fragment that will be composed into a longer chain, so:
 
 - It starts lowercase, unless it starts with an exported name, an initialism or a proper noun (`HTTP`, `ID`, `Multica`).
 - It ends without punctuation and holds no newline.
-- It names the operation as a gerund or noun phrase (`getting agent`, `decoding response`), never
+- Wrapping context led by a verb uses the bare verb and its subject (`get agent`, `decode response`), never
   `failed to`, `error` or `could not`: every level would repeat them, and the chain already says it failed.
 - Values are quoted with `%q` when they are strings a user typed, so an empty or spaced value stays visible.
 
@@ -40,8 +41,8 @@ return fmt.Errorf("Failed to create agent: %w.", err)
 ```
 
 ```go
-// ✅ Good — the chain reads cleanly: creating agent "reviewer": sending request: Post ...: EOF
-return fmt.Errorf("creating agent %q: %w", name, err)
+// ✅ Good — the chain reads cleanly: create agent "reviewer": send request: Post ...: EOF
+return fmt.Errorf("create agent %q: %w", name, err)
 ```
 
 ## 3. Sentinels and Types Are Declared Once
@@ -62,7 +63,7 @@ provider method that receives the error turns it into exactly one diagnostic, wr
 
 ## Checklist
 
-- [ ] Returned errors are wrapped with `fmt.Errorf("...: %w", err)` naming the operation
+- [ ] Returned errors are wrapped with `fmt.Errorf("...: %w", err)` naming the operation; verb-led context uses the bare verb
 - [ ] Error strings are lowercase fragments: no trailing punctuation, no `failed to`/`error` prefix, user strings quoted with `%q`
 - [ ] Recognisable errors are `Err<Condition>` vars or `<Condition>Error` types in the package returning them
 - [ ] An error is either returned or reported, never both

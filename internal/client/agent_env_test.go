@@ -1,7 +1,6 @@
 package client
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"testing"
@@ -17,7 +16,7 @@ func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
 	id := AgentID("a-1")
 
 	//* When
-	env, err := c.Agents.Env(context.Background(), id)
+	env, err := c.Agents.Env(t.Context(), id)
 
 	//* Then
 	if err != nil {
@@ -46,7 +45,7 @@ func TestAgentsSetEnv_WithNilMap_SendsEmptyObject(t *testing.T) {
 	var env map[string]string
 
 	//* When
-	err := c.Agents.SetEnv(context.Background(), AgentID("a-1"), env)
+	err := c.Agents.SetEnv(t.Context(), AgentID("a-1"), env)
 
 	//* Then
 	if err != nil {

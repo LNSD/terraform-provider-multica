@@ -1,7 +1,6 @@
 package resources_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -206,7 +205,7 @@ func issueStatusesClient(t *testing.T) *client.IssueStatusesService {
 // archiveIssueStatus archives a status as a user would in the UI.
 func archiveIssueStatus(t *testing.T, id string) {
 	t.Helper()
-	if err := issueStatusesClient(t).Archive(context.Background(), client.IssueStatusID(id)); err != nil {
+	if err := issueStatusesClient(t).Archive(t.Context(), client.IssueStatusID(id)); err != nil {
 		t.Fatalf("IssueStatuses.Archive() error = %v", err)
 	}
 }
@@ -217,7 +216,7 @@ func builtInIssueStatusID(t *testing.T, key string) string {
 	if os.Getenv("TF_ACC") == "" {
 		return ""
 	}
-	statuses, err := issueStatusesClient(t).List(context.Background())
+	statuses, err := issueStatusesClient(t).List(t.Context())
 	if err != nil {
 		t.Fatalf("IssueStatuses.List() error = %v", err)
 	}
