@@ -1,6 +1,6 @@
 ---
 name: "go-fn-params"
-description: "Function parameters: context.Context first and named ctx, never stored in a struct, a parameter struct past four parameters, no bool flag parameters. Load when declaring a function, adding a ctx parameter, or a signature grows"
+description: "Function parameters: context.Context first and named ctx, never stored in a struct, a parameter struct past four parameters, no bool flag parameters, pointer receivers for state, _ for unused parameters, first/more for at least one. Load when declaring a function, adding a ctx parameter, or a signature grows"
 type: "core"
 scope: "global"
 ---
@@ -37,12 +37,41 @@ instead. A request body type such as `CreateAgentRequest` already is that struct
 A `bool` parameter that switches behaviour hides its meaning at the call site: `sync(ctx, id, true)`. Split
 it into two functions, or use a named type.
 
+## 4. Receivers Are Pointers for State, Values for Small Values
+
+A type that holds a client or state takes a pointer receiver; a small immutable value type, such as
+a visibility or a file path, takes a value receiver. One type uses one kind, except `UnmarshalJSON`,
+which needs a pointer to write the value.
+
+## 5. Unused Parameters Are _
+
+A parameter a function must accept but does not read, because an interface or callback fixes the
+signature, is named `_`.
+
+```go
+// ✅ Good — the callback type fixes the parameter, and _ says it is ignored on purpose
+func checkWidgetsDestroyed(_ *terraform.State) error {
+```
+
+## 6. At Least One Is first, more
+
+A function that needs at least one value takes `first T, more ...T`, so calling it with none does not
+compile.
+
+```go
+// ✅ Good — SharedVisibility() with no team does not compile
+func SharedVisibility(first TeamID, more ...TeamID) Visibility
+```
+
 ## Checklist
 
 - [ ] Every I/O function takes `ctx context.Context` first and passes it down
 - [ ] No `context.Background()` below `main`, except in `TestMain`, test-framework callbacks with neither a caller context nor a `*testing.T`, and test-only helpers that set up the context for such a callback; tests pass `t.Context()`; no context stored in a struct
 - [ ] No function takes more than four parameters or swappable same-type parameters
 - [ ] No `bool` parameter switches behaviour
+- [ ] Types holding a client or state use pointer receivers, small values use value receivers, one kind per type except `UnmarshalJSON`
+- [ ] An unused parameter is `_`
+- [ ] "At least one" is `first T, more ...T`
 
 ## References
 

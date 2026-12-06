@@ -375,7 +375,7 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	// nothing to compare: no variables on the agent and none in the state.
 	switch {
 	case agent.HasCustomEnv:
-		env, err := r.client.Agents.Env(ctx, id)
+		env, err := r.client.Agents.GetEnv(ctx, id)
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Unable to read agent environment",

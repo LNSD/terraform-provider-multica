@@ -6,13 +6,13 @@ import (
 	"net/http"
 )
 
-// ServerVersion calls GET /api/config and returns its server_version.
+// GetServerVersion calls GET /api/config and returns its server_version.
 //
 // The result is empty when the server does not report a version, which is
 // the case for a development build.
 //
 //upstream:handler GetConfig
-func (c *Client) ServerVersion(ctx context.Context) (string, error) {
+func (c *Client) GetServerVersion(ctx context.Context) (string, error) {
 	var response struct {
 		ServerVersion string `json:"server_version"`
 	}
