@@ -40,3 +40,6 @@ type SquadID string
 
 // AutopilotID identifies an autopilot.
 type AutopilotID string
+
+// PropertyID identifies a custom issue property definition.
+type PropertyID string

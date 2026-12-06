@@ -56,6 +56,14 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `ProjectsService.Get` (projects.go) | handler | [`GetProject`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L353) |
 | `ProjectsService.Update` (projects.go) | handler | [`UpdateProject`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L719) |
 | `UpdateProjectRequest` (projects.go) | type | [`UpdateProjectRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L266) |
+| `CreatePropertyRequest` (properties.go) | type | [`CreatePropertyRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L149) |
+| `PropertiesService.Create` (properties.go) | handler | [`CreateProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L536) |
+| `PropertiesService.Get` (properties.go) | handler | [`GetProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L513) |
+| `PropertiesService.Update` (properties.go) | handler | [`UpdateProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L613) |
+| `Property` (properties.go) | type | [`PropertyResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L100) |
+| `PropertyConfig` (properties.go) | type | [`PropertyConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L96) |
+| `PropertyOption` (properties.go) | type | [`PropertyOption`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L90) |
+| `UpdatePropertyRequest` (properties.go) | type | [`UpdatePropertyRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L157) |
 | `Runtime` (runtimes.go) | type | [`AgentRuntimeResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L28) |
 | `RuntimesService.List` (runtimes.go) | handler | [`ListAgentRuntimes`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L1322) |
 | `Client.ServerVersion` (server_config.go) | handler | [`GetConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/config.go#L135) |
