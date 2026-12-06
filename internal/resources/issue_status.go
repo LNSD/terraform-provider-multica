@@ -132,8 +132,8 @@ func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.V
 	}
 
 	if isKnown(config.Category) {
-		switch category := config.Category.ValueString(); category {
-		case "unstarted", "started", "done", "closed":
+		switch category := client.IssueStatusCategory(config.Category.ValueString()); category {
+		case client.IssueStatusUnstarted, client.IssueStatusStarted, client.IssueStatusDone, client.IssueStatusClosed:
 		default:
 			resp.Diagnostics.AddAttributeError(
 				path.Root("category"),
@@ -160,8 +160,9 @@ func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.V
 	}
 
 	if isKnown(config.Icon) {
-		switch icon := config.Icon.ValueString(); icon {
-		case "", "dotted", "circle", "half", "three_quarters", "check", "slash", "cross":
+		switch icon := client.IssueStatusIcon(config.Icon.ValueString()); icon {
+		case client.IssueStatusIconDefault, client.IssueStatusIconDotted, client.IssueStatusIconCircle, client.IssueStatusIconHalf,
+			client.IssueStatusIconThreeQuarters, client.IssueStatusIconCheck, client.IssueStatusIconSlash, client.IssueStatusIconCross:
 		default:
 			resp.Diagnostics.AddAttributeError(
 				path.Root("icon"),
@@ -182,9 +183,9 @@ func (r *issueStatusResource) Create(ctx context.Context, req resource.CreateReq
 	request := client.CreateIssueStatusRequest{
 		Name:        plan.Name.ValueString(),
 		Description: plan.Description.ValueString(),
-		Category:    plan.Category.ValueString(),
+		Category:    client.IssueStatusCategory(plan.Category.ValueString()),
 		Color:       plan.Color.ValueString(),
-		Icon:        plan.Icon.ValueString(),
+		Icon:        client.IssueStatusIcon(plan.Icon.ValueString()),
 	}
 	status, err := r.client.IssueStatuses.Create(ctx, request)
 	if err != nil {
@@ -244,7 +245,7 @@ func (r *issueStatusResource) Update(ctx context.Context, req resource.UpdateReq
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 	color := plan.Color.ValueString()
-	icon := plan.Icon.ValueString()
+	icon := client.IssueStatusIcon(plan.Icon.ValueString())
 	request := client.UpdateIssueStatusRequest{
 		Name:        &name,
 		Description: &description,
@@ -296,8 +297,8 @@ func applyIssueStatus(model *issueStatusModel, status *client.IssueStatus) {
 	model.ID = types.StringValue(string(status.ID))
 	model.Key = types.StringValue(status.Key)
 	model.Name = types.StringValue(status.Name)
-	model.Category = types.StringValue(status.LifecycleCategory())
+	model.Category = types.StringValue(string(status.LifecycleCategory()))
 	model.Description = types.StringValue(status.Description)
 	model.Color = types.StringValue(status.Color)
-	model.Icon = types.StringValue(status.Icon)
+	model.Icon = types.StringValue(string(status.Icon))
 }

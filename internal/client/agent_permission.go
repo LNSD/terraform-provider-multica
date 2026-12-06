@@ -105,7 +105,9 @@ func (t *InvocationTarget) UnmarshalJSON(data []byte) error {
 //
 // The fields are private so a Permission can only be built with
 // PrivatePermission or PublicPermission. A private permission with targets,
-// or a public one without any, cannot be expressed.
+// or a public one without any, cannot be expressed. The zero value,
+// Permission{}, is refused: a request carrying it fails with
+// ErrZeroPermission.
 type Permission struct {
 	mode    PermissionMode
 	targets []InvocationTarget

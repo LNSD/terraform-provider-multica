@@ -78,6 +78,7 @@ func (d *membersDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
+	// Empty, not nil: a nil slice would make the list null in state.
 	config.Members = []memberModel{}
 	for _, member := range members {
 		if role != "" && member.Role != role {

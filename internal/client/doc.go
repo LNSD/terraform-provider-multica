@@ -56,22 +56,14 @@
 //
 // # Types
 //
-// Invalid input should not be expressible:
+// Types follow docs/code/go-types.md. What is particular to this package:
 //
-//   - IDs have their own types (AgentID, RuntimeID, ...; ids.go), so one kind
-//     of ID cannot be passed where another is expected.
-//   - Values that must go together are one type with private fields and
-//     constructors, for example Permission (PrivatePermission,
-//     PublicPermission) and InvocationTarget (WorkspaceTarget, MemberTarget,
-//     TeamTarget). Where the wire format splits such a value, the request's
-//     MarshalJSON writes it out.
-//   - Fixed value sets are named string types with constants (AgentStatus,
-//     PermissionMode). Timestamps are time.Time.
+//   - Every ID type is in ids.go.
+//   - Where the wire format splits a value that is one type here, such as
+//     Permission, the request's MarshalJSON writes it out.
+//   - Timestamps are time.Time.
 //   - Response fields that only restate another field (runtime_bound,
 //     visibility) are not decoded, so the two cannot disagree.
-//
-// Responses are decoded as the server sends them, without validation, so a
-// value added by a newer server still decodes.
 //
 // # Structure
 //

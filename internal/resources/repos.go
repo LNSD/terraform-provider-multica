@@ -155,6 +155,7 @@ func (r *reposResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
+	// Empty, not nil: a nil slice would make the list null in state.
 	state.Repos = []repoModel{}
 	for _, repo := range workspace.Repos {
 		state.Repos = append(state.Repos, repoModel{
@@ -269,7 +270,7 @@ func (r *reposResource) setRepos(ctx context.Context, repos []client.WorkspaceRe
 
 // toClientRepos converts the resource's repositories to the client's type.
 func toClientRepos(repos []repoModel) []client.WorkspaceRepo {
-	result := []client.WorkspaceRepo{}
+	var result []client.WorkspaceRepo
 	for _, repo := range repos {
 		result = append(result, client.WorkspaceRepo{
 			URL:         repo.URL.ValueString(),

@@ -7,6 +7,52 @@ import (
 	"net/url"
 )
 
+// ProjectStatus is where a project stands.
+//
+// Upstream: validProjectStatuses in server/internal/handler/project.go.
+type ProjectStatus string
+
+const (
+	// ProjectPlanned is not started yet.
+	ProjectPlanned ProjectStatus = "planned"
+	// ProjectInProgress is being worked on.
+	ProjectInProgress ProjectStatus = "in_progress"
+	// ProjectPaused is on hold.
+	ProjectPaused ProjectStatus = "paused"
+	// ProjectCompleted is finished.
+	ProjectCompleted ProjectStatus = "completed"
+	// ProjectCancelled was stopped before it finished.
+	ProjectCancelled ProjectStatus = "cancelled"
+)
+
+// ProjectPriority is a project's priority.
+//
+// Upstream: validProjectPriorities in server/internal/handler/project.go.
+type ProjectPriority string
+
+const (
+	// ProjectPriorityUrgent is the highest priority.
+	ProjectPriorityUrgent ProjectPriority = "urgent"
+	// ProjectPriorityHigh is high priority.
+	ProjectPriorityHigh ProjectPriority = "high"
+	// ProjectPriorityMedium is medium priority.
+	ProjectPriorityMedium ProjectPriority = "medium"
+	// ProjectPriorityLow is low priority.
+	ProjectPriorityLow ProjectPriority = "low"
+	// ProjectPriorityNone means no priority is set.
+	ProjectPriorityNone ProjectPriority = "none"
+)
+
+// ProjectLeadType says what a project's lead ID names.
+type ProjectLeadType string
+
+const (
+	// ProjectLeadMember is a workspace member.
+	ProjectLeadMember ProjectLeadType = "member"
+	// ProjectLeadAgent is an agent.
+	ProjectLeadAgent ProjectLeadType = "agent"
+)
+
 // Project is a project in the workspace, as the server returns it.
 //
 // Only the fields the provider needs are decoded.
@@ -21,14 +67,12 @@ type Project struct {
 	Description *string `json:"description"`
 	// Icon is an emoji or short text shown next to the title, or nil.
 	Icon *string `json:"icon"`
-	// Status is one of "planned", "in_progress", "paused", "completed",
-	// "cancelled".
-	Status string `json:"status"`
-	// Priority is one of "urgent", "high", "medium", "low", "none".
-	Priority string `json:"priority"`
-	// LeadType says what LeadID is: "member" or "agent". Nil when the
-	// project has no lead.
-	LeadType *string `json:"lead_type"`
+	// Status is where the project stands.
+	Status ProjectStatus `json:"status"`
+	// Priority is the project's priority.
+	Priority ProjectPriority `json:"priority"`
+	// LeadType says what LeadID is. Nil when the project has no lead.
+	LeadType *ProjectLeadType `json:"lead_type"`
 	// LeadID is the UUID of the project lead, or nil.
 	LeadID *string `json:"lead_id"`
 	// StartDate is a calendar day, "YYYY-MM-DD", or nil.
@@ -46,14 +90,14 @@ type CreateProjectRequest struct {
 	Title       string  `json:"title"`
 	Description *string `json:"description,omitempty"`
 	Icon        *string `json:"icon,omitempty"`
-	// Status defaults to "planned".
-	Status string `json:"status,omitempty"`
-	// Priority defaults to "none".
-	Priority  string  `json:"priority,omitempty"`
-	LeadType  *string `json:"lead_type,omitempty"`
-	LeadID    *string `json:"lead_id,omitempty"`
-	StartDate *string `json:"start_date,omitempty"`
-	DueDate   *string `json:"due_date,omitempty"`
+	// Status defaults to ProjectPlanned.
+	Status ProjectStatus `json:"status,omitempty"`
+	// Priority defaults to ProjectPriorityNone.
+	Priority  ProjectPriority  `json:"priority,omitempty"`
+	LeadType  *ProjectLeadType `json:"lead_type,omitempty"`
+	LeadID    *string          `json:"lead_id,omitempty"`
+	StartDate *string          `json:"start_date,omitempty"`
+	DueDate   *string          `json:"due_date,omitempty"`
 }
 
 // UpdateProjectRequest is the body of PUT /api/projects/{id}.
@@ -64,15 +108,15 @@ type CreateProjectRequest struct {
 //
 //upstream:type UpdateProjectRequest
 type UpdateProjectRequest struct {
-	Title       string  `json:"title"`
-	Description *string `json:"description"`
-	Icon        *string `json:"icon"`
-	Status      string  `json:"status"`
-	Priority    string  `json:"priority"`
-	LeadType    *string `json:"lead_type"`
-	LeadID      *string `json:"lead_id"`
-	StartDate   *string `json:"start_date"`
-	DueDate     *string `json:"due_date"`
+	Title       string           `json:"title"`
+	Description *string          `json:"description"`
+	Icon        *string          `json:"icon"`
+	Status      ProjectStatus    `json:"status"`
+	Priority    ProjectPriority  `json:"priority"`
+	LeadType    *ProjectLeadType `json:"lead_type"`
+	LeadID      *string          `json:"lead_id"`
+	StartDate   *string          `json:"start_date"`
+	DueDate     *string          `json:"due_date"`
 }
 
 // ProjectsService is the /api/projects endpoints. Reach it as

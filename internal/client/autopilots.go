@@ -7,6 +7,26 @@ import (
 	"net/url"
 )
 
+// AutopilotAssigneeType says what an autopilot's assignee ID names.
+type AutopilotAssigneeType string
+
+const (
+	// AutopilotAssigneeAgent is an agent.
+	AutopilotAssigneeAgent AutopilotAssigneeType = "agent"
+	// AutopilotAssigneeSquad is a squad, which runs on its leader.
+	AutopilotAssigneeSquad AutopilotAssigneeType = "squad"
+)
+
+// AutopilotExecutionMode is what an autopilot run does.
+type AutopilotExecutionMode string
+
+const (
+	// AutopilotCreateIssue files an issue on each run.
+	AutopilotCreateIssue AutopilotExecutionMode = "create_issue"
+	// AutopilotRunOnly runs the assignee without filing an issue.
+	AutopilotRunOnly AutopilotExecutionMode = "run_only"
+)
+
 // AutopilotStatus is whether an autopilot fires.
 type AutopilotStatus string
 
@@ -33,16 +53,14 @@ type Autopilot struct {
 	Description *string `json:"description"`
 	// ProjectID is the project its issues are filed in, or nil.
 	ProjectID *ProjectID `json:"project_id"`
-	// AssigneeType says what AssigneeID names: "agent" or "squad". A squad
-	// runs on its leader.
-	AssigneeType string `json:"assignee_type"`
+	// AssigneeType says what AssigneeID names.
+	AssigneeType AutopilotAssigneeType `json:"assignee_type"`
 	// AssigneeID is the UUID of the agent or squad that does the work.
 	AssigneeID string `json:"assignee_id"`
 	// Status says whether the autopilot fires.
 	Status AutopilotStatus `json:"status"`
-	// ExecutionMode is "create_issue" (each run files an issue) or
-	// "run_only".
-	ExecutionMode string `json:"execution_mode"`
+	// ExecutionMode is what each run does.
+	ExecutionMode AutopilotExecutionMode `json:"execution_mode"`
 	// IssueTitleTemplate is the title of the issues it files, or nil.
 	IssueTitleTemplate *string `json:"issue_title_template"`
 }
@@ -60,13 +78,13 @@ type autopilotDetail struct {
 //upstream:type CreateAutopilotRequest
 type CreateAutopilotRequest struct {
 	// Title is required.
-	Title              string     `json:"title"`
-	Description        *string    `json:"description,omitempty"`
-	ProjectID          *ProjectID `json:"project_id,omitempty"`
-	AssigneeType       string     `json:"assignee_type"`
-	AssigneeID         string     `json:"assignee_id"`
-	ExecutionMode      string     `json:"execution_mode"`
-	IssueTitleTemplate *string    `json:"issue_title_template,omitempty"`
+	Title              string                 `json:"title"`
+	Description        *string                `json:"description,omitempty"`
+	ProjectID          *ProjectID             `json:"project_id,omitempty"`
+	AssigneeType       AutopilotAssigneeType  `json:"assignee_type"`
+	AssigneeID         string                 `json:"assignee_id"`
+	ExecutionMode      AutopilotExecutionMode `json:"execution_mode"`
+	IssueTitleTemplate *string                `json:"issue_title_template,omitempty"`
 }
 
 // UpdateAutopilotRequest is the body of PATCH /api/autopilots/{id}.
@@ -78,14 +96,14 @@ type CreateAutopilotRequest struct {
 //
 //upstream:type UpdateAutopilotRequest
 type UpdateAutopilotRequest struct {
-	Title              string          `json:"title"`
-	Description        *string         `json:"description"`
-	ProjectID          *ProjectID      `json:"project_id"`
-	AssigneeType       string          `json:"assignee_type"`
-	AssigneeID         string          `json:"assignee_id"`
-	Status             AutopilotStatus `json:"status"`
-	ExecutionMode      string          `json:"execution_mode"`
-	IssueTitleTemplate *string         `json:"issue_title_template"`
+	Title              string                 `json:"title"`
+	Description        *string                `json:"description"`
+	ProjectID          *ProjectID             `json:"project_id"`
+	AssigneeType       AutopilotAssigneeType  `json:"assignee_type"`
+	AssigneeID         string                 `json:"assignee_id"`
+	Status             AutopilotStatus        `json:"status"`
+	ExecutionMode      AutopilotExecutionMode `json:"execution_mode"`
+	IssueTitleTemplate *string                `json:"issue_title_template"`
 }
 
 // AutopilotsService is the /api/autopilots endpoints. Reach it as
