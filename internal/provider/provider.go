@@ -126,6 +126,7 @@ func (p *MulticaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewAutopilotResource,
 		resources.NewFileResource,
 		resources.NewLabelResource,
+		resources.NewPropertyResource,
 		resources.NewProjectResource,
 		resources.NewReposResource,
 		resources.NewSkillResource,

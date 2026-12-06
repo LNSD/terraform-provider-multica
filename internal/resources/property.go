@@ -1,0 +1,455 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// propertyTypes are the value types the server accepts. Upstream:
+// validPropertyTypes in server/internal/handler/property.go.
+var propertyTypes = []string{"text", "number", "select", "multi_select", "date", "checkbox", "url", "actor", "multi_actor", "multi_text", "multi_url"}
+
+// propertyTypeHasOptions reports whether a property of type propertyType
+// takes options. Upstream: propertyTypeHasOptions.
+func propertyTypeHasOptions(propertyType string) bool {
+	return propertyType == "select" || propertyType == "multi_select"
+}
+
+var (
+	_ resource.ResourceWithConfigure      = &propertyResource{}
+	_ resource.ResourceWithImportState    = &propertyResource{}
+	_ resource.ResourceWithValidateConfig = &propertyResource{}
+	_ resource.ResourceWithModifyPlan     = &propertyResource{}
+)
+
+// NewPropertyResource returns the multica_property resource.
+func NewPropertyResource() resource.Resource {
+	return &propertyResource{}
+}
+
+// propertyResource manages one custom issue property definition.
+type propertyResource struct {
+	client *client.Client
+}
+
+// propertyModel maps the multica_property schema.
+type propertyModel struct {
+	ID          types.String `tfsdk:"id"`
+	Name        types.String `tfsdk:"name"`
+	Type        types.String `tfsdk:"type"`
+	Description types.String `tfsdk:"description"`
+	Icon        types.String `tfsdk:"icon"`
+	// Options is a list of propertyOptionModel, null for a type without
+	// options.
+	Options types.List `tfsdk:"options"`
+}
+
+// propertyOptionModel maps one element of the options list.
+type propertyOptionModel struct {
+	ID    types.String `tfsdk:"id"`
+	Name  types.String `tfsdk:"name"`
+	Color types.String `tfsdk:"color"`
+}
+
+// propertyOptionType is the object type of an options element.
+var propertyOptionType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"id":    types.StringType,
+	"name":  types.StringType,
+	"color": types.StringType,
+}}
+
+func (r *propertyResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_property"
+}
+
+func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "A custom issue property in the Multica workspace: a typed field its issues can carry. " +
+			"Managing properties takes a human owner or admin token. " +
+			"Destroying the resource archives the property; the values issues hold are kept on the server, " +
+			"and the archived property keeps its name, so a new property cannot take that name.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "UUID of the property. Also the import ID.",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"name": schema.StringAttribute{
+				Description: "Name, unique in the workspace regardless of case. At most 32 characters. Built-in issue field names such as `status` are reserved.",
+				Required:    true,
+			},
+			"type": schema.StringAttribute{
+				Description: "Value type: `" + strings.Join(propertyTypes, "`, `") + "`. Changing it replaces the property.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"description": schema.StringAttribute{
+				Description: "Free-text summary, at most 500 characters.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+			},
+			"icon": schema.StringAttribute{
+				Description: "Icon key from Multica's icon catalog, for example `flag` or `bug`.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+			},
+			"options": schema.ListNestedAttribute{
+				Description: "Choices of a `select` or `multi_select` property, at least one; required for those types and not allowed for any other. " +
+					"Options are matched by name: an option keeps its `id` while its name stays. " +
+					"Renaming an option removes it and adds a new one, which Multica refuses while an issue uses the old one.",
+				Optional: true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"id": schema.StringAttribute{
+							Description: "UUID of the option, made by Multica. Issue values refer to it.",
+							Computed:    true,
+						},
+						"name": schema.StringAttribute{
+							Description: "Name, unique among the property's options regardless of case. At most 32 characters.",
+							Required:    true,
+						},
+						"color": schema.StringAttribute{
+							Description: "Color as lower-case hex, for example `#3b82f6`.",
+							Required:    true,
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (r *propertyResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	// ProviderData is nil until the provider itself is configured.
+	if req.ProviderData == nil {
+		return
+	}
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config propertyModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if isKnown(config.Name) && hasSurroundingSpace(config.Name.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("name"),
+			"Invalid property name",
+			fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", config.Name.ValueString()),
+		)
+	}
+	if isKnown(config.Description) && hasSurroundingSpace(config.Description.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("description"),
+			"Invalid property description",
+			"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.",
+		)
+	}
+
+	if isKnown(config.Type) {
+		propertyType := config.Type.ValueString()
+		switch {
+		case !slices.Contains(propertyTypes, propertyType):
+			resp.Diagnostics.AddAttributeError(
+				path.Root("type"),
+				"Invalid property type",
+				fmt.Sprintf("The type %q is not supported. Use one of: %s.", propertyType, strings.Join(propertyTypes, ", ")),
+			)
+		case propertyTypeHasOptions(propertyType) && config.Options.IsNull():
+			resp.Diagnostics.AddAttributeError(
+				path.Root("options"),
+				"Missing property options",
+				fmt.Sprintf("A %s property needs at least one option. Add an options list.", propertyType),
+			)
+		case !propertyTypeHasOptions(propertyType) && !config.Options.IsNull():
+			resp.Diagnostics.AddAttributeError(
+				path.Root("options"),
+				"Unexpected property options",
+				fmt.Sprintf("A %s property has no options. Remove the options list, or use the type select or multi_select.", propertyType),
+			)
+		}
+	}
+
+	if !isKnown(config.Options) {
+		return
+	}
+	var options []propertyOptionModel
+	resp.Diagnostics.Append(config.Options.ElementsAs(ctx, &options, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if len(options) == 0 {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("options"),
+			"Missing property options",
+			"The options list is empty. Add at least one option.",
+		)
+	}
+	seen := map[string]bool{}
+	for i, option := range options {
+		optionPath := path.Root("options").AtListIndex(i)
+		if isKnown(option.Name) {
+			name := option.Name.ValueString()
+			if hasSurroundingSpace(name) {
+				resp.Diagnostics.AddAttributeError(
+					optionPath.AtName("name"),
+					"Invalid option name",
+					fmt.Sprintf("The option name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+				)
+			}
+			if seen[strings.ToLower(name)] {
+				resp.Diagnostics.AddAttributeError(
+					optionPath.AtName("name"),
+					"Duplicate option name",
+					fmt.Sprintf("The option name %q is used twice. Option names must be unique regardless of case.", name),
+				)
+			}
+			seen[strings.ToLower(name)] = true
+		}
+		if isKnown(option.Color) && !labelColorPattern.MatchString(option.Color.ValueString()) {
+			resp.Diagnostics.AddAttributeError(
+				optionPath.AtName("color"),
+				"Invalid option color",
+				fmt.Sprintf("The color %q is not a lower-case hex color. Write it as \"#\" and six digits 0-9 or a-f, for example \"#3b82f6\".", option.Color.ValueString()),
+			)
+		}
+	}
+}
+
+// ModifyPlan gives each planned option the id of the option with the same
+// name in state, so a kept option shows no change and keeps its id on
+// update. An option whose name is new stays unknown until the server makes
+// its id.
+func (r *propertyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// Nothing to match on create or destroy.
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state propertyModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !isKnown(plan.Options) || !isKnown(state.Options) {
+		return
+	}
+
+	var planned, current []propertyOptionModel
+	resp.Diagnostics.Append(plan.Options.ElementsAs(ctx, &planned, false)...)
+	resp.Diagnostics.Append(state.Options.ElementsAs(ctx, &current, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	idByName := map[string]types.String{}
+	for _, option := range current {
+		idByName[option.Name.ValueString()] = option.ID
+	}
+	for i := range planned {
+		if id, ok := idByName[planned[i].Name.ValueString()]; ok {
+			planned[i].ID = id
+		}
+	}
+	options, diags := types.ListValueFrom(ctx, propertyOptionType, planned)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("options"), options)...)
+}
+
+func (r *propertyResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan propertyModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	config, diags := plannedPropertyConfig(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	request := client.CreatePropertyRequest{
+		Name:        plan.Name.ValueString(),
+		Type:        plan.Type.ValueString(),
+		Description: plan.Description.ValueString(),
+		Icon:        plan.Icon.ValueString(),
+		Config:      config,
+	}
+	property, err := r.client.Properties.Create(ctx, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to create property",
+			fmt.Sprintf("Creating property %q in Multica failed: %s. Property names must be unique in the workspace, archived properties included, "+
+				"and a workspace holds a limited number of active properties.", plan.Name.ValueString(), err),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(applyProperty(ctx, &plan, property)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *propertyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state propertyModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.PropertyID(state.ID.ValueString())
+	property, err := r.client.Properties.Get(ctx, id)
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read property",
+			fmt.Sprintf("Reading property %q from Multica failed: %s. Check that the token can access the workspace.", id, err),
+		)
+		return
+	}
+	// Destroying a property archives it. An archived property is gone as far
+	// as Terraform is concerned.
+	if property.Archived {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	resp.Diagnostics.Append(applyProperty(ctx, &state, property)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *propertyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state propertyModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	config, diags := plannedPropertyConfig(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := plan.Name.ValueString()
+	description := plan.Description.ValueString()
+	icon := plan.Icon.ValueString()
+	request := client.UpdatePropertyRequest{
+		Name:        &name,
+		Description: &description,
+		Icon:        &icon,
+		Config:      config,
+	}
+
+	id := client.PropertyID(state.ID.ValueString())
+	property, err := r.client.Properties.Update(ctx, id, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to update property",
+			fmt.Sprintf("Updating property %q in Multica failed: %s. Multica refuses to remove or rename an option while an issue uses it; "+
+				"clear those issue values first.", id, err),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(applyProperty(ctx, &plan, property)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *propertyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state propertyModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.PropertyID(state.ID.ValueString())
+	archived := true
+	_, err := r.client.Properties.Update(ctx, id, client.UpdatePropertyRequest{Archived: &archived})
+	// A property already gone is what Delete wants.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to delete property",
+			fmt.Sprintf("Archiving property %q in Multica failed: %s.", id, err),
+		)
+	}
+}
+
+func (r *propertyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// plannedPropertyConfig is the config to send for plan: nil when the plan
+// has no options, otherwise every planned option. A kept option carries the
+// id ModifyPlan gave it; a new one carries none, so the server makes one.
+func plannedPropertyConfig(ctx context.Context, plan propertyModel) (*client.PropertyConfig, diag.Diagnostics) {
+	if plan.Options.IsNull() {
+		return nil, nil
+	}
+	var planned []propertyOptionModel
+	diags := plan.Options.ElementsAs(ctx, &planned, false)
+	if diags.HasError() {
+		return nil, diags
+	}
+	config := &client.PropertyConfig{Options: make([]client.PropertyOption, len(planned))}
+	for i, option := range planned {
+		config.Options[i] = client.PropertyOption{
+			ID:    option.ID.ValueString(),
+			Name:  option.Name.ValueString(),
+			Color: option.Color.ValueString(),
+		}
+	}
+	return config, diags
+}
+
+// applyProperty copies what the server returned into model.
+func applyProperty(ctx context.Context, model *propertyModel, property *client.Property) diag.Diagnostics {
+	model.ID = types.StringValue(string(property.ID))
+	model.Name = types.StringValue(property.Name)
+	model.Type = types.StringValue(property.Type)
+	model.Description = types.StringValue(property.Description)
+	model.Icon = types.StringValue(property.Icon)
+
+	if len(property.Config.Options) == 0 {
+		model.Options = types.ListNull(propertyOptionType)
+		return nil
+	}
+	options := make([]propertyOptionModel, len(property.Config.Options))
+	for i, option := range property.Config.Options {
+		options[i] = propertyOptionModel{
+			ID:    types.StringValue(option.ID),
+			Name:  types.StringValue(option.Name),
+			Color: types.StringValue(option.Color),
+		}
+	}
+	list, diags := types.ListValueFrom(ctx, propertyOptionType, options)
+	model.Options = list
+	return diags
+}
