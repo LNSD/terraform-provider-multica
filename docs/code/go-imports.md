@@ -1,6 +1,6 @@
 ---
 name: "go-imports"
-description: "Import blocks: one block in three groups (standard library, third-party, this module) as goimports writes them, no dot imports, aliases only for collisions. Load when adding or reordering imports"
+description: "Import blocks: one block in three groups (standard library, third-party, this module) as `just go-fmt` writes them, no dot imports, aliases only for collisions. Load when adding or reordering imports"
 type: "core"
 scope: "global"
 ---
@@ -10,7 +10,7 @@ scope: "global"
 ## 1. Three Groups, in Order
 
 A file has one `import ( ... )` block with three groups separated by a blank line: the standard library,
-third-party modules, then packages of this module. Each group is sorted, as `goimports` writes it.
+third-party modules, then packages of this module. Each group is sorted, as `just go-fmt` (formatter `gci`) writes it.
 
 ```go
 // ✅ Good — where an import comes from is visible at a glance
@@ -33,7 +33,7 @@ only when two packages share a name, and name the alias after what it distinguis
 
 ## Checklist
 
-- [ ] One import block: standard library, third-party, this module, blank line between
+- [ ] One import block: standard library, third-party, this module, blank line between (formatter `gci`)
 - [ ] No dot imports
 - [ ] Aliases exist only to resolve a name collision and say what they distinguish
 

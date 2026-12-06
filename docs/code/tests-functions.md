@@ -105,7 +105,7 @@ Before committing a test, verify:
 - [ ] `//* When` holds exactly one call to the unit under test, its arguments names or literals
 - [ ] No test exercises a second behaviour it also checks
 - [ ] No table of cases and no `t.Run` loop; each case is its own named test function
-- [ ] Failure messages state got and want; helpers call `t.Helper()`
+- [ ] Failure messages state got and want; helpers call `t.Helper()` (`thelper`)
 - [ ] No `time.Sleep`, no server beyond what tests-organization allows for the test's kind, no dependence on test order
 
 ## References

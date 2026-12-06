@@ -252,7 +252,8 @@ func post(ctx context.Context, url, bearer string, body any, out any) error {
 	if err != nil {
 		return fmt.Errorf("POST %s: %w", url, err)
 	}
-	defer resp.Body.Close()
+	// Closed after the status check and any decode; a close error adds nothing to that result.
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("POST %s: %s", url, resp.Status)

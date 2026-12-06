@@ -6,9 +6,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
 // acceptanceClient is a client for the server and workspace the acceptance
@@ -35,7 +36,7 @@ func checkDestroyed(t *testing.T, resourceType string, get func(context.Context,
 				continue
 			}
 			if err := get(t.Context(), multicaClient, rs.Primary.ID); !client.IsNotFound(err) {
-				return fmt.Errorf("%s %s after destroy: err = %v, want 404", resourceType, rs.Primary.ID, err)
+				return fmt.Errorf("%s %s after destroy: err = %v, want 404", resourceType, rs.Primary.ID, err) //nolint:errorlint // err may be nil, and the message only reports it
 			}
 		}
 		return nil

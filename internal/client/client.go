@@ -175,7 +175,8 @@ func (c *Client) send(ctx context.Context, raw rawRequest, out any) error {
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", method, path, err)
 	}
-	defer response.Body.Close()
+	// The body is read in full below; a failed close loses nothing the caller needs.
+	defer func() { _ = response.Body.Close() }()
 
 	responseBody, err := io.ReadAll(response.Body)
 	if err != nil {

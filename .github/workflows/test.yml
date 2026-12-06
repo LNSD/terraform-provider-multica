@@ -2,7 +2,7 @@ name: test
 
 # Every test suite, one job each:
 #
-# - unit: build, vet, unit tests, and the generated docs being current.
+# - unit: build, vet, lint, unit tests, and the generated docs being current.
 # - acceptance: the acceptance tests (TF_ACC=1) under OpenTofu against a
 #   disposable Multica server (the backend release in
 #   internal/client/UPSTREAM_VERSION, with its PostgreSQL), fresh every run.
@@ -59,6 +59,8 @@ jobs:
             go vet ./...
             go test ./...
           '
+      - name: Lint
+        run: nix develop --command just lint
       - name: Check generated docs are up to date
         run: |
           nix develop --command go generate ./...

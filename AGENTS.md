@@ -53,7 +53,7 @@ Never name a lorecraft corpus after a tfplugindocs directory.
 ## Development environment
 
 A Nix flake (`flake.nix`) provides the toolchain: Go, gopls, just, GoReleaser,
-GnuPG, OpenTofu for acceptance tests, and gitlint and pre-commit for the Git
+GnuPG, golangci-lint, OpenTofu for acceptance tests, and gitlint and pre-commit for the Git
 hooks. Enter it with `nix develop`, or run
 `direnv allow` once to load it automatically. Then use the `just`
 recipes (`just` lists them). `lorecraft` (and its short name `lc`) runs a pinned release through
@@ -152,7 +152,7 @@ every commit message. Entering the dev shell (`nix develop` or `direnv allow`)
 installs the Git hooks from `.github/pre-commit-config.yaml`:
 
 - `commit-msg`: gitlint rejects a message that breaks the format.
-- `pre-push`: `just go-fmt-check` and `just go-vet` on Go changes.
+- `pre-push`: `just go-fmt-check`, `just go-vet` and `just lint` on Go changes.
 
 Related `just` recipes (`just` lists them all):
 

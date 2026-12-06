@@ -106,11 +106,11 @@ go-generate:
 ## Code formatting and linting
 
 
-# Format Go code (gofmt -s)
+# Format Go code and group imports (golangci-lint formatters: gofmt -s, gci)
 [group: 'format']
 go-fmt:
     @echo "✨ Formatting code..."
-    gofmt -s -w .
+    golangci-lint fmt ./...
 
 
 # Check formatting without writing, listing the files gofmt would change
@@ -125,6 +125,12 @@ go-fmt-check:
         >&2 echo "$unformatted"
         exit 1
     fi
+
+# Lint Go code, formatting and import grouping included (golangci-lint, .golangci.yml)
+[group: 'check']
+lint:
+    @echo "🔎 Linting code..."
+    golangci-lint run ./...
 
 # Vet Go code (go vet)
 [group: 'check']

@@ -45,7 +45,7 @@ an error. Initialize in a constructor, or in a package-level `var` whose value i
 
 - [ ] Package-level vars are only sentinels, compiled constants and interface assertions
 - [ ] Run-time dependencies are passed through `Configure` or a constructor
-- [ ] No `func init()`
+- [ ] No `func init()` (`gochecknoinits`)
 
 ## References
 

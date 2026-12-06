@@ -70,7 +70,7 @@ func CheckDestroyed[T any](resourceType string, get GetFunc[T]) resource.TestChe
 			err := Eventually(func(ctx context.Context) error {
 				_, err := get(ctx, id)
 				if !errors.Is(err, multicacli.ErrNotFound) {
-					return fmt.Errorf("%s %s after destroy: err = %v, want not found", resourceType, id, err)
+					return fmt.Errorf("%s %s after destroy: err = %v, want not found", resourceType, id, err) //nolint:errorlint // err may be nil, and the message only reports it
 				}
 				return nil
 			})
