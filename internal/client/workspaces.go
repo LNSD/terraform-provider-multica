@@ -114,3 +114,41 @@ func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) 
 	}
 	return nil
 }
+
+// Member is a member of a workspace, with the user's name and email.
+//
+// Only the fields the provider needs are decoded.
+//
+//upstream:type MemberWithUserResponse
+type Member struct {
+	// ID is the UUID of the membership row.
+	ID MembershipID `json:"id"`
+	// UserID is the UUID of the user. Other objects (a project lead, a squad
+	// member, an invocation target) refer to the member by this.
+	UserID MemberID `json:"user_id"`
+	// Role is "owner", "admin", "member" or "guest".
+	Role string `json:"role"`
+	// Name is the user's display name.
+	Name string `json:"name"`
+	// Email is the user's email address.
+	Email string `json:"email"`
+}
+
+// ListMembers returns the members of the client's workspace.
+//
+// The server leaves out guests unless the request declares that its client
+// can show them. The client does not declare it, so guests are never
+// returned.
+//
+// GET /api/workspaces/{id}/members. The response is a JSON array.
+//
+//upstream:handler ListMembersWithUser
+func (s *WorkspacesService) ListMembers(ctx context.Context) ([]Member, error) {
+	id := s.client.workspaceID
+	var members []Member
+	path := "/api/workspaces/" + url.PathEscape(string(id)) + "/members"
+	if err := s.client.do(ctx, http.MethodGet, path, nil, &members); err != nil {
+		return nil, fmt.Errorf("list members of workspace %q: %w", id, err)
+	}
+	return members, nil
+}

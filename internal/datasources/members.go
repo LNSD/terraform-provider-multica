@@ -1,0 +1,90 @@
+package datasources
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+var _ datasource.DataSourceWithConfigure = &membersDataSource{}
+
+// NewMembersDataSource returns the multica_members data source.
+func NewMembersDataSource() datasource.DataSource {
+	return &membersDataSource{}
+}
+
+// membersDataSource lists the workspace's members, optionally only those
+// with one role.
+type membersDataSource struct {
+	client *client.Client
+}
+
+// membersModel maps the multica_members schema.
+type membersModel struct {
+	Role    types.String  `tfsdk:"role"`
+	Members []memberModel `tfsdk:"members"`
+}
+
+func (d *membersDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_members"
+}
+
+func (d *membersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "Lists the members of the workspace. " + guestsNote,
+		Attributes: map[string]schema.Attribute{
+			"role": schema.StringAttribute{
+				Description: "Only list members with this role: `owner`, `admin` or `member`.",
+				Optional:    true,
+			},
+			"members": schema.ListNestedAttribute{
+				Description: "The matching members, in the order the server returns them.",
+				Computed:    true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: memberAttributes(),
+				},
+			},
+		},
+	}
+}
+
+func (d *membersDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	d.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (d *membersDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var config membersModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	requireNonEmptyFilter(config.Role, "role", &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	role := config.Role.ValueString()
+
+	members, err := d.client.Workspaces.ListMembers(ctx)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to list members",
+			fmt.Sprintf("Listing workspace members from Multica failed: %s. Check that the token can access the workspace.", err),
+		)
+		return
+	}
+
+	config.Members = []memberModel{}
+	for _, member := range members {
+		if role != "" && member.Role != role {
+			continue
+		}
+		config.Members = append(config.Members, newMemberModel(member))
+	}
+
+	resp.Diagnostics.Append(resp.State.Set(ctx, config)...)
+}

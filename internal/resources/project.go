@@ -99,7 +99,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Optional:    true,
 			},
 			"lead_id": schema.StringAttribute{
-				Description: "UUID of the member or agent leading the project. Set together with `lead_type`.",
+				Description: "UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`.",
 				Optional:    true,
 			},
 			"start_date": schema.StringAttribute{

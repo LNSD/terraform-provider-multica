@@ -67,6 +67,7 @@ test-acceptance-workspace SERVER_URL:
     echo "MULTICA_TOKEN=$token"
     echo "MULTICA_WORKSPACE=$workspace"
     echo "MULTICA_TEST_RUNTIME_ID=$runtime"
+    echo "MULTICA_TEST_MEMBER_EMAIL=$email"
 
 # Run the e2e suite (e2e/): Testcontainers starts a disposable Multica server and
 # the tests check its state through the upstream `multica` CLI. Needs Docker. The

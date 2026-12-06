@@ -19,6 +19,10 @@ type SkillID string
 // MemberID identifies a workspace member (a user).
 type MemberID string
 
+// MembershipID identifies one user's membership row in a workspace. Other
+// objects refer to a member by MemberID (the user), not by this.
+type MembershipID string
+
 // TeamID identifies a team of members.
 type TeamID string
 
