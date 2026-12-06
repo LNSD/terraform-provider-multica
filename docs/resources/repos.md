@@ -3,12 +3,12 @@
 page_title: "multica_repos Resource - multica"
 subcategory: ""
 description: |-
-  The Git repositories registered with the Multica workspace, which its agents can check out. This is the whole list: a repository missing here is removed from the workspace. Declare it once per workspace. Destroying the resource removes every repository. Only workspace owners and admins may change it.
+  The Git repositories registered with the Multica workspace, which its agents can check out. The resource owns the whole list: a repository missing here is removed from the workspace, and destroying the resource removes every repository. Declare it once per workspace. Creating it fails when the workspace already lists other repositories; import the resource instead. Only workspace owners and admins may change it.
 ---
 
 # multica_repos (Resource)
 
-The Git repositories registered with the Multica workspace, which its agents can check out. This is the whole list: a repository missing here is removed from the workspace. Declare it once per workspace. Destroying the resource removes every repository. Only workspace owners and admins may change it.
+The Git repositories registered with the Multica workspace, which its agents can check out. The resource owns the whole list: a repository missing here is removed from the workspace, and destroying the resource removes every repository. Declare it once per workspace. Creating it fails when the workspace already lists other repositories; import the resource instead. Only workspace owners and admins may change it.
 
 ## Example Usage
 

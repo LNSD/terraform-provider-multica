@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -53,8 +54,9 @@ func (r *reposResource) Metadata(_ context.Context, req resource.MetadataRequest
 func (r *reposResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "The Git repositories registered with the Multica workspace, which its agents can check out. " +
-			"This is the whole list: a repository missing here is removed from the workspace. Declare it once per workspace. " +
-			"Destroying the resource removes every repository. Only workspace owners and admins may change it.",
+			"The resource owns the whole list: a repository missing here is removed from the workspace, and destroying the resource removes every repository. " +
+			"Declare it once per workspace. Creating it fails when the workspace already lists other repositories; import the resource instead. " +
+			"Only workspace owners and admins may change it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "UUID of the workspace. Also the import ID.",
@@ -100,12 +102,34 @@ func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	resp.Diagnostics.Append(r.setRepos(ctx, plan.Repos)...)
+	// Create would replace whatever the workspace already lists, and the plan
+	// shows only additions. Refuse rather than remove repositories added
+	// outside Terraform; importing brings them into the plan instead.
+	workspaceID := r.client.WorkspaceID()
+	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read repositories",
+			fmt.Sprintf("Reading the repositories of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
+		)
+		return
+	}
+	planned := toClientRepos(plan.Repos)
+	if len(workspace.Repos) > 0 && !slices.Equal(workspace.Repos, planned) {
+		resp.Diagnostics.AddError(
+			"Workspace already has repositories",
+			fmt.Sprintf("Workspace %q already lists %d repositories that differ from the configuration, and creating the resource would replace them. "+
+				"Import the existing list first, then apply to change it:\n\n  terraform import multica_repos.<name> %s", workspaceID, len(workspace.Repos), workspaceID),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(r.setRepos(ctx, planned)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	plan.ID = types.StringValue(string(r.client.WorkspaceID()))
+	plan.ID = types.StringValue(string(workspaceID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -157,7 +181,7 @@ func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.setRepos(ctx, plan.Repos)...)
+	resp.Diagnostics.Append(r.setRepos(ctx, toClientRepos(plan.Repos))...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -236,20 +260,25 @@ func (r *reposResource) checkWorkspace(stateID types.String) diag.Diagnostics {
 }
 
 // setRepos replaces the workspace's repositories with repos.
-func (r *reposResource) setRepos(ctx context.Context, repos []repoModel) diag.Diagnostics {
+func (r *reposResource) setRepos(ctx context.Context, repos []client.WorkspaceRepo) diag.Diagnostics {
 	var diags diag.Diagnostics
-	request := []client.WorkspaceRepo{}
-	for _, repo := range repos {
-		request = append(request, client.WorkspaceRepo{
-			URL:         repo.URL.ValueString(),
-			Description: repo.Description.ValueString(),
-		})
-	}
-	if err := r.client.Workspaces.SetRepos(ctx, request); err != nil {
+	if err := r.client.Workspaces.SetRepos(ctx, repos); err != nil {
 		diags.AddError(
 			"Unable to set repositories",
 			fmt.Sprintf("Setting the repositories of workspace %q failed: %s. Only workspace owners and admins may change them.", r.client.WorkspaceID(), err),
 		)
 	}
 	return diags
+}
+
+// toClientRepos converts the resource's repositories to the client's type.
+func toClientRepos(repos []repoModel) []client.WorkspaceRepo {
+	result := []client.WorkspaceRepo{}
+	for _, repo := range repos {
+		result = append(result, client.WorkspaceRepo{
+			URL:         repo.URL.ValueString(),
+			Description: repo.Description.ValueString(),
+		})
+	}
+	return result
 }
