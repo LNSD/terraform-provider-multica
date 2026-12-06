@@ -6,11 +6,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
 func labelConfig(name, color string) string {

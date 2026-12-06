@@ -1,6 +1,6 @@
 ---
 name: "go-fmt"
-description: "Formatting and static checks: gofmt on every file, go vet clean, no hand-aligned code fighting gofmt, early returns instead of else after return. Load when formatting Go code or before committing"
+description: "Formatting and static checks: gofmt on every file, go vet and golangci-lint clean, lint suppressions name the linter and the reason, no hand-aligned code fighting gofmt, early returns instead of else after return. Load when formatting Go code or before committing"
 type: "core"
 scope: "global"
 ---
@@ -9,7 +9,8 @@ scope: "global"
 
 ## 1. gofmt and go vet Are the Law
 
-Every `.go` file is formatted by `gofmt` (`just go-fmt`), and `go vet ./...` reports nothing. Nobody argues
+Every `.go` file is formatted by `gofmt` (`just go-fmt`), and `go vet ./...` and `just lint`
+(golangci-lint, configured in `.golangci.yml`) report nothing. Nobody argues
 style that `gofmt` decides, and no code is hand-aligned in a way `gofmt` would undo.
 
 ## 2. Return Early, Keep the Happy Path Left
@@ -37,10 +38,26 @@ state := toModel(agent)
 resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 ```
 
+## 3. A Suppressed Lint Names the Linter and the Reason
+
+When a linter is wrong about one line, suppress it on that line with `//nolint:<linter> // <reason>`. The
+reason says why the code is right as written. A bare `//nolint` or one without a reason fails `nolintlint`.
+
+```go
+// ❌ Bad — silences every linter, and nobody knows why
+return fmt.Errorf("%s after destroy: err = %v, want 404", id, err) //nolint
+```
+
+```go
+// ✅ Good — one linter, and the reason it does not apply
+return fmt.Errorf("%s after destroy: err = %v, want 404", id, err) //nolint:errorlint // err may be nil, and the message only reports it
+```
+
 ## Checklist
 
 - [ ] `gofmt -l .` lists nothing
-- [ ] `go vet ./...` is clean
+- [ ] `go vet ./...` and `just lint` are clean
+- [ ] Every `//nolint` names one linter and gives a reason (`nolintlint`)
 - [ ] Special cases return early; no `else` after `return`
 
 ## References

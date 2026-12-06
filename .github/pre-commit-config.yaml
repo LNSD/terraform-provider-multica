@@ -23,6 +23,14 @@ repos:
     stages: [pre-push, manual]
     pass_filenames: false
     require_serial: true
+  - id: lint
+    name: Lint Go code
+    language: system
+    entry: just lint
+    types: [go]
+    stages: [pre-push, manual]
+    pass_filenames: false
+    require_serial: true
   ## Commit hooks
   - id: commit-msg-check
     name: Check the commit message

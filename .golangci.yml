@@ -1,0 +1,65 @@
+# golangci-lint v2. The base list is HashiCorp's provider scaffolding.
+# Every linter after it enforces a rule in docs/code/, and that rule's
+# checklist names it.
+version: "2"
+
+run:
+  # The e2e suite builds only with this tag.
+  build-tags:
+    - e2e
+
+linters:
+  default: none
+  enable:
+    # From the scaffolding.
+    - copyloopvar
+    - depguard
+    - durationcheck
+    - errcheck
+    - forcetypeassert
+    - godot
+    - ineffassign
+    - makezero
+    - misspell
+    - nilerr
+    - predeclared
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+    - usetesting
+    # Enforce a rule in docs/code/.
+    - containedctx # go-fn-params §1
+    - contextcheck # go-fn-params §1
+    - errname # go-errors-wrap §3
+    - errorlint # go-errors §2, go-errors-wrap §1
+    - gochecknoinits # go-globals §2
+    - nolintlint # go-fmt §3
+    - recvcheck # go-fn-params §4
+    - thelper # tests-functions §5
+  settings:
+    depguard:
+      rules:
+        # go-packages §2: the client knows nothing of Terraform.
+        client:
+          files:
+            - "**/internal/client/**"
+          deny:
+            - pkg: github.com/hashicorp/terraform-plugin
+              desc: internal/client imports nothing from the Terraform framework (go-packages §2)
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+formatters:
+  enable:
+    - gofmt # go-fmt §1
+    - gci # go-imports §1
+  settings:
+    gofmt:
+      simplify: true
+    gci:
+      sections:
+        - standard
+        - default
+        - localmodule

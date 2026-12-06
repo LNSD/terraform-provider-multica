@@ -47,7 +47,7 @@ of test. How the files of a package are named and ordered is a rule of its own.
 
 - [ ] New packages live under `internal/` with a short, meaningful lowercase name
 - [ ] No package imports one above it in the provider → resources → client chain
-- [ ] `internal/client` imports nothing from the Terraform framework
+- [ ] `internal/client` imports nothing from the Terraform framework (`depguard`)
 - [ ] Tests sit beside the file they test, as tests-organization names them
 
 ## References

@@ -66,9 +66,9 @@ Tests may stop on an error with `t.Fatal` and may use `Must*` helpers; a test fa
 
 ## Checklist
 
-- [ ] Every returned error is checked
+- [ ] Every returned error is checked (`errcheck`)
 - [ ] No `panic` in provider code, and `Must*` only on inputs fixed in the source and known to be valid
-- [ ] Errors are branched on with `errors.Is` / `errors.As`, never by message text
+- [ ] Errors are branched on with `errors.Is` / `errors.As`, never by message text (`errorlint`)
 - [ ] Every `_ =` on an error has a comment saying why it is safe
 
 ## References

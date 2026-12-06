@@ -30,6 +30,8 @@
           packages = [
             pkgs.go # satisfies the `go` minimum in go.mod
             pkgs.gopls
+            # Lints Go code against the rules in docs/code (`just lint`).
+            pkgs.golangci-lint
             pkgs.just
             pkgs.goreleaser
             pkgs.gnupg

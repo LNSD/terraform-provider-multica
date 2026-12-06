@@ -63,9 +63,9 @@ provider method that receives the error turns it into exactly one diagnostic, wr
 
 ## Checklist
 
-- [ ] Returned errors are wrapped with `fmt.Errorf("...: %w", err)` naming the operation; verb-led context uses the bare verb
+- [ ] Returned errors are wrapped with `fmt.Errorf("...: %w", err)` naming the operation; verb-led context uses the bare verb (`%w`: `errorlint`)
 - [ ] Error strings are lowercase fragments: no trailing punctuation, no `failed to`/`error` prefix, user strings quoted with `%q`
-- [ ] Recognisable errors are `Err<Condition>` vars or `<Condition>Error` types in the package returning them
+- [ ] Recognisable errors are `Err<Condition>` vars or `<Condition>Error` types in the package returning them (`errname`)
 - [ ] An error is either returned or reported, never both
 
 ## References

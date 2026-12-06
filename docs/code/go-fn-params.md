@@ -65,11 +65,12 @@ func SharedVisibility(first TeamID, more ...TeamID) Visibility
 
 ## Checklist
 
-- [ ] Every I/O function takes `ctx context.Context` first and passes it down
-- [ ] No `context.Background()` below `main`, except in `TestMain`, test-framework callbacks with neither a caller context nor a `*testing.T`, and test-only helpers that set up the context for such a callback; tests pass `t.Context()`; no context stored in a struct
+- [ ] Every I/O function takes `ctx context.Context` first and passes it down (passing down: `contextcheck`)
+- [ ] No `context.Background()` below `main`, except in `TestMain`, test-framework callbacks with neither a caller context nor a `*testing.T`, and test-only helpers that set up the context for such a callback; tests pass `t.Context()`; no context stored in a struct (`containedctx`)
 - [ ] No function takes more than four parameters or swappable same-type parameters
 - [ ] No `bool` parameter switches behaviour
-- [ ] Types holding a client or state use pointer receivers, small values use value receivers, one kind per type except `UnmarshalJSON`
+- [ ] Types holding a client or state use pointer receivers, small values use value receivers
+- [ ] One receiver kind per type except `UnmarshalJSON` (`recvcheck`)
 - [ ] An unused parameter is `_`
 - [ ] "At least one" is `first T, more ...T`
 

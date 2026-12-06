@@ -86,6 +86,7 @@ func readUpstreamDirectives(t *testing.T) []upstreamReference {
 
 // directivesOf returns the directives on one top-level declaration.
 func directivesOf(t *testing.T, file string, declaration ast.Decl) []upstreamReference {
+	t.Helper()
 	var doc *ast.CommentGroup
 	var clientName string
 	var structType *ast.StructType

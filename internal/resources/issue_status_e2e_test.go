@@ -16,16 +16,16 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
-func issueStatusConfig(name, color, icon string) string {
+func issueStatusConfig(name, icon string) string {
 	return fmt.Sprintf(`
 resource "multica_issue_status" "test" {
   name        = %q
   category    = "started"
   description = "terraform acceptance test"
-  color       = %q
+  color       = "#3b82f6"
   icon        = %q
 }
-`, name, color, icon)
+`, name, icon)
 }
 
 func TestAccIssueStatus_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
@@ -34,7 +34,7 @@ func TestAccIssueStatus_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	name := fmt.Sprintf("tf-acc-status-%d", os.Getpid())
 	steps := []resource.TestStep{
 		{
-			Config: issueStatusConfig(name, "#3b82f6", "half"),
+			Config: issueStatusConfig(name, "half"),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), knownvalue.NotNull()),
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("key"), knownvalue.NotNull()),
@@ -88,7 +88,7 @@ func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 	keyDiffers := statecheck.CompareValue(compare.ValuesDiffer())
 	steps := []resource.TestStep{
 		{
-			Config: issueStatusConfig(name, "#3b82f6", ""),
+			Config: issueStatusConfig(name, ""),
 			ConfigStateChecks: []statecheck.StateCheck{
 				keyDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("key")),
 			},
@@ -96,7 +96,7 @@ func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 		// An empty configuration destroys (archives) the status.
 		{Config: ` `},
 		{
-			Config: issueStatusConfig(name, "#3b82f6", ""),
+			Config: issueStatusConfig(name, ""),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("name"), knownvalue.StringExact(name)),
 				keyDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("key")),
@@ -123,7 +123,7 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	idDiffers := statecheck.CompareValue(compare.ValuesDiffer())
 	steps := []resource.TestStep{
 		{
-			Config: issueStatusConfig(name, "#3b82f6", ""),
+			Config: issueStatusConfig(name, ""),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), captureString{&firstID}),
 				idDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("id")),
@@ -131,7 +131,7 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 		},
 		{
 			PreConfig: func() { archiveIssueStatus(t, firstID) },
-			Config:    issueStatusConfig(name, "#3b82f6", ""),
+			Config:    issueStatusConfig(name, ""),
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction("multica_issue_status.test", plancheck.ResourceActionCreate),
