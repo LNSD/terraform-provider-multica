@@ -20,10 +20,10 @@ resource "multica_agent" "reviewer" {
   avatar_url   = "https://example.com/reviewer.png"
   runtime_id   = "00000000-0000-0000-0000-000000000000"
 
-  model          = "claude-opus-5-5"
-  thinking_level = "high"
-  custom_args    = ["--verbose"]
-  visibility     = "workspace"
+  model              = "claude-opus-5-5"
+  thinking_level     = "high"
+  custom_args        = ["--verbose"]
+  invocation_targets = [{ type = "workspace" }]
 
   max_concurrent_tasks = 2
 
@@ -57,16 +57,29 @@ variable "github_token" {
 - `custom_env` (Map of String, Sensitive) Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. Reading them is recorded in the workspace audit log.
 - `description` (String) Short free-text summary shown in the UI.
 - `instructions` (String) The agent's system prompt.
+- `invocation_targets` (Attributes Set) The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = "private"`. (see [below for nested schema](#nestedatt--invocation_targets))
 - `max_concurrent_tasks` (Number) How many tasks the agent runs at once. The server picks a default when unset.
 - `mcp_config` (String, Sensitive) MCP server configuration, as a JSON document. Use `jsonencode` to write it.
 - `model` (String) Model ID the runtime uses. Empty means the runtime default.
+- `permission_mode` (String) Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. Only the agent's owner may change it; applying a change as anyone else fails.
 - `skill_ids` (Set of String) UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent.
 - `thinking_level` (String) Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime.
-- `visibility` (String) Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Defaults to `private`.
+- `visibility` (String, Deprecated) Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.
 
 ### Read-Only
 
 - `id` (String) UUID of the agent. Also the import ID.
+
+<a id="nestedatt--invocation_targets"></a>
+### Nested Schema for `invocation_targets`
+
+Required:
+
+- `type` (String) `workspace` (every workspace member), `member` (one member) or `team` (every member of one team).
+
+Optional:
+
+- `id` (String) For `member`, the member's user UUID (`user_id` of the `multica_member` data source); for `team`, the team UUID. Not set for `workspace`.
 
 ## Import
 
