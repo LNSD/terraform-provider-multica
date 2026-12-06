@@ -13,6 +13,9 @@ import (
 // The server writes errors as {"error": "...", "code": "..."}, where code is
 // optional.
 //
+// Exported so a caller can read the status, code and message with errors.As;
+// the resources use IsNotFound for now.
+//
 //upstream:func writeError
 //upstream:func writeErrorCode
 type APIError struct {

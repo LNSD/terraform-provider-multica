@@ -152,13 +152,13 @@ func permissionFields(permission *Permission) permissionJSON {
 	return permissionJSON{PermissionMode: permission.mode, InvocationTargets: permission.targets}
 }
 
-// ErrZeroPermission is returned for a request carrying a Permission{}
+// errZeroPermission is returned for a request carrying a Permission{}
 // literal, the one way to get a Permission without a constructor.
-var ErrZeroPermission = errors.New("multica client: permission must be built with PrivatePermission or PublicPermission")
+var errZeroPermission = errors.New("multica client: permission must be built with PrivatePermission or PublicPermission")
 
 func validatePermission(permission *Permission) error {
 	if permission != nil && permission.mode == "" {
-		return ErrZeroPermission
+		return errZeroPermission
 	}
 	return nil
 }

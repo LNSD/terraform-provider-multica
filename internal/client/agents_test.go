@@ -83,8 +83,8 @@ func TestAgentsCreate_WithZeroPermission_ReturnsErrZeroPermissionWithoutSending(
 	_, err := c.Agents.Create(t.Context(), request)
 
 	//* Then
-	if !errors.Is(err, ErrZeroPermission) {
-		t.Errorf("Agents.Create() error = %v, want %v", err, ErrZeroPermission)
+	if !errors.Is(err, errZeroPermission) {
+		t.Errorf("Agents.Create() error = %v, want %v", err, errZeroPermission)
 	}
 	if requests != 0 {
 		t.Errorf("requests sent = %d, want 0", requests)

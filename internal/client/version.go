@@ -34,16 +34,25 @@ var (
 )
 
 // UpstreamVersion returns the Multica release this client targets.
+//
+// Exported for the provider, which is to warn at Configure when the server
+// is outside the supported range; nothing outside this package calls it yet.
 func UpstreamVersion() string {
 	return strings.TrimSpace(upstreamVersion)
 }
 
 // MinimumServerVersion returns the oldest Multica release the client supports.
+//
+// Exported for the provider, which is to warn at Configure when the server
+// is outside the supported range; nothing outside this package calls it yet.
 func MinimumServerVersion() string {
 	return strings.TrimSpace(minimumServerVersion)
 }
 
 // Compatibility is how a server version relates to the supported range.
+//
+// Exported for the provider, which is to warn at Configure when the server
+// is outside the supported range; nothing outside this package calls it yet.
 type Compatibility int
 
 const (
@@ -61,6 +70,9 @@ const (
 )
 
 // CheckServerVersion places serverVersion in the supported range.
+//
+// Exported for the provider, which is to warn at Configure when the server
+// is outside the supported range; nothing outside this package calls it yet.
 func CheckServerVersion(serverVersion string) Compatibility {
 	server, err := version.NewVersion(serverVersion)
 	if err != nil {

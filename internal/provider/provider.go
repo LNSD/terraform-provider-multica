@@ -25,24 +25,24 @@ const (
 	envWorkspace = "MULTICA_WORKSPACE"
 )
 
-var _ provider.Provider = &MulticaProvider{}
+var _ provider.Provider = &multicaProvider{}
 
-// MulticaProvider is the provider implementation.
-type MulticaProvider struct {
+// multicaProvider is the provider implementation.
+type multicaProvider struct {
 	// version is "dev" for local builds and the release version otherwise.
 	version string
 }
 
-// MulticaProviderModel maps the provider configuration block.
-type MulticaProviderModel struct {
+// multicaProviderModel maps the provider configuration block.
+type multicaProviderModel struct {
 	ServerURL types.String `tfsdk:"server_url"`
 	Token     types.String `tfsdk:"token"`
 	Workspace types.String `tfsdk:"workspace"`
 }
 
-// Config is the resolved provider configuration. Every field is non-empty
+// resolvedConfig is the resolved provider configuration. Every field is non-empty
 // after Configure has checked it.
-type Config struct {
+type resolvedConfig struct {
 	ServerURL string
 	Token     string
 	Workspace string
@@ -51,16 +51,16 @@ type Config struct {
 // New returns a constructor for the provider, as providerserver expects.
 func New(version string) func() provider.Provider {
 	return func() provider.Provider {
-		return &MulticaProvider{version: version}
+		return &multicaProvider{version: version}
 	}
 }
 
-func (p *MulticaProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
+func (p *multicaProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
 	resp.TypeName = "multica"
 	resp.Version = p.version
 }
 
-func (p *MulticaProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
+func (p *multicaProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manage a Multica workspace as code.",
 		Attributes: map[string]schema.Attribute{
@@ -81,14 +81,14 @@ func (p *MulticaProvider) Schema(_ context.Context, _ provider.SchemaRequest, re
 	}
 }
 
-func (p *MulticaProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
-	var model MulticaProviderModel
+func (p *multicaProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	var model multicaProviderModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	config := Config{
+	config := resolvedConfig{
 		ServerURL: valueOrEnv(model.ServerURL, envServerURL),
 		Token:     valueOrEnv(model.Token, envToken),
 		Workspace: valueOrEnv(model.Workspace, envWorkspace),
@@ -120,7 +120,7 @@ func (p *MulticaProvider) Configure(ctx context.Context, req provider.ConfigureR
 	resp.ResourceData = multicaClient
 }
 
-func (p *MulticaProvider) Resources(_ context.Context) []func() resource.Resource {
+func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		resources.NewAgentResource,
 		resources.NewAutopilotResource,
@@ -137,7 +137,7 @@ func (p *MulticaProvider) Resources(_ context.Context) []func() resource.Resourc
 	}
 }
 
-func (p *MulticaProvider) DataSources(_ context.Context) []func() datasource.DataSource {
+func (p *multicaProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		datasources.NewAgentDataSource,
 		datasources.NewRuntimeDataSource,

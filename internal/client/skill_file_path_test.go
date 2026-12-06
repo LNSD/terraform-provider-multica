@@ -34,8 +34,8 @@ func TestNewSkillFilePath_WithParentDirectory_ReturnsUnsafe(t *testing.T) {
 	_, err := NewSkillFilePath(filePath)
 
 	//* Then
-	if !errors.Is(err, ErrUnsafeSkillFilePath) {
-		t.Errorf("NewSkillFilePath(%q) error = %v, want ErrUnsafeSkillFilePath", filePath, err)
+	if !errors.Is(err, errUnsafeSkillFilePath) {
+		t.Errorf("NewSkillFilePath(%q) error = %v, want errUnsafeSkillFilePath", filePath, err)
 	}
 }
 
@@ -48,8 +48,8 @@ func TestNewSkillFilePath_WithUncleanPath_ReturnsUnsafe(t *testing.T) {
 
 	//* Then
 	// The server stores only cleaned paths, so "./notes.md" would never match the state.
-	if !errors.Is(err, ErrUnsafeSkillFilePath) {
-		t.Errorf("NewSkillFilePath(%q) error = %v, want ErrUnsafeSkillFilePath", filePath, err)
+	if !errors.Is(err, errUnsafeSkillFilePath) {
+		t.Errorf("NewSkillFilePath(%q) error = %v, want errUnsafeSkillFilePath", filePath, err)
 	}
 }
 
@@ -74,7 +74,7 @@ func TestSkillFileRequest_WithUnsetPath_FailsToMarshal(t *testing.T) {
 	_, err := json.Marshal(request)
 
 	//* Then
-	if !errors.Is(err, ErrUnsafeSkillFilePath) {
-		t.Errorf("json.Marshal() error = %v, want ErrUnsafeSkillFilePath", err)
+	if !errors.Is(err, errUnsafeSkillFilePath) {
+		t.Errorf("json.Marshal() error = %v, want errUnsafeSkillFilePath", err)
 	}
 }
