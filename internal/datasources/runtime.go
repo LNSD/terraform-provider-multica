@@ -35,12 +35,17 @@ type runtimeModel struct {
 	Status          types.String `tfsdk:"status"`
 	OwnerID         types.String `tfsdk:"owner_id"`
 	Visibility      types.String `tfsdk:"visibility"`
+	DaemonID        types.String `tfsdk:"daemon_id"`
 }
 
 func newRuntimeModel(runtime client.Runtime) runtimeModel {
 	ownerID := ""
 	if runtime.OwnerID != nil {
 		ownerID = string(*runtime.OwnerID)
+	}
+	daemonID := types.StringNull()
+	if runtime.DaemonID != nil {
+		daemonID = types.StringValue(string(*runtime.DaemonID))
 	}
 	return runtimeModel{
 		ID:              types.StringValue(string(runtime.ID)),
@@ -50,6 +55,7 @@ func newRuntimeModel(runtime client.Runtime) runtimeModel {
 		Status:          types.StringValue(runtime.Status),
 		OwnerID:         types.StringValue(ownerID),
 		Visibility:      types.StringValue(runtime.Visibility),
+		DaemonID:        daemonID,
 	}
 }
 
@@ -86,6 +92,7 @@ func runtimeAttributes() map[string]schema.Attribute {
 		"status":           schema.StringAttribute{Description: "`online` or `offline`, when the data source was read.", Computed: true},
 		"owner_id":         schema.StringAttribute{Description: "UUID of the member who owns the runtime.", Computed: true},
 		"visibility":       schema.StringAttribute{Description: "`private` (owner and members it is shared with) or `public` (every workspace member).", Computed: true},
+		"daemon_id":        schema.StringAttribute{Description: "ID of the machine whose daemon registered the runtime. Pass it to `multica_runtime_profile.daemon_id`. Null for a cloud runtime.", Computed: true},
 	}
 }
 
