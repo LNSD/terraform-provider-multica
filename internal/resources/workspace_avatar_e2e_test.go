@@ -73,7 +73,7 @@ func checkAvatarIsFileURL(state *terraform.State) error {
 // The test changes the workspace's picture, so run it only against a
 // disposable workspace.
 func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.T) {
-	// Given
+	//* Given
 	requireServerEnv(t)
 	steps := []resource.TestStep{
 		{
@@ -100,14 +100,14 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 		},
 	}
 
-	// When
+	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		CheckDestroy:             checkWorkspaceAvatarCleared,
 		Steps:                    steps,
 	})
 
-	// Then
+	//* Then
 	// resource.Test has run every step's Check and CheckDestroy, and failed t
 	// on a mismatch.
 }

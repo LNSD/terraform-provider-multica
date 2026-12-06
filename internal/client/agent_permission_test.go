@@ -6,14 +6,14 @@ import (
 )
 
 func TestCreateAgentRequestMarshalJSON_WithPublicPermission_WritesModeAndTargets(t *testing.T) {
-	// Given
+	//* Given
 	permission := PublicPermission(WorkspaceTarget(), MemberTarget("m-1"))
 	request := CreateAgentRequest{Name: "Bot", RuntimeID: "r-1", Permission: &permission}
 
-	// When
+	//* When
 	body, err := json.Marshal(request)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("json.Marshal() error = %v, want nil", err)
 	}
@@ -25,13 +25,13 @@ func TestCreateAgentRequestMarshalJSON_WithPublicPermission_WritesModeAndTargets
 }
 
 func TestUpdateAgentRequestMarshalJSON_WithNilPermission_WritesNeitherField(t *testing.T) {
-	// Given
+	//* Given
 	request := UpdateAgentRequest{}
 
-	// When
+	//* When
 	body, err := json.Marshal(request)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("json.Marshal() error = %v, want nil", err)
 	}
@@ -41,14 +41,14 @@ func TestUpdateAgentRequestMarshalJSON_WithNilPermission_WritesNeitherField(t *t
 }
 
 func TestInvocationTargetUnmarshalJSON_WithUnknownType_KeepsIt(t *testing.T) {
-	// Given
+	//* Given
 	body := []byte(`{"target_type":"guild","target_id":"g-1"}`)
 	var target InvocationTarget
 
-	// When
+	//* When
 	err := json.Unmarshal(body, &target)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
 	}

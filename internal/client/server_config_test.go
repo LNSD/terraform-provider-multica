@@ -7,17 +7,17 @@ import (
 )
 
 func TestServerVersion_WhenServerReportsVersion_ReturnsIt(t *testing.T) {
-	// Given
+	//* Given
 	var path string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		path = r.URL.Path
 		respond(t, w, http.StatusOK, `{"server_version":"v0.14.1"}`)
 	})
 
-	// When
+	//* When
 	got, err := c.ServerVersion(context.Background())
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("ServerVersion() error = %v, want nil", err)
 	}

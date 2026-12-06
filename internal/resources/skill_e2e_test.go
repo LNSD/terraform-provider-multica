@@ -26,7 +26,7 @@ resource "multica_agent" "test" {
 }
 
 func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
-	// Given
+	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := fmt.Sprintf("tf-acc-skill-%d", os.Getpid())
 	steps := []resource.TestStep{
@@ -53,12 +53,12 @@ func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		},
 	}
 
-	// When
+	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
-	// Then
+	//* Then
 	// resource.Test has run every step's Check and failed t on a mismatch.
 }

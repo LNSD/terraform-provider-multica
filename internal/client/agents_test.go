@@ -8,7 +8,7 @@ import (
 )
 
 func TestAgentsGet_WithID_RequestsAgentPath(t *testing.T) {
-	// Given
+	//* Given
 	var method, path string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		method, path = r.Method, r.URL.Path
@@ -16,10 +16,10 @@ func TestAgentsGet_WithID_RequestsAgentPath(t *testing.T) {
 	})
 	id := AgentID("a-1")
 
-	// When
+	//* When
 	_, err := c.Agents.Get(context.Background(), id)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("Agents.Get() error = %v, want nil", err)
 	}
@@ -29,17 +29,17 @@ func TestAgentsGet_WithID_RequestsAgentPath(t *testing.T) {
 }
 
 func TestAgentsGet_WithTimestampsAndTargets_DecodesThem(t *testing.T) {
-	// Given
+	//* Given
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		respond(t, w, http.StatusOK, `{"id":"a-1","created_at":"2026-12-05T10:00:00Z","archived_at":null,
 			"invocation_targets":[{"target_type":"team","target_id":"t-1"}]}`)
 	})
 	id := AgentID("a-1")
 
-	// When
+	//* When
 	agent, err := c.Agents.Get(context.Background(), id)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("Agents.Get() error = %v, want nil", err)
 	}
@@ -56,23 +56,23 @@ func TestAgentsGet_WithTimestampsAndTargets_DecodesThem(t *testing.T) {
 }
 
 func TestAgentsGet_WhenServerAnswers404_ReturnsNotFoundError(t *testing.T) {
-	// Given
+	//* Given
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		respond(t, w, http.StatusNotFound, `{"error":"agent not found"}`)
 	})
 	id := AgentID("missing")
 
-	// When
+	//* When
 	_, err := c.Agents.Get(context.Background(), id)
 
-	// Then
+	//* Then
 	if !IsNotFound(err) {
 		t.Errorf("IsNotFound(%v) = false, want true", err)
 	}
 }
 
 func TestAgentsCreate_WithZeroPermission_ReturnsErrZeroPermissionWithoutSending(t *testing.T) {
-	// Given
+	//* Given
 	requests := 0
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		requests++
@@ -80,10 +80,10 @@ func TestAgentsCreate_WithZeroPermission_ReturnsErrZeroPermissionWithoutSending(
 	})
 	request := CreateAgentRequest{Name: "Bot", RuntimeID: "r-1", Permission: &Permission{}}
 
-	// When
+	//* When
 	_, err := c.Agents.Create(context.Background(), request)
 
-	// Then
+	//* Then
 	if !errors.Is(err, ErrZeroPermission) {
 		t.Errorf("Agents.Create() error = %v, want %v", err, ErrZeroPermission)
 	}

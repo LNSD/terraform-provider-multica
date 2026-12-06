@@ -7,13 +7,13 @@ import (
 )
 
 func TestNewSkillFilePath_WithNestedRelativePath_MarshalsAsString(t *testing.T) {
-	// Given
+	//* Given
 	filePath := "scripts/run.sh"
 
-	// When
+	//* When
 	checked, err := NewSkillFilePath(filePath)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("NewSkillFilePath(%q) error = %v, want nil", filePath, err)
 	}
@@ -27,26 +27,26 @@ func TestNewSkillFilePath_WithNestedRelativePath_MarshalsAsString(t *testing.T) 
 }
 
 func TestNewSkillFilePath_WithParentDirectory_ReturnsUnsafe(t *testing.T) {
-	// Given
+	//* Given
 	filePath := "../secrets.txt"
 
-	// When
+	//* When
 	_, err := NewSkillFilePath(filePath)
 
-	// Then
+	//* Then
 	if !errors.Is(err, ErrUnsafeSkillFilePath) {
 		t.Errorf("NewSkillFilePath(%q) error = %v, want ErrUnsafeSkillFilePath", filePath, err)
 	}
 }
 
 func TestNewSkillFilePath_WithUncleanPath_ReturnsUnsafe(t *testing.T) {
-	// Given
+	//* Given
 	filePath := "./notes.md"
 
-	// When
+	//* When
 	_, err := NewSkillFilePath(filePath)
 
-	// Then
+	//* Then
 	// The server stores only cleaned paths, so "./notes.md" would never match the state.
 	if !errors.Is(err, ErrUnsafeSkillFilePath) {
 		t.Errorf("NewSkillFilePath(%q) error = %v, want ErrUnsafeSkillFilePath", filePath, err)
@@ -54,26 +54,26 @@ func TestNewSkillFilePath_WithUncleanPath_ReturnsUnsafe(t *testing.T) {
 }
 
 func TestNewSkillFilePath_WithLowerCaseSkillMD_ReturnsReserved(t *testing.T) {
-	// Given
+	//* Given
 	filePath := "skill.md"
 
-	// When
+	//* When
 	_, err := NewSkillFilePath(filePath)
 
-	// Then
+	//* Then
 	if !errors.Is(err, ErrReservedSkillFilePath) {
 		t.Errorf("NewSkillFilePath(%q) error = %v, want ErrReservedSkillFilePath", filePath, err)
 	}
 }
 
 func TestSkillFileRequest_WithUnsetPath_FailsToMarshal(t *testing.T) {
-	// Given
+	//* Given
 	request := SkillFileRequest{Content: "echo hi"}
 
-	// When
+	//* When
 	_, err := json.Marshal(request)
 
-	// Then
+	//* Then
 	if !errors.Is(err, ErrUnsafeSkillFilePath) {
 		t.Errorf("json.Marshal() error = %v, want ErrUnsafeSkillFilePath", err)
 	}

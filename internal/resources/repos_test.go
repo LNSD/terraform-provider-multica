@@ -14,7 +14,7 @@ import (
 )
 
 func TestReposDelete_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
-	// Given
+	//* Given
 	writes := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -37,10 +37,10 @@ func TestReposDelete_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
 	}
 	resp := resource.DeleteResponse{State: state}
 
-	// When
+	//* When
 	repos.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
 
-	// Then
+	//* Then
 	if writes != 0 {
 		t.Errorf("Delete() sent %d writes, want 0: it must not clear the provider's workspace", writes)
 	}

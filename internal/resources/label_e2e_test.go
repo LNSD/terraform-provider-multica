@@ -20,7 +20,7 @@ resource "multica_label" "test" {
 }
 
 func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
-	// Given
+	//* Given
 	name := fmt.Sprintf("tf-acc-%d", os.Getpid())
 	steps := []resource.TestStep{
 		{
@@ -45,12 +45,12 @@ func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		},
 	}
 
-	// When
+	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
-	// Then
+	//* Then
 	// resource.Test has run every step's Check and failed t on a mismatch.
 }

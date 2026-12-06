@@ -31,6 +31,8 @@ internal/client/       hand-written Multica API client
 internal/resources/    one file per resource, e.g. agent.go
 internal/datasources/  one file per data source
 examples/              HCL used by docs generation and acceptance tests
+e2e/                   e2e suite: Testcontainers server, checks through the multica CLI
+                       (e2e/multicacli: CLI wrapper; e2e/testlib: shared polling checks)
 docs/                  Terraform Registry docs, generated with tfplugindocs; do not edit by hand
 docs/__meta__/         lorecraft specs for the agent-facing docs
 docs/code/             coding rules, governed by docs/__meta__/code*.md
@@ -112,6 +114,10 @@ may break the API.
   Acceptance tests (`TF_ACC=1`) need a running Multica server. CI (`acceptance`
   workflow) starts a disposable one and prepares it with
   `just testacc-workspace`.
+- `just e2e` runs the e2e suite in `e2e/` (build tag `e2e`). It starts its own
+  Multica server with Testcontainers, so it needs Docker, and checks the
+  server's state through the upstream `multica` CLI, wrapped in
+  `e2e/multicacli`. CI runs it in the `E2E` workflow.
 - Regenerate docs with `go generate ./...` after you change a schema.
 
 ## Work tracking

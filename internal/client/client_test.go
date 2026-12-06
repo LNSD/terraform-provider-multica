@@ -32,59 +32,59 @@ func respond(t *testing.T, w http.ResponseWriter, status int, body string) {
 }
 
 func TestNew_WithoutServerURL_ReturnsError(t *testing.T) {
-	// Given
+	//* Given
 	config := Config{Token: "mul_test", WorkspaceID: "ws-1"}
 
-	// When
+	//* When
 	_, err := New(config)
 
-	// Then
+	//* Then
 	if err == nil {
 		t.Error("New() error = nil, want an error")
 	}
 }
 
 func TestNew_WithServerURLWithoutScheme_ReturnsError(t *testing.T) {
-	// Given
+	//* Given
 	config := Config{ServerURL: "api.multica.ai", Token: "mul_test", WorkspaceID: "ws-1"}
 
-	// When
+	//* When
 	_, err := New(config)
 
-	// Then
+	//* Then
 	if err == nil {
 		t.Error("New() error = nil, want an error")
 	}
 }
 
 func TestNew_WithoutToken_ReturnsError(t *testing.T) {
-	// Given
+	//* Given
 	config := Config{ServerURL: "http://localhost", WorkspaceID: "ws-1"}
 
-	// When
+	//* When
 	_, err := New(config)
 
-	// Then
+	//* Then
 	if err == nil {
 		t.Error("New() error = nil, want an error")
 	}
 }
 
 func TestNew_WithoutWorkspace_ReturnsError(t *testing.T) {
-	// Given
+	//* Given
 	config := Config{ServerURL: "http://localhost", Token: "mul_test"}
 
-	// When
+	//* When
 	_, err := New(config)
 
-	// Then
+	//* Then
 	if err == nil {
 		t.Error("New() error = nil, want an error")
 	}
 }
 
 func TestClientDo_AnyRequest_SendsTokenAndWorkspaceHeaders(t *testing.T) {
-	// Given
+	//* Given
 	var authorization, workspace string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		authorization = r.Header.Get("Authorization")
@@ -92,10 +92,10 @@ func TestClientDo_AnyRequest_SendsTokenAndWorkspaceHeaders(t *testing.T) {
 		respond(t, w, http.StatusOK, `{}`)
 	})
 
-	// When
+	//* When
 	err := c.do(context.Background(), http.MethodGet, "/api/anything", nil, nil)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("do() error = %v, want nil", err)
 	}
@@ -108,30 +108,30 @@ func TestClientDo_AnyRequest_SendsTokenAndWorkspaceHeaders(t *testing.T) {
 }
 
 func TestClientDo_WhenServerAnswers404_ReturnsNotFoundError(t *testing.T) {
-	// Given
+	//* Given
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		respond(t, w, http.StatusNotFound, `{"error":"agent not found"}`)
 	})
 
-	// When
+	//* When
 	err := c.do(context.Background(), http.MethodGet, "/api/agents/missing", nil, nil)
 
-	// Then
+	//* Then
 	if !IsNotFound(err) {
 		t.Errorf("IsNotFound(%v) = false, want true", err)
 	}
 }
 
 func TestClientDo_WhenServerAnswers400_ReturnsAPIErrorWithMessageAndCode(t *testing.T) {
-	// Given
+	//* Given
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		respond(t, w, http.StatusBadRequest, `{"error":"name is required","code":"invalid"}`)
 	})
 
-	// When
+	//* When
 	err := c.do(context.Background(), http.MethodPost, "/api/agents", struct{}{}, nil)
 
-	// Then
+	//* Then
 	var apiError *APIError
 	if !errors.As(err, &apiError) {
 		t.Fatalf("do() error = %v, want an *APIError", err)

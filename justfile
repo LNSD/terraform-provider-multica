@@ -68,6 +68,34 @@ testacc-workspace SERVER_URL:
     echo "MULTICA_WORKSPACE=$workspace"
     echo "MULTICA_TEST_RUNTIME_ID=$runtime"
 
+# Run the e2e suite (e2e/): Testcontainers starts a disposable Multica server and
+# the tests check its state through the upstream `multica` CLI. Needs Docker. The
+# CLI release matching internal/client/UPSTREAM_VERSION is downloaded once into
+# .cache/, checked against the release's checksums. Needs curl and sha256sum.
+[group: 'test']
+e2e *EXTRA_FLAGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="$(tr -d '[:space:]' < internal/client/UPSTREAM_VERSION)"
+    os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    case "$(uname -m)" in
+      x86_64) arch=amd64 ;;
+      aarch64 | arm64) arch=arm64 ;;
+      *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+    esac
+    dir=".cache/multica-cli/$version-$os-$arch"
+    if [ ! -x "$dir/multica" ]; then
+      archive="multica-cli-${version#v}-$os-$arch.tar.gz"
+      base="https://github.com/multica-ai/multica/releases/download/$version"
+      mkdir -p "$dir"
+      curl -sSfL -o "$dir/$archive" "$base/$archive"
+      curl -sSfL -o "$dir/checksums.txt" "$base/checksums.txt"
+      (cd "$dir" && grep " $archive\$" checksums.txt | sha256sum -c -)
+      tar -xzf "$dir/$archive" -C "$dir" multica
+      rm "$dir/$archive" "$dir/checksums.txt"
+    fi
+    MULTICA_E2E_CLI="$PWD/$dir/multica" go test -tags e2e ./e2e/... -v -count=1 -timeout 30m {{EXTRA_FLAGS}}
+
 # Regenerate the Registry docs (go generate)
 [group: 'build']
 generate:
