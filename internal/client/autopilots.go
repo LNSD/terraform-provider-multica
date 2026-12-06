@@ -157,8 +157,8 @@ func (s *AutopilotsService) Update(ctx context.Context, id AutopilotID, request 
 	return &autopilot, nil
 }
 
-// Delete archives an autopilot: it stops firing and its run history is
-// kept.
+// Delete archives an autopilot: it stops firing and its run history is kept.
+// An unknown ID is a 404 (IsNotFound).
 //
 // DELETE /api/autopilots/{id}
 //

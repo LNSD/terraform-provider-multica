@@ -245,7 +245,9 @@ func agentPath(id AgentID) string {
 
 // List returns the workspace's active agents.
 //
-// GET /api/agents. The response is a JSON array.
+// The response is a JSON array.
+//
+// GET /api/agents
 //
 //upstream:handler ListAgents
 func (s *AgentsService) List(ctx context.Context) ([]Agent, error) {
@@ -302,9 +304,9 @@ func (s *AgentsService) Update(ctx context.Context, id AgentID, request UpdateAg
 	return &agent, nil
 }
 
-// Archive archives an agent. Multica has no hard delete for agents, so
-// this is how the provider deletes one. An archived agent still answers
-// Get, with ArchivedAt set.
+// Archive archives an agent. Multica has no hard delete for agents, so this
+// is how the provider deletes one. An archived agent still answers Get, with
+// ArchivedAt set. An unknown ID is a 404 (IsNotFound).
 //
 // POST /api/agents/{id}/archive
 //

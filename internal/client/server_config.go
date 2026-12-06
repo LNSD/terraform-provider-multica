@@ -6,10 +6,10 @@ import (
 	"net/http"
 )
 
-// GetServerVersion calls GET /api/config and returns its server_version.
+// GetServerVersion returns the version the server reports. It is empty when
+// the server does not report one, which is the case for a development build.
 //
-// The result is empty when the server does not report a version, which is
-// the case for a development build.
+// GET /api/config
 //
 //upstream:handler GetConfig
 func (c *Client) GetServerVersion(ctx context.Context) (string, error) {

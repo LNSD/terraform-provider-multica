@@ -57,7 +57,9 @@ type RuntimesService struct {
 // runtime for a workspace owner or admin, otherwise the public ones and the
 // member's own.
 //
-// GET /api/runtimes. The response is a JSON array.
+// The response is a JSON array.
+//
+// GET /api/runtimes
 //
 //upstream:handler ListAgentRuntimes
 func (s *RuntimesService) List(ctx context.Context) ([]Runtime, error) {

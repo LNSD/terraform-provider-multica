@@ -128,7 +128,8 @@ func (s *SkillsService) Update(ctx context.Context, id SkillID, request UpdateSk
 	return &skill, nil
 }
 
-// Delete deletes a skill, its files, and its bindings to agents.
+// Delete deletes a skill, its files, and its bindings to agents. An unknown
+// ID is a 404 (IsNotFound).
 //
 // DELETE /api/skills/{id}
 //

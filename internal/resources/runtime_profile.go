@@ -129,40 +129,6 @@ func (r *runtimeProfileResource) ValidateConfig(ctx context.Context, req resourc
 	validateRuntimeProfileStrings(config, &resp.Diagnostics)
 }
 
-// validateRuntimeProfileStrings rejects the required strings Multica would
-// trim or refuse empty. An empty daemon_id is worse: Multica then picks a
-// machine from the token's owner. Create checks again, so a value unknown at
-// plan time cannot reach the server empty.
-func validateRuntimeProfileStrings(model runtimeProfileModel, diags *diag.Diagnostics) {
-	for _, field := range []struct {
-		attribute string
-		value     types.String
-	}{
-		{"display_name", model.DisplayName},
-		{"runtime_type", model.RuntimeType},
-		{"command_name", model.CommandName},
-		{"daemon_id", model.DaemonID},
-	} {
-		if !isKnown(field.value) {
-			continue
-		}
-		value := field.value.ValueString()
-		if value == "" {
-			diags.AddAttributeError(
-				path.Root(field.attribute),
-				"Invalid runtime profile "+field.attribute,
-				fmt.Sprintf("The %s is empty. Set a value.", field.attribute),
-			)
-		} else if hasSurroundingSpace(value) {
-			diags.AddAttributeError(
-				path.Root(field.attribute),
-				"Invalid runtime profile "+field.attribute,
-				fmt.Sprintf("The %s %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", field.attribute, value),
-			)
-		}
-	}
-}
-
 func (r *runtimeProfileResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan runtimeProfileModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -290,6 +256,40 @@ func (r *runtimeProfileResource) Delete(ctx context.Context, req resource.Delete
 
 func (r *runtimeProfileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// validateRuntimeProfileStrings rejects the required strings Multica would
+// trim or refuse empty. An empty daemon_id is worse: Multica then picks a
+// machine from the token's owner. Create checks again, so a value unknown at
+// plan time cannot reach the server empty.
+func validateRuntimeProfileStrings(model runtimeProfileModel, diags *diag.Diagnostics) {
+	for _, field := range []struct {
+		attribute string
+		value     types.String
+	}{
+		{"display_name", model.DisplayName},
+		{"runtime_type", model.RuntimeType},
+		{"command_name", model.CommandName},
+		{"daemon_id", model.DaemonID},
+	} {
+		if !isKnown(field.value) {
+			continue
+		}
+		value := field.value.ValueString()
+		if value == "" {
+			diags.AddAttributeError(
+				path.Root(field.attribute),
+				"Invalid runtime profile "+field.attribute,
+				fmt.Sprintf("The %s is empty. Set a value.", field.attribute),
+			)
+		} else if hasSurroundingSpace(value) {
+			diags.AddAttributeError(
+				path.Root(field.attribute),
+				"Invalid runtime profile "+field.attribute,
+				fmt.Sprintf("The %s %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", field.attribute, value),
+			)
+		}
+	}
 }
 
 // applyRuntimeProfile copies what the server returned into model.

@@ -28,12 +28,6 @@ var propertyTypes = []string{
 	string(client.PropertyMultiText), string(client.PropertyMultiURL),
 }
 
-// propertyTypeHasOptions reports whether a property of type propertyType
-// takes options. Upstream: propertyTypeHasOptions.
-func propertyTypeHasOptions(propertyType string) bool {
-	return propertyType == string(client.PropertySelect) || propertyType == string(client.PropertyMultiSelect)
-}
-
 var (
 	_ resource.ResourceWithConfigure      = &propertyResource{}
 	_ resource.ResourceWithImportState    = &propertyResource{}
@@ -474,4 +468,10 @@ func applyProperty(ctx context.Context, model *propertyModel, property *client.P
 	list, diags := types.ListValueFrom(ctx, propertyOptionType, options)
 	model.Options = list
 	return diags
+}
+
+// propertyTypeHasOptions reports whether a property of type propertyType
+// takes options. Upstream: propertyTypeHasOptions.
+func propertyTypeHasOptions(propertyType string) bool {
+	return propertyType == string(client.PropertySelect) || propertyType == string(client.PropertyMultiSelect)
 }

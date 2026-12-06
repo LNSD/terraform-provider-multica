@@ -27,7 +27,9 @@ type SkillFilePath struct {
 }
 
 // NewSkillFilePath checks filePath against the server's rules and returns
-// it as a SkillFilePath.
+// it as a SkillFilePath. SKILL.md is refused with an error wrapping
+// ErrReservedSkillFilePath (match it with errors.Is); any other refused path
+// is a plain error.
 //
 // The rules mirror IsSafeFilePath and IsReservedContentPath in upstream
 // server/internal/skill, which the contract test cannot check: it only

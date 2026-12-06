@@ -43,7 +43,9 @@ func filePath(id FileID) string {
 // Upload stores content as a new file in the workspace and returns it. The
 // file is not attached to anything, which is what an avatar needs.
 //
-// POST /api/upload-file (multipart form, field "file")
+// The body is a multipart form holding the content in the field "file".
+//
+// POST /api/upload-file
 //
 //upstream:handler UploadFile
 func (s *FilesService) Upload(ctx context.Context, filename string, content []byte) (*File, error) {
@@ -90,7 +92,7 @@ func (s *FilesService) Get(ctx context.Context, id FileID) (*File, error) {
 }
 
 // Delete deletes a file and its stored object. Only its uploader or a
-// workspace admin may.
+// workspace admin may. An unknown ID is a 404 (IsNotFound).
 //
 // DELETE /api/attachments/{id}
 //

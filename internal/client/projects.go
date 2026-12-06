@@ -169,7 +169,7 @@ func (s *ProjectsService) Update(ctx context.Context, id ProjectID, request Upda
 	return &project, nil
 }
 
-// Delete deletes a project.
+// Delete deletes a project. An unknown ID is a 404 (IsNotFound).
 //
 // DELETE /api/projects/{id}
 //

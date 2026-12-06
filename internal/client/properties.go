@@ -150,7 +150,8 @@ func (s *PropertiesService) Create(ctx context.Context, request CreatePropertyRe
 }
 
 // Update changes the non-nil fields of request and returns the property.
-// Archived true retires the property; false brings it back.
+// Archived true retires the property; false brings it back. An unknown ID
+// is a 404 (IsNotFound).
 //
 // PATCH /api/properties/{id}
 //

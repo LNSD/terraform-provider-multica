@@ -238,30 +238,6 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// applyAfterCreate sets what the create request cannot: instructions, the
-// handoff mode and the members. It returns the squad as the update left it.
-func (r *squadResource) applyAfterCreate(ctx context.Context, id client.SquadID, plan squadModel) (*client.Squad, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	instructions := plan.Instructions.ValueString()
-	handoffMode := client.SquadHandoffMode(plan.HandoffMode.ValueString())
-	request := client.UpdateSquadRequest{
-		Instructions: &instructions,
-		HandoffMode:  &handoffMode,
-	}
-	squad, err := r.client.Squads.Update(ctx, id, request)
-	if err != nil {
-		diags.AddError(
-			"Unable to configure squad",
-			fmt.Sprintf("Setting the instructions and handoff mode of squad %q in Multica failed: %s.", id, err),
-		)
-		return nil, diags
-	}
-
-	diags.Append(r.syncMembers(ctx, id, plan)...)
-	return squad, diags
-}
-
 func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state squadModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -361,6 +337,30 @@ func (r *squadResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 func (r *squadResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// applyAfterCreate sets what the create request cannot: instructions, the
+// handoff mode and the members. It returns the squad as the update left it.
+func (r *squadResource) applyAfterCreate(ctx context.Context, id client.SquadID, plan squadModel) (*client.Squad, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	instructions := plan.Instructions.ValueString()
+	handoffMode := client.SquadHandoffMode(plan.HandoffMode.ValueString())
+	request := client.UpdateSquadRequest{
+		Instructions: &instructions,
+		HandoffMode:  &handoffMode,
+	}
+	squad, err := r.client.Squads.Update(ctx, id, request)
+	if err != nil {
+		diags.AddError(
+			"Unable to configure squad",
+			fmt.Sprintf("Setting the instructions and handoff mode of squad %q in Multica failed: %s.", id, err),
+		)
+		return nil, diags
+	}
+
+	diags.Append(r.syncMembers(ctx, id, plan)...)
+	return squad, diags
 }
 
 // squadMemberKey identifies a member within a squad. A member's role is not

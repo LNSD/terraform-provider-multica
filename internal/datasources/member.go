@@ -36,19 +36,6 @@ type memberModel struct {
 	Role   types.String `tfsdk:"role"`
 }
 
-func newMemberModel(member client.Member) memberModel {
-	return memberModel{
-		ID:     types.StringValue(string(member.ID)),
-		UserID: types.StringValue(string(member.UserID)),
-		Email:  types.StringValue(member.Email),
-		Name:   types.StringValue(member.Name),
-		Role:   types.StringValue(member.Role),
-	}
-}
-
-// guestsNote is added to both data sources' descriptions.
-const guestsNote = "Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not."
-
 func (d *memberDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_member"
 }
@@ -62,19 +49,6 @@ func (d *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 	resp.Schema.Attributes["email"] = schema.StringAttribute{
 		Description: "Email address of the member. Compared case-insensitively.",
 		Required:    true,
-	}
-}
-
-// memberAttributes is the schema of memberModel with every attribute
-// computed: the elements of multica_members.members, and the base of
-// multica_member.
-func memberAttributes() map[string]schema.Attribute {
-	return map[string]schema.Attribute{
-		"id":      schema.StringAttribute{Description: "UUID of the membership in the workspace.", Computed: true},
-		"user_id": schema.StringAttribute{Description: "UUID of the user. Pass it where a member is expected, for example `multica_project.lead_id`.", Computed: true},
-		"email":   schema.StringAttribute{Description: "Email address of the member.", Computed: true},
-		"name":    schema.StringAttribute{Description: "Display name of the member.", Computed: true},
-		"role":    schema.StringAttribute{Description: "`owner`, `admin` or `member`.", Computed: true},
 	}
 }
 

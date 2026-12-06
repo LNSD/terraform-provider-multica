@@ -9,6 +9,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -46,4 +48,54 @@ func hasSurroundingSpace(value string) bool {
 // isKnown reports whether a value is set: neither null nor unknown.
 func isKnown(value attr.Value) bool {
 	return !value.IsNull() && !value.IsUnknown()
+}
+
+// validateAvatarURL rejects an avatar_url Multica would change: it trims the
+// URL and treats an empty one as unset, so either would never match the
+// state. The value is sensitive, so it is not quoted.
+func validateAvatarURL(value types.String) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if !isKnown(value) {
+		return diags
+	}
+	avatarURL := value.ValueString()
+	if avatarURL == "" || hasSurroundingSpace(avatarURL) {
+		diags.AddAttributeError(
+			path.Root("avatar_url"),
+			"Invalid avatar URL",
+			"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the attribute for the default avatar, or the whitespace.",
+		)
+	}
+	return diags
+}
+
+// avatarUpdate is the avatar_url to send on update. While the attribute
+// stays unset it sends nothing, so the emoji Multica gave an agent at
+// creation is kept. Removing a configured URL sends "", which clears it.
+func avatarUpdate(plan, state types.String) *string {
+	if plan.IsNull() && state.IsNull() {
+		return nil
+	}
+	avatarURL := plan.ValueString()
+	return &avatarURL
+}
+
+// avatarURLValue is the avatar_url to store, given the one the model holds
+// (the plan, or the previous state) and the one the server returned.
+func avatarURLValue(current types.String, server *string) types.String {
+	// A cleared avatar comes back as "" or null; both mean unset.
+	if server == nil || *server == "" {
+		return types.StringNull()
+	}
+	// Multica gives every agent created without an avatar a random
+	// "emoji:" one. While avatar_url is unset, that is the default.
+	if current.IsNull() && strings.HasPrefix(*server, "emoji:") {
+		return types.StringNull()
+	}
+	// An upload in private storage comes back as a signed URL for the same
+	// stored object.
+	if !current.IsNull() && client.IsServedAvatarURLFor(*server, current.ValueString()) {
+		return current
+	}
+	return types.StringValue(*server)
 }
