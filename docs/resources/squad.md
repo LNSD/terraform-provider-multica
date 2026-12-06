@@ -37,6 +37,7 @@ resource "multica_squad" "dev" {
 
 ### Optional
 
+- `avatar_url` (String, Sensitive) URL of the squad's picture, for example the `url` of a `multica_file`. Unset means the default avatar; removing a configured URL clears it. Sensitive because a URL to a private upload carries its download signature.
 - `description` (String) Free-text description.
 - `handoff_mode` (String) How members pass an issue to each other: `leader` (through the leader) or `direct`. Defaults to `leader`, the only mode before Multica 0.13.
 - `instructions` (String) Instructions given to the squad's agents.

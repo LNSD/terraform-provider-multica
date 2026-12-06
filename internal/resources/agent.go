@@ -244,18 +244,7 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		}
 	}
 
-	// Multica trims the URL and treats an empty one as unset, so either
-	// would never match the state. The value is sensitive, so it is not quoted.
-	if isKnown(config.AvatarURL) {
-		avatarURL := config.AvatarURL.ValueString()
-		if avatarURL == "" || hasSurroundingSpace(avatarURL) {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("avatar_url"),
-				"Invalid avatar URL",
-				"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the attribute for the default avatar, or the whitespace.",
-			)
-		}
-	}
+	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
 
 	// The value is a secret, so the diagnostic does not quote it.
 	if isKnown(config.McpConfig) && !json.Valid([]byte(config.McpConfig.ValueString())) {
@@ -652,8 +641,27 @@ func isKnown(value attr.Value) bool {
 	return !value.IsNull() && !value.IsUnknown()
 }
 
+// validateAvatarURL rejects an avatar_url Multica would change: it trims the
+// URL and treats an empty one as unset, so either would never match the
+// state. The value is sensitive, so it is not quoted.
+func validateAvatarURL(value types.String) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if !isKnown(value) {
+		return diags
+	}
+	avatarURL := value.ValueString()
+	if avatarURL == "" || hasSurroundingSpace(avatarURL) {
+		diags.AddAttributeError(
+			path.Root("avatar_url"),
+			"Invalid avatar URL",
+			"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the attribute for the default avatar, or the whitespace.",
+		)
+	}
+	return diags
+}
+
 // avatarUpdate is the avatar_url to send on update. While the attribute
-// stays unset it sends nothing, so the emoji Multica gave the agent at
+// stays unset it sends nothing, so the emoji Multica gave an agent at
 // creation is kept. Removing a configured URL sends "", which clears it.
 func avatarUpdate(plan, state types.String) *string {
 	if plan.IsNull() && state.IsNull() {

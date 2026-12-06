@@ -37,6 +37,10 @@ var providerFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"multica": providerserver.NewProtocol6WithError(provider.New("e2e")()),
 }
 
+// e2eRuntimeEnv names the variable holding the ID of the runtime that
+// createWorkspace registers.
+const e2eRuntimeEnv = "MULTICA_E2E_RUNTIME_ID"
+
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
 }
@@ -59,7 +63,7 @@ func run(m *testing.M) int {
 	}
 	defer stop()
 
-	workspaceID, token, err := createWorkspace(ctx, serverURL)
+	workspaceID, token, runtimeID, err := createWorkspace(ctx, serverURL)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "creating the test workspace:", err)
 		return 1
@@ -73,6 +77,8 @@ func run(m *testing.M) int {
 		"MULTICA_TOKEN":      token,
 		"MULTICA_WORKSPACE":  workspaceID,
 		"TF_ACC":             "1",
+		// Not read by the provider: tests put agents on this runtime.
+		e2eRuntimeEnv: runtimeID,
 	}
 	for name, value := range env {
 		if err := os.Setenv(name, value); err != nil {
@@ -172,14 +178,17 @@ func startServer(ctx context.Context) (string, func(), error) {
 	return endpoint, stop, nil
 }
 
-// createWorkspace signs in to a fresh server, creates a workspace and a
-// personal access token, and returns both.
-func createWorkspace(ctx context.Context, serverURL string) (string, string, error) {
+// createWorkspace signs in to a fresh server, creates a workspace, a
+// personal access token and a runtime, and returns the workspace ID, the
+// token and the runtime ID.
+// The runtime is registered the way a daemon registers one; no daemon runs,
+// so agents can be created on it but never execute a task.
+func createWorkspace(ctx context.Context, serverURL string) (string, string, string, error) {
 	email := "e2e@example.com"
 
 	err := post(ctx, serverURL+"/auth/send-code", "", map[string]string{"email": email}, nil)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 
 	var session struct {
@@ -188,7 +197,7 @@ func createWorkspace(ctx context.Context, serverURL string) (string, string, err
 	err = post(ctx, serverURL+"/auth/verify-code", "",
 		map[string]string{"email": email, "code": verificationCode}, &session)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 
 	var workspace struct {
@@ -197,7 +206,7 @@ func createWorkspace(ctx context.Context, serverURL string) (string, string, err
 	err = post(ctx, serverURL+"/api/workspaces", session.Token,
 		map[string]string{"name": "E2E", "slug": "e2e"}, &workspace)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 
 	var token struct {
@@ -205,10 +214,30 @@ func createWorkspace(ctx context.Context, serverURL string) (string, string, err
 	}
 	err = post(ctx, serverURL+"/api/tokens", session.Token, map[string]string{"name": "e2e"}, &token)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 
-	return workspace.ID, token.Token, nil
+	var daemon struct {
+		Runtimes []struct {
+			ID string `json:"id"`
+		} `json:"runtimes"`
+	}
+	err = post(ctx, serverURL+"/api/daemon/register", token.Token, map[string]any{
+		"workspace_id": workspace.ID,
+		"daemon_id":    "e2e",
+		"device_name":  "e2e",
+		"runtimes": []map[string]string{
+			{"name": "e2e", "type": "claude", "version": "0", "status": "online"},
+		},
+	}, &daemon)
+	if err != nil {
+		return "", "", "", err
+	}
+	if len(daemon.Runtimes) == 0 {
+		return "", "", "", fmt.Errorf("registering the runtime: the server returned none")
+	}
+
+	return workspace.ID, token.Token, daemon.Runtimes[0].ID, nil
 }
 
 // post sends body as JSON to url and decodes the response into out, unless

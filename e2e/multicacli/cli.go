@@ -57,6 +57,15 @@ type Project struct {
 	DueDate     *string `json:"due_date"`
 }
 
+// Squad is the JSON the CLI prints for `multica squad get`. AvatarURL is nil
+// when the server has no avatar.
+type Squad struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	LeaderID  string  `json:"leader_id"`
+	AvatarURL *string `json:"avatar_url"`
+}
+
 // LabelGet runs `multica label get <id>`.
 func (c *CLI) LabelGet(ctx context.Context, id string) (Label, error) {
 	var label Label
@@ -69,6 +78,13 @@ func (c *CLI) ProjectGet(ctx context.Context, id string) (Project, error) {
 	var project Project
 	err := c.runJSON(ctx, &project, "project", "get", id, "--output", "json")
 	return project, err
+}
+
+// SquadGet runs `multica squad get <id>`.
+func (c *CLI) SquadGet(ctx context.Context, id string) (Squad, error) {
+	var squad Squad
+	err := c.runJSON(ctx, &squad, "squad", "get", id, "--output", "json")
+	return squad, err
 }
 
 // runJSON runs the CLI with args and decodes its stdout into out. A failure

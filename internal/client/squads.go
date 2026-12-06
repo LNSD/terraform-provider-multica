@@ -49,6 +49,10 @@ type Squad struct {
 	// LeaderID is the agent that leads the squad. The leader is always a
 	// member too.
 	LeaderID AgentID `json:"leader_id"`
+	// AvatarURL is the squad's picture, or nil (or "") for the default
+	// avatar. An upload in private storage comes back as a signed URL (see
+	// IsServedAvatarURLFor).
+	AvatarURL *string `json:"avatar_url"`
 	// ArchivedAt is when the squad was deleted, or nil. Deleting a squad
 	// archives it, and an archived squad can still be read.
 	ArchivedAt *string `json:"archived_at"`
@@ -75,7 +79,8 @@ type CreateSquadRequest struct {
 	Description string `json:"description,omitempty"`
 	// LeaderID is required. The server adds the leader as a member with
 	// the role "leader".
-	LeaderID AgentID `json:"leader_id"`
+	LeaderID  AgentID `json:"leader_id"`
+	AvatarURL *string `json:"avatar_url,omitempty"`
 }
 
 // UpdateSquadRequest is the body of PUT /api/squads/{id}. A nil field is
@@ -89,6 +94,8 @@ type UpdateSquadRequest struct {
 	Instructions *string           `json:"instructions,omitempty"`
 	HandoffMode  *SquadHandoffMode `json:"handoff_mode,omitempty"`
 	LeaderID     *AgentID          `json:"leader_id,omitempty"`
+	// AvatarURL "" clears the avatar.
+	AvatarURL *string `json:"avatar_url,omitempty"`
 }
 
 // squadMemberKey is the body of DELETE /api/squads/{id}/members.
