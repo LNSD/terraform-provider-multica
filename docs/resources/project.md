@@ -36,7 +36,7 @@ resource "multica_project" "example" {
 - `description` (String) Free-text description.
 - `due_date` (String) Due day, as `YYYY-MM-DD`.
 - `icon` (String) Emoji or short text shown next to the title.
-- `lead_id` (String) UUID of the member or agent leading the project. Set together with `lead_type`.
+- `lead_id` (String) UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`.
 - `lead_type` (String) What `lead_id` names: `member` or `agent`. Set together with `lead_id`.
 - `priority` (String) One of `urgent`, `high`, `medium`, `low`, `none`. Defaults to `none`.
 - `start_date` (String) Start day, as `YYYY-MM-DD`.

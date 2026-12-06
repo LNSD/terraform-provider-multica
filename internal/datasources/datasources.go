@@ -49,6 +49,6 @@ func requireNonEmptyFilter(value types.String, attribute string, diagnostics *di
 	diagnostics.AddAttributeError(
 		path.Root(attribute),
 		"Empty "+attribute,
-		"The "+attribute+" filter is set to an empty string. Set it to a provider such as claude, or leave it out to match every provider.",
+		"The "+attribute+" filter is set to an empty string. Set it to a value, or leave it out to match everything.",
 	)
 }
