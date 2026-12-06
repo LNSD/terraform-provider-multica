@@ -139,6 +139,8 @@ func (p *MulticaProvider) DataSources(_ context.Context) []func() datasource.Dat
 		datasources.NewAgentDataSource,
 		datasources.NewRuntimeDataSource,
 		datasources.NewRuntimesDataSource,
+		datasources.NewMemberDataSource,
+		datasources.NewMembersDataSource,
 		datasources.NewWorkspaceDataSource,
 	}
 }

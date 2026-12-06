@@ -80,9 +80,11 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `SquadsService.RemoveMember` (squads.go) | handler | [`RemoveSquadMember`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L976) |
 | `SquadsService.Update` (squads.go) | handler | [`UpdateSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L381) |
 | `SquadsService.UpdateMemberRole` (squads.go) | handler | [`UpdateSquadMemberRole`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L1032) |
+| `Member` (workspaces.go) | type | [`MemberWithUserResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L619) |
 | `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L101) |
 | `WorkspaceRepo` (workspaces.go) | type | [`workspaceRepoRef`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L452) |
 | `WorkspacesService.Get` (workspaces.go) | handler | [`GetWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L272) |
+| `WorkspacesService.ListMembers` (workspaces.go) | handler | [`ListMembersWithUser`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L633) |
 | `WorkspacesService.SetAvatarURL` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
 | `WorkspacesService.SetRepos` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
 | `updateWorkspaceAvatar` (workspaces.go) | type | [`UpdateWorkspaceRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L442) |
