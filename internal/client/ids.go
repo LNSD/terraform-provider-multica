@@ -30,3 +30,9 @@ type LabelID string
 
 // FileID identifies an uploaded file (an attachment).
 type FileID string
+
+// SquadID identifies a squad.
+type SquadID string
+
+// AutopilotID identifies an autopilot.
+type AutopilotID string

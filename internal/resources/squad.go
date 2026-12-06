@@ -1,0 +1,471 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// The values the server accepts for a squad's handoff mode and a member's
+// type. Upstream: IsValidSquadHandoffMode in server/internal/service and
+// AddSquadMember in server/internal/handler/squad.go.
+var (
+	squadHandoffModes = []string{string(client.SquadHandoffLeader), string(client.SquadHandoffDirect)}
+	squadMemberTypes  = []string{string(client.SquadMemberAgent), string(client.SquadMemberHuman)}
+)
+
+var (
+	_ resource.ResourceWithConfigure      = &squadResource{}
+	_ resource.ResourceWithImportState    = &squadResource{}
+	_ resource.ResourceWithValidateConfig = &squadResource{}
+)
+
+// NewSquadResource returns the multica_squad resource.
+func NewSquadResource() resource.Resource {
+	return &squadResource{}
+}
+
+// squadResource manages one Multica squad and its members.
+type squadResource struct {
+	client *client.Client
+}
+
+// squadModel maps the multica_squad schema.
+type squadModel struct {
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	Description  types.String `tfsdk:"description"`
+	Instructions types.String `tfsdk:"instructions"`
+	HandoffMode  types.String `tfsdk:"handoff_mode"`
+	LeaderID     types.String `tfsdk:"leader_id"`
+	// Members is a set of squadMemberModel. It never holds the leader.
+	Members types.Set `tfsdk:"members"`
+}
+
+// squadMemberModel maps one element of the members set.
+type squadMemberModel struct {
+	Type types.String `tfsdk:"type"`
+	ID   types.String `tfsdk:"id"`
+	Role types.String `tfsdk:"role"`
+}
+
+// squadMemberAttrTypes is the object type of a members element.
+var squadMemberAttrTypes = map[string]attr.Type{
+	"type": types.StringType,
+	"id":   types.StringType,
+	"role": types.StringType,
+}
+
+func (r *squadResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_squad"
+}
+
+func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "A squad of agents and members in the Multica workspace, led by an agent. " +
+			"Destroying the resource archives the squad; its issues and autopilots pass to the leader.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "UUID of the squad. Also the import ID.",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"name": schema.StringAttribute{
+				Description: "Name of the squad.",
+				Required:    true,
+			},
+			"description": schema.StringAttribute{
+				Description: "Free-text description.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+			},
+			"instructions": schema.StringAttribute{
+				Description: "Instructions given to the squad's agents.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+			},
+			"handoff_mode": schema.StringAttribute{
+				Description: "How members pass an issue to each other: `leader` (through the leader) or `direct`. " +
+					"Defaults to `leader`, the only mode before Multica 0.13.",
+				Optional: true,
+				Computed: true,
+				Default:  stringdefault.StaticString(string(client.SquadHandoffLeader)),
+			},
+			"leader_id": schema.StringAttribute{
+				Description: "UUID of the agent leading the squad. The leader is always a member and is not listed in `members`.",
+				Required:    true,
+			},
+			"members": schema.SetNestedAttribute{
+				Description: "Every member of the squad except the leader. A member added elsewhere shows as drift.",
+				Optional:    true,
+				Computed:    true,
+				Default:     setdefault.StaticValue(types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, nil)),
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"type": schema.StringAttribute{
+							Description: "What `id` names: `agent` or `member` (a person in the workspace).",
+							Required:    true,
+						},
+						"id": schema.StringAttribute{
+							Description: "UUID of the agent or workspace member.",
+							Required:    true,
+						},
+						"role": schema.StringAttribute{
+							Description: "Free text describing the member's part in the squad.",
+							Optional:    true,
+							Computed:    true,
+							Default:     stringdefault.StaticString(""),
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (r *squadResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	// ProviderData is nil until the provider itself is configured.
+	if req.ProviderData == nil {
+		return
+	}
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *squadResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config squadModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if isKnown(config.HandoffMode) && !slices.Contains(squadHandoffModes, config.HandoffMode.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("handoff_mode"),
+			"Invalid squad handoff mode",
+			fmt.Sprintf("The handoff mode %q is not supported. Use one of %q.", config.HandoffMode.ValueString(), squadHandoffModes),
+		)
+	}
+
+	if !isKnown(config.Members) {
+		return
+	}
+	var members []squadMemberModel
+	resp.Diagnostics.Append(config.Members.ElementsAs(ctx, &members, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	for _, member := range members {
+		if isKnown(member.Type) && !slices.Contains(squadMemberTypes, member.Type.ValueString()) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("members"),
+				"Invalid squad member type",
+				fmt.Sprintf("The member type %q is not supported. Use one of %q.", member.Type.ValueString(), squadMemberTypes),
+			)
+		}
+		// The server lists the leader as a member, but members leaves it out
+		// so that leader_id alone says who leads.
+		isLeader := member.Type.ValueString() == string(client.SquadMemberAgent) &&
+			isKnown(config.LeaderID) && member.ID.ValueString() == config.LeaderID.ValueString()
+		if isLeader {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("members"),
+				"Squad leader listed as a member",
+				"The leader is always a member of its squad. Set it in leader_id only, not in members.",
+			)
+		}
+	}
+}
+
+func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan squadModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	request := client.CreateSquadRequest{
+		Name:        plan.Name.ValueString(),
+		Description: plan.Description.ValueString(),
+		LeaderID:    client.AgentID(plan.LeaderID.ValueString()),
+	}
+	squad, err := r.client.Squads.Create(ctx, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to create squad",
+			fmt.Sprintf("Creating squad %q in Multica failed: %s.", plan.Name.ValueString(), err),
+		)
+		return
+	}
+	id := squad.ID
+
+	// The create request cannot carry instructions or the handoff mode, and
+	// members are added one by one. A failure from here on leaves a squad
+	// that exists, so its ID goes into the state and Terraform marks the
+	// resource tainted.
+	squad, diags := r.applyAfterCreate(ctx, id, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		plan.ID = types.StringValue(string(id))
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		return
+	}
+
+	resp.Diagnostics.Append(r.readSquad(ctx, squad, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// applyAfterCreate sets what the create request cannot: instructions, the
+// handoff mode and the members. It returns the squad as the update left it.
+func (r *squadResource) applyAfterCreate(ctx context.Context, id client.SquadID, plan squadModel) (*client.Squad, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	instructions := plan.Instructions.ValueString()
+	handoffMode := client.SquadHandoffMode(plan.HandoffMode.ValueString())
+	request := client.UpdateSquadRequest{
+		Instructions: &instructions,
+		HandoffMode:  &handoffMode,
+	}
+	squad, err := r.client.Squads.Update(ctx, id, request)
+	if err != nil {
+		diags.AddError(
+			"Unable to configure squad",
+			fmt.Sprintf("Setting the instructions and handoff mode of squad %q in Multica failed: %s.", id, err),
+		)
+		return nil, diags
+	}
+
+	diags.Append(r.syncMembers(ctx, id, plan)...)
+	return squad, diags
+}
+
+func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state squadModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.SquadID(state.ID.ValueString())
+	squad, err := r.client.Squads.Get(ctx, id)
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read squad",
+			fmt.Sprintf("Reading squad %q from Multica failed: %s. Check that the token can access the workspace.", id, err),
+		)
+		return
+	}
+	// Deleting a squad archives it. An archived squad is gone as far as
+	// Terraform is concerned.
+	if squad.ArchivedAt != nil {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	resp.Diagnostics.Append(r.readSquad(ctx, squad, &state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state squadModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := plan.Name.ValueString()
+	description := plan.Description.ValueString()
+	instructions := plan.Instructions.ValueString()
+	handoffMode := client.SquadHandoffMode(plan.HandoffMode.ValueString())
+	request := client.UpdateSquadRequest{
+		Name:         &name,
+		Description:  &description,
+		Instructions: &instructions,
+		HandoffMode:  &handoffMode,
+	}
+	// A new leader is sent only when it changes: the server adds it as a
+	// member, and the previous leader stays one until syncMembers removes it.
+	if !plan.LeaderID.Equal(state.LeaderID) {
+		leaderID := client.AgentID(plan.LeaderID.ValueString())
+		request.LeaderID = &leaderID
+	}
+
+	id := client.SquadID(state.ID.ValueString())
+	squad, err := r.client.Squads.Update(ctx, id, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to update squad",
+			fmt.Sprintf("Updating squad %q in Multica failed: %s.", id, err),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(r.syncMembers(ctx, id, plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(r.readSquad(ctx, squad, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *squadResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state squadModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.SquadID(state.ID.ValueString())
+	err := r.client.Squads.Delete(ctx, id)
+	// A squad already gone is what Delete wants.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to delete squad",
+			fmt.Sprintf("Archiving squad %q in Multica failed: %s. Check that the token may manage the squad.", id, err),
+		)
+	}
+}
+
+func (r *squadResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// squadMemberKey identifies a member within a squad. A member's role is not
+// part of its identity.
+type squadMemberKey struct {
+	memberType client.SquadMemberType
+	id         string
+}
+
+// syncMembers makes the squad's members, other than the leader, exactly the
+// planned members: it removes the others, adds the missing ones and sets
+// each role. The members endpoints take one member per call, so there is no
+// single request that replaces them.
+func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan squadModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	var plannedMembers []squadMemberModel
+	diags.Append(plan.Members.ElementsAs(ctx, &plannedMembers, false)...)
+	if diags.HasError() {
+		return diags
+	}
+	planned := map[squadMemberKey]string{}
+	for _, member := range plannedMembers {
+		key := squadMemberKey{memberType: client.SquadMemberType(member.Type.ValueString()), id: member.ID.ValueString()}
+		planned[key] = member.Role.ValueString()
+	}
+
+	serverMembers, err := r.client.Squads.ListMembers(ctx, id)
+	if err != nil {
+		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q failed: %s.", id, err))
+		return diags
+	}
+	leaderID := plan.LeaderID.ValueString()
+	current := map[squadMemberKey]string{}
+	for _, member := range nonLeaderMembers(serverMembers, leaderID) {
+		current[squadMemberKey{memberType: member.MemberType, id: member.MemberID}] = member.Role
+	}
+
+	for key := range current {
+		if _, keep := planned[key]; keep {
+			continue
+		}
+		if err := r.client.Squads.RemoveMember(ctx, id, key.memberType, key.id); err != nil {
+			diags.AddError("Unable to remove squad member", err.Error()+".")
+			return diags
+		}
+	}
+	for key, role := range planned {
+		member := client.SquadMember{MemberType: key.memberType, MemberID: key.id, Role: role}
+		currentRole, exists := current[key]
+		if !exists {
+			err = r.client.Squads.AddMember(ctx, id, member)
+		} else if currentRole != role {
+			err = r.client.Squads.UpdateMemberRole(ctx, id, member)
+		}
+		if err != nil {
+			diags.AddError("Unable to set squad member", err.Error()+".")
+			return diags
+		}
+	}
+	return diags
+}
+
+// readSquad copies squad, and the members the server holds for it, into
+// model. Member changes do not alter the squad itself, so a squad returned
+// before syncMembers is still current.
+func (r *squadResource) readSquad(ctx context.Context, squad *client.Squad, model *squadModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	id := squad.ID
+	serverMembers, err := r.client.Squads.ListMembers(ctx, id)
+	if err != nil {
+		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q failed: %s.", id, err))
+		return diags
+	}
+
+	model.ID = types.StringValue(string(squad.ID))
+	model.Name = types.StringValue(squad.Name)
+	model.Description = types.StringValue(squad.Description)
+	model.Instructions = types.StringValue(squad.Instructions)
+	model.LeaderID = types.StringValue(string(squad.LeaderID))
+	// A server older than Multica 0.13 has no handoff mode and always hands
+	// off through the leader.
+	handoffMode := squad.HandoffMode
+	if handoffMode == "" {
+		handoffMode = client.SquadHandoffLeader
+	}
+	model.HandoffMode = types.StringValue(string(handoffMode))
+
+	// An empty slice, not nil: nil would make a null set, which differs from
+	// the empty default.
+	members := []squadMemberModel{}
+	for _, member := range nonLeaderMembers(serverMembers, string(squad.LeaderID)) {
+		members = append(members, squadMemberModel{
+			Type: types.StringValue(string(member.MemberType)),
+			ID:   types.StringValue(member.MemberID),
+			Role: types.StringValue(member.Role),
+		})
+	}
+	memberSet, setDiags := types.SetValueFrom(ctx, types.ObjectType{AttrTypes: squadMemberAttrTypes}, members)
+	diags.Append(setDiags...)
+	model.Members = memberSet
+	return diags
+}
+
+// nonLeaderMembers returns members without the leader agent.
+func nonLeaderMembers(members []client.SquadMember, leaderID string) []client.SquadMember {
+	var others []client.SquadMember
+	for _, member := range members {
+		if member.MemberType == client.SquadMemberAgent && member.MemberID == leaderID {
+			continue
+		}
+		others = append(others, member)
+	}
+	return others
+}
