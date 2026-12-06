@@ -1,7 +1,6 @@
 package resources
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -88,7 +87,7 @@ func agentUpdateModel(name, envValue string, skillIDs ...string) agentModel {
 // updateAgent runs Update from prior to planned and returns the state it saved.
 func updateAgent(t *testing.T, c *client.Client, prior, planned agentModel) (agentModel, bool) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	r := &agentResource{client: c}
 	var schemaResp resource.SchemaResponse
 	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)

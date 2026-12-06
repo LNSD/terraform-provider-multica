@@ -1,7 +1,6 @@
 package client
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -17,7 +16,7 @@ func TestAgentsGet_WithID_RequestsAgentPath(t *testing.T) {
 	id := AgentID("a-1")
 
 	//* When
-	_, err := c.Agents.Get(context.Background(), id)
+	_, err := c.Agents.Get(t.Context(), id)
 
 	//* Then
 	if err != nil {
@@ -37,7 +36,7 @@ func TestAgentsGet_WithTimestampsAndTargets_DecodesThem(t *testing.T) {
 	id := AgentID("a-1")
 
 	//* When
-	agent, err := c.Agents.Get(context.Background(), id)
+	agent, err := c.Agents.Get(t.Context(), id)
 
 	//* Then
 	if err != nil {
@@ -63,7 +62,7 @@ func TestAgentsGet_WhenServerAnswers404_ReturnsNotFoundError(t *testing.T) {
 	id := AgentID("missing")
 
 	//* When
-	_, err := c.Agents.Get(context.Background(), id)
+	_, err := c.Agents.Get(t.Context(), id)
 
 	//* Then
 	if !IsNotFound(err) {
@@ -81,7 +80,7 @@ func TestAgentsCreate_WithZeroPermission_ReturnsErrZeroPermissionWithoutSending(
 	request := CreateAgentRequest{Name: "Bot", RuntimeID: "r-1", Permission: &Permission{}}
 
 	//* When
-	_, err := c.Agents.Create(context.Background(), request)
+	_, err := c.Agents.Create(t.Context(), request)
 
 	//* Then
 	if !errors.Is(err, ErrZeroPermission) {

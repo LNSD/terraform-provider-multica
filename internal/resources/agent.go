@@ -1,5 +1,3 @@
-// Package resources implements the Multica Terraform resources, one file per
-// resource.
 package resources
 
 import (
@@ -648,11 +646,6 @@ func sameJSON(a, b []byte) bool {
 		return false
 	}
 	return reflect.DeepEqual(aValue, bValue)
-}
-
-// isKnown reports whether a value is set: neither null nor unknown.
-func isKnown(value attr.Value) bool {
-	return !value.IsNull() && !value.IsUnknown()
 }
 
 // validateAvatarURL rejects an avatar_url Multica would change: it trims the

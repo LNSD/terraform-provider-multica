@@ -1,7 +1,6 @@
 package client
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -93,7 +92,7 @@ func TestClientDo_AnyRequest_SendsTokenAndWorkspaceHeaders(t *testing.T) {
 	})
 
 	//* When
-	err := c.do(context.Background(), http.MethodGet, "/api/anything", nil, nil)
+	err := c.do(t.Context(), http.MethodGet, "/api/anything", nil, nil)
 
 	//* Then
 	if err != nil {
@@ -114,7 +113,7 @@ func TestClientDo_WhenServerAnswers404_ReturnsNotFoundError(t *testing.T) {
 	})
 
 	//* When
-	err := c.do(context.Background(), http.MethodGet, "/api/agents/missing", nil, nil)
+	err := c.do(t.Context(), http.MethodGet, "/api/agents/missing", nil, nil)
 
 	//* Then
 	if !IsNotFound(err) {
@@ -129,7 +128,7 @@ func TestClientDo_WhenServerAnswers400_ReturnsAPIErrorWithMessageAndCode(t *test
 	})
 
 	//* When
-	err := c.do(context.Background(), http.MethodPost, "/api/agents", struct{}{}, nil)
+	err := c.do(t.Context(), http.MethodPost, "/api/agents", struct{}{}, nil)
 
 	//* Then
 	var apiError *APIError

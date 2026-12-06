@@ -9,9 +9,9 @@ scope: "global"
 
 ## 1. Check Every Error, Never Panic
 
-Every returned `error` is checked on the line after the call. Provider code never calls `panic`, and never
-uses a `Must*` helper outside tests and package-level initialization of constant input: a panic inside a
-provider RPC crashes the plugin, and Terraform reports a stack trace instead of a diagnostic.
+Every returned `error` is checked on the line after the call. Provider code never calls `panic`, and calls a
+`Must*` helper only where every argument is a literal or a constant, so it cannot fail at run time: a panic
+inside a provider RPC crashes the plugin, and Terraform reports a stack trace instead of a diagnostic.
 
 ```go
 // ❌ Bad — a malformed server URL from the environment crashes the plugin mid-plan
@@ -25,6 +25,11 @@ if err != nil {
 	resp.Diagnostics.AddAttributeError(path.Root("server_url"), "Invalid server_url", err.Error())
 	return
 }
+```
+
+```go
+// ✅ Good — every argument is a literal, so the empty list cannot fail to build
+Default: listdefault.StaticValue(types.ListValueMust(types.StringType, []attr.Value{})),
 ```
 
 ## 2. Inspect Errors by Identity, Not Text
@@ -60,7 +65,7 @@ Tests may stop on an error with `t.Fatal` and may use `Must*` helpers; a test fa
 ## Checklist
 
 - [ ] Every returned error is checked
-- [ ] No `panic` or `Must*` in provider code outside package-level initialization of constant input
+- [ ] No `panic` in provider code, and `Must*` only on literal or constant arguments
 - [ ] Errors are branched on with `errors.Is` / `errors.As`, never by message text
 - [ ] Every `_ =` on an error has a comment saying why it is safe
 

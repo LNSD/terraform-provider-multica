@@ -1,3 +1,5 @@
+// Package resources implements the Multica Terraform resources, one file per
+// resource.
 package resources
 
 import (
@@ -5,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -28,6 +31,11 @@ func providerClient(providerData any, diags *diag.Diagnostics) *client.Client {
 		return nil
 	}
 	return multicaClient
+}
+
+// isKnown reports whether a value is set: neither null nor unknown.
+func isKnown(value attr.Value) bool {
+	return !value.IsNull() && !value.IsUnknown()
 }
 
 // hasSurroundingSpace reports whether value starts or ends with whitespace.

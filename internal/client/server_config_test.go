@@ -1,7 +1,6 @@
 package client
 
 import (
-	"context"
 	"net/http"
 	"testing"
 )
@@ -15,7 +14,7 @@ func TestServerVersion_WhenServerReportsVersion_ReturnsIt(t *testing.T) {
 	})
 
 	//* When
-	got, err := c.ServerVersion(context.Background())
+	got, err := c.ServerVersion(t.Context())
 
 	//* Then
 	if err != nil {

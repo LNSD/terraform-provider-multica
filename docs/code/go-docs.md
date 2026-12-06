@@ -15,8 +15,12 @@ comment that restates the code.
 
 ## 2. Every Exported Identifier and Package Is Documented
 
-Every package has one `// Package <name> ...` comment, in its main file. Every exported type, function,
-method, constant and variable has a doc comment that is a full sentence starting with the identifier's name.
+Every package has one `// Package <name> ...` comment, in `doc.go` when it is long and in `<name>.go`
+otherwise. Every exported type, function, method, constant and variable has a doc comment that is a full
+sentence starting with the identifier's name.
+
+A method that implements a framework interface on an unexported type (`Metadata`, `Schema`, `Create`, ...)
+needs no doc comment: the interface documents it, and the type's own comment says what it manages.
 
 ```go
 // ❌ Bad — restates the signature and starts with the wrong word
@@ -43,8 +47,8 @@ A deferred change is `// TODO: <what is missing and why>`, one line, never a bar
 
 ## Checklist
 
-- [ ] Every package has a `// Package <name>` comment
-- [ ] Every exported identifier has a doc comment starting with its name
+- [ ] Every package has a `// Package <name>` comment, in `doc.go` or `<name>.go`
+- [ ] Every exported identifier has a doc comment starting with its name, except framework methods on unexported types
 - [ ] `//` comments explain why, never restate what
 - [ ] Every schema element sets `Description`, written for Terraform users
 - [ ] Every TODO says what is missing
