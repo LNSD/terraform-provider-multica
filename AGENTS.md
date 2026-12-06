@@ -57,6 +57,11 @@ recipes (`just` lists them). `lorecraft` (and its short name `lc`) runs a pinned
 `uvx`. `GOTOOLCHAIN=local` is set, so Go never downloads another toolchain.
 `tfplugindocs` stays pinned in `go.mod` and runs through `go generate ./...`.
 
+Write project tasks as `just` recipes in `justfile`, not as files in a
+`scripts/` directory; a multi-line task is a shebang recipe. CI calls the
+recipes through `nix develop --command just ...`. `scripts/upstream-versions.sh`
+predates this rule and is still to be moved.
+
 ## Coding rules
 
 The coding rules live in `docs/code/`, one rule per document, and are checked
@@ -104,7 +109,9 @@ may break the API.
 - Run `lorecraft check` (or `lc check`) after changing anything under `docs/__meta__/`,
   `docs/code/`, or `.agents/skills/`. CI runs it in the Docs workflow.
 - Run `go build ./...`, `go vet ./...`, and `go test ./...` before you finish.
-  Acceptance tests (`TF_ACC=1`) need a running Multica server.
+  Acceptance tests (`TF_ACC=1`) need a running Multica server. CI (`acceptance`
+  workflow) starts a disposable one and prepares it with
+  `just testacc-workspace`.
 - Regenerate docs with `go generate ./...` after you change a schema.
 
 ## Work tracking

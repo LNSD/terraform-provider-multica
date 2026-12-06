@@ -25,6 +25,49 @@ test *EXTRA_FLAGS:
 testacc *EXTRA_FLAGS:
     TF_ACC=1 go test ./... -v -timeout 120m {{EXTRA_FLAGS}}
 
+# Prepare a fresh Multica server for the acceptance tests and print the MULTICA_*
+# variables they read as KEY=VALUE lines. The server must run with APP_ENV=test
+# and MULTICA_DEV_VERIFICATION_CODE=888888, so sign-in needs no email. The runtime
+# is registered the way a daemon registers one; no daemon runs, so the tests can
+# create agents on it but never execute a task. Needs curl and jq.
+[group: 'test']
+testacc-workspace SERVER_URL:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    server="{{SERVER_URL}}"
+    email="acceptance@example.com"
+
+    # post PATH JSON [TOKEN] sends a JSON body and prints the JSON response.
+    # On an HTTP error it names the failing endpoint on stderr, since curl's own
+    # message only gives the status.
+    post() {
+      local auth=()
+      if [ $# -ge 3 ]; then
+        auth=(-H "Authorization: Bearer $3")
+      fi
+      curl -sS --fail-with-body -X POST "$server$1" \
+        -H 'Content-Type: application/json' "${auth[@]}" -d "$2" || {
+        echo "POST $1 failed" >&2
+        return 1
+      }
+    }
+
+    post /auth/send-code "{\"email\":\"$email\"}" > /dev/null
+    session="$(post /auth/verify-code "{\"email\":\"$email\",\"code\":\"888888\"}" | jq -r .token)"
+    workspace="$(post /api/workspaces '{"name":"Acceptance","slug":"acceptance"}' "$session" | jq -r .id)"
+    token="$(post /api/tokens '{"name":"acceptance"}' "$session" | jq -r .token)"
+    runtime="$(post /api/daemon/register "{
+      \"workspace_id\": \"$workspace\",
+      \"daemon_id\": \"acceptance\",
+      \"device_name\": \"acceptance\",
+      \"runtimes\": [{\"name\": \"acceptance\", \"type\": \"claude\", \"version\": \"0\", \"status\": \"online\"}]
+    }" "$token" | jq -r '.runtimes[0].id')"
+
+    echo "MULTICA_SERVER_URL=$server"
+    echo "MULTICA_TOKEN=$token"
+    echo "MULTICA_WORKSPACE=$workspace"
+    echo "MULTICA_TEST_RUNTIME_ID=$runtime"
+
 # Regenerate the Registry docs (go generate)
 [group: 'build']
 generate:
