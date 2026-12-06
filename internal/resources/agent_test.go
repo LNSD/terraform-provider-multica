@@ -51,34 +51,34 @@ func TestMcpConfigValue_WithJSONNull_ReturnsNull(t *testing.T) {
 	}
 }
 
-func TestVisibilityOf_WithWorkspaceTarget_ReturnsWorkspace(t *testing.T) {
+func TestVisibilityFor_WithWorkspaceTarget_ReturnsWorkspace(t *testing.T) {
 	//* Given
-	agent := &client.Agent{
-		PermissionMode:    client.PermissionModePublicTo,
-		InvocationTargets: []client.InvocationTarget{client.WorkspaceTarget()},
+	targets, diags := invocationTargetsValue([]client.InvocationTarget{client.WorkspaceTarget()})
+	if diags.HasError() {
+		t.Fatalf("invocationTargetsValue() diagnostics = %v", diags)
 	}
 
 	//* When
-	got := visibilityOf(agent)
+	got := visibilityFor(types.StringValue(permissionModePublicTo), targets)
 
 	//* Then
-	if got != visibilityWorkspace {
-		t.Errorf("visibilityOf() = %q, want %q", got, visibilityWorkspace)
+	if got.ValueString() != visibilityWorkspace {
+		t.Errorf("visibilityFor() = %s, want %q", got, visibilityWorkspace)
 	}
 }
 
-func TestVisibilityOf_WithMemberTargetOnly_ReturnsPrivate(t *testing.T) {
+func TestVisibilityFor_WithMemberTargetOnly_ReturnsPrivate(t *testing.T) {
 	//* Given
-	agent := &client.Agent{
-		PermissionMode:    client.PermissionModePublicTo,
-		InvocationTargets: []client.InvocationTarget{client.MemberTarget("m-1")},
+	targets, diags := invocationTargetsValue([]client.InvocationTarget{client.MemberTarget("m-1")})
+	if diags.HasError() {
+		t.Fatalf("invocationTargetsValue() diagnostics = %v", diags)
 	}
 
 	//* When
-	got := visibilityOf(agent)
+	got := visibilityFor(types.StringValue(permissionModePublicTo), targets)
 
 	//* Then
-	if got != visibilityPrivate {
-		t.Errorf("visibilityOf() = %q, want %q", got, visibilityPrivate)
+	if got.ValueString() != visibilityPrivate {
+		t.Errorf("visibilityFor() = %s, want %q", got, visibilityPrivate)
 	}
 }

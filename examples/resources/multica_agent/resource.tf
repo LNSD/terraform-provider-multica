@@ -5,10 +5,10 @@ resource "multica_agent" "reviewer" {
   avatar_url   = "https://example.com/reviewer.png"
   runtime_id   = "00000000-0000-0000-0000-000000000000"
 
-  model          = "claude-opus-5-5"
-  thinking_level = "high"
-  custom_args    = ["--verbose"]
-  visibility     = "workspace"
+  model              = "claude-opus-5-5"
+  thinking_level     = "high"
+  custom_args        = ["--verbose"]
+  invocation_targets = [{ type = "workspace" }]
 
   max_concurrent_tasks = 2
 

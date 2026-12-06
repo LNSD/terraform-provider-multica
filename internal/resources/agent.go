@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -44,6 +45,7 @@ var (
 	_ resource.ResourceWithConfigure      = &agentResource{}
 	_ resource.ResourceWithImportState    = &agentResource{}
 	_ resource.ResourceWithValidateConfig = &agentResource{}
+	_ resource.ResourceWithModifyPlan     = &agentResource{}
 )
 
 // NewAgentResource returns the multica_agent resource.
@@ -70,6 +72,8 @@ type agentModel struct {
 	CustomEnv          types.Map    `tfsdk:"custom_env"`
 	McpConfig          types.String `tfsdk:"mcp_config"`
 	Visibility         types.String `tfsdk:"visibility"`
+	PermissionMode     types.String `tfsdk:"permission_mode"`
+	InvocationTargets  types.Set    `tfsdk:"invocation_targets"`
 	MaxConcurrentTasks types.Int64  `tfsdk:"max_concurrent_tasks"`
 	SkillIDs           types.Set    `tfsdk:"skill_ids"`
 }
@@ -148,10 +152,45 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Sensitive:   true,
 			},
 			"visibility": schema.StringAttribute{
-				Description: "Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Defaults to `private`.",
+				Description: "Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). " +
+					"Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. " +
+					"Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.",
+				Optional:           true,
+				Computed:           true,
+				DeprecationMessage: "Use permission_mode and invocation_targets instead. visibility cannot express an allow-list of single members or teams.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"permission_mode": schema.StringAttribute{
+				Description: "Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). " +
+					"When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. " +
+					"Only the agent's owner may change it; applying a change as anyone else fails.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"invocation_targets": schema.SetNestedAttribute{
+				Description: "The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = \"private\"`.",
 				Optional:    true,
 				Computed:    true,
-				Default:     stringdefault.StaticString(visibilityPrivate),
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"type": schema.StringAttribute{
+							Description: "`workspace` (every workspace member), `member` (one member) or `team` (every member of one team).",
+							Required:    true,
+						},
+						"id": schema.StringAttribute{
+							Description: "For `member`, the member's user UUID (`user_id` of the `multica_member` data source); for `team`, the team UUID. Not set for `workspace`.",
+							Optional:    true,
+						},
+					},
+				},
+				PlanModifiers: []planmodifier.Set{
+					setplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"max_concurrent_tasks": schema.Int64Attribute{
 				Description: "How many tasks the agent runs at once. The server picks a default when unset.",
@@ -187,16 +226,7 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 
-	if isKnown(config.Visibility) {
-		visibility := config.Visibility.ValueString()
-		if visibility != visibilityPrivate && visibility != visibilityWorkspace {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("visibility"),
-				"Invalid visibility",
-				fmt.Sprintf("The visibility %q is not supported. Use %q or %q.", visibility, visibilityPrivate, visibilityWorkspace),
-			)
-		}
-	}
+	validatePermissionConfig(ctx, config, &resp.Diagnostics)
 
 	if isKnown(config.SkillIDs) {
 		for _, element := range config.SkillIDs.Elements() {
@@ -237,9 +267,28 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 	}
 }
 
-func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan agentModel
+func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// A null plan is a destroy.
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var config, plan agentModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(planPermission(config, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
+func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan, config agentModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -254,7 +303,6 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	permission := permissionFor(plan.Visibility.ValueString())
 	request := client.CreateAgentRequest{
 		Name:          plan.Name.ValueString(),
 		Description:   plan.Description.ValueString(),
@@ -265,8 +313,16 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		ThinkingLevel: plan.ThinkingLevel.ValueString(),
 		CustomArgs:    customArgs,
 		CustomEnv:     customEnv,
-		Permission:    &permission,
 		SkillIDs:      skillIDs,
+	}
+	// Without a configured permission the server's default applies.
+	if configuresPermission(config) {
+		permission, diags := plannedPermission(ctx, plan)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		request.Permission = &permission
 	}
 	if !plan.McpConfig.IsNull() {
 		request.McpConfig = json.RawMessage(plan.McpConfig.ValueString())
@@ -341,9 +397,10 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 }
 
 func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state agentModel
+	var plan, state, config agentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -354,14 +411,14 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	// Every attribute is sent, so the request is the whole planned agent.
+	// Every attribute but the permission is sent, so the request is the
+	// whole planned agent.
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 	instructions := plan.Instructions.ValueString()
 	runtimeID := client.RuntimeID(plan.RuntimeID.ValueString())
 	model := plan.Model.ValueString()
 	thinkingLevel := plan.ThinkingLevel.ValueString()
-	permission := permissionFor(plan.Visibility.ValueString())
 	// A JSON null clears the MCP configuration.
 	mcpConfig := json.RawMessage("null")
 	if !plan.McpConfig.IsNull() {
@@ -377,7 +434,16 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		ThinkingLevel: &thinkingLevel,
 		CustomArgs:    &customArgs,
 		McpConfig:     &mcpConfig,
-		Permission:    &permission,
+	}
+	// The permission is sent only when the configuration sets it, so an
+	// allow-list set outside Terraform survives an unrelated update.
+	if configuresPermission(config) {
+		permission, diags := plannedPermission(ctx, plan)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		request.Permission = &permission
 	}
 	if isKnown(plan.MaxConcurrentTasks) {
 		maxConcurrentTasks := int32(plan.MaxConcurrentTasks.ValueInt64())
@@ -426,8 +492,12 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	plannedSkillIDs := plan.SkillIDs
+	plannedAgent := plan
 	plan.ID = state.ID
 	resp.Diagnostics.Append(applyAgent(ctx, &plan, agent)...)
+	if request.Permission != nil {
+		checkPermissionApplied(plannedAgent, plan, id, &resp.Diagnostics)
+	}
 
 	if skillsChanged && !clearingSkills {
 		resp.Diagnostics.Append(r.setSkills(ctx, id, plannedSkillIDs)...)
@@ -499,7 +569,11 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	model.RuntimeID = types.StringValue(string(agent.RuntimeID))
 	model.Model = types.StringValue(agent.Model)
 	model.ThinkingLevel = types.StringValue(agent.ThinkingLevel)
-	model.Visibility = types.StringValue(visibilityOf(agent))
+	model.PermissionMode = types.StringValue(string(agent.PermissionMode))
+	invocationTargets, targetDiags := invocationTargetsValue(agent.InvocationTargets)
+	diags.Append(targetDiags...)
+	model.InvocationTargets = invocationTargets
+	model.Visibility = visibilityFor(model.PermissionMode, model.InvocationTargets)
 	model.MaxConcurrentTasks = types.Int64Value(int64(agent.MaxConcurrentTasks))
 
 	skillIDs := []string{}
@@ -554,33 +628,6 @@ func sameJSON(a, b []byte) bool {
 	return reflect.DeepEqual(aValue, bValue)
 }
 
-// permissionFor returns the invocation permission for a visibility value.
-// ValidateConfig has already rejected anything but the two known values.
-func permissionFor(visibility string) client.Permission {
-	if visibility == visibilityWorkspace {
-		return client.PublicPermission(client.WorkspaceTarget())
-	}
-	return client.PrivatePermission()
-}
-
-// visibilityOf maps the agent's permission back to a visibility value, the
-// same way the server derives its legacy visibility field: an agent that
-// the whole workspace may invoke is "workspace", any other is "private".
-//
-// An allow-list of single members or teams, set outside Terraform, therefore
-// reads as "private".
-func visibilityOf(agent *client.Agent) string {
-	if agent.PermissionMode != client.PermissionModePublicTo {
-		return visibilityPrivate
-	}
-	for _, target := range agent.InvocationTargets {
-		if target.Type() == client.InvocationTargetWorkspace {
-			return visibilityWorkspace
-		}
-	}
-	return visibilityPrivate
-}
-
 // isKnown reports whether a value is set: neither null nor unknown.
 func isKnown(value attr.Value) bool {
 	return !value.IsNull() && !value.IsUnknown()
@@ -615,4 +662,327 @@ func avatarURLValue(current types.String, server *string) types.String {
 		return current
 	}
 	return types.StringValue(*server)
+}
+
+// Who may invoke an agent is held in three attributes: permission_mode and
+// invocation_targets, and the deprecated visibility, which can only say
+// "owner only" or "the whole workspace". A configuration sets either
+// visibility or the other two, never both.
+//
+// An agent whose configuration sets none of the three keeps whatever the
+// server has: the provider then never sends a permission, so an allow-list
+// set in the UI survives an unrelated update.
+
+// Values of the permission_mode attribute.
+const (
+	permissionModePrivate  = string(client.PermissionModePrivate)
+	permissionModePublicTo = string(client.PermissionModePublicTo)
+)
+
+// Values of the type attribute of an invocation target.
+const (
+	targetTypeWorkspace = string(client.InvocationTargetWorkspace)
+	targetTypeMember    = string(client.InvocationTargetMember)
+	targetTypeTeam      = string(client.InvocationTargetTeam)
+)
+
+// invocationTargetType is the object type of one invocation_targets element.
+var invocationTargetType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"type": types.StringType,
+	"id":   types.StringType,
+}}
+
+// invocationTargetModel maps one invocation_targets element.
+type invocationTargetModel struct {
+	Type types.String `tfsdk:"type"`
+	// ID is null for a workspace target.
+	ID types.String `tfsdk:"id"`
+}
+
+// configuresPermission reports whether the configuration says who may invoke
+// the agent. Only then does the provider send a permission.
+func configuresPermission(config agentModel) bool {
+	return !config.Visibility.IsNull() || !config.PermissionMode.IsNull() || !config.InvocationTargets.IsNull()
+}
+
+// validatePermissionConfig rejects a permission the server would refuse or
+// silently change.
+func validatePermissionConfig(ctx context.Context, config agentModel, diags *diag.Diagnostics) {
+	if isKnown(config.Visibility) {
+		visibility := config.Visibility.ValueString()
+		if visibility != visibilityPrivate && visibility != visibilityWorkspace {
+			diags.AddAttributeError(
+				path.Root("visibility"),
+				"Invalid visibility",
+				fmt.Sprintf("The visibility %q is not supported. Use %q or %q.", visibility, visibilityPrivate, visibilityWorkspace),
+			)
+		}
+	}
+
+	if !config.Visibility.IsNull() && (!config.PermissionMode.IsNull() || !config.InvocationTargets.IsNull()) {
+		diags.AddAttributeError(
+			path.Root("visibility"),
+			"Conflicting permission attributes",
+			"The visibility attribute cannot be set together with permission_mode or invocation_targets. Remove visibility: it is deprecated.",
+		)
+		return
+	}
+
+	if isKnown(config.PermissionMode) {
+		mode := config.PermissionMode.ValueString()
+		switch {
+		case mode != permissionModePrivate && mode != permissionModePublicTo:
+			diags.AddAttributeError(
+				path.Root("permission_mode"),
+				"Invalid permission mode",
+				fmt.Sprintf("The permission_mode %q is not supported. Use %q or %q.", mode, permissionModePrivate, permissionModePublicTo),
+			)
+		case mode == permissionModePrivate && !config.InvocationTargets.IsNull():
+			// The server ignores the targets of a private agent.
+			diags.AddAttributeError(
+				path.Root("invocation_targets"),
+				"Invocation targets on a private agent",
+				"Only the owner may invoke a private agent, so invocation_targets cannot be set with permission_mode \"private\". Remove invocation_targets, or use permission_mode \"public_to\".",
+			)
+		case mode == permissionModePublicTo && config.InvocationTargets.IsNull():
+			diags.AddAttributeError(
+				path.Root("invocation_targets"),
+				"Missing invocation targets",
+				"permission_mode \"public_to\" needs invocation_targets naming who may invoke the agent.",
+			)
+		}
+	}
+
+	if !isKnown(config.InvocationTargets) {
+		return
+	}
+	if len(config.InvocationTargets.Elements()) == 0 {
+		diags.AddAttributeError(
+			path.Root("invocation_targets"),
+			"Empty invocation targets",
+			"invocation_targets needs at least one target. To let only the owner invoke the agent, use permission_mode \"private\" instead.",
+		)
+		return
+	}
+	var targets []invocationTargetModel
+	diags.Append(config.InvocationTargets.ElementsAs(ctx, &targets, true)...)
+	for _, target := range targets {
+		validateInvocationTarget(target, diags)
+	}
+}
+
+// validateInvocationTarget checks that a target's id matches its type.
+func validateInvocationTarget(target invocationTargetModel, diags *diag.Diagnostics) {
+	if !isKnown(target.Type) {
+		return
+	}
+	targetType := target.Type.ValueString()
+	switch targetType {
+	case targetTypeWorkspace:
+		if !target.ID.IsNull() {
+			diags.AddAttributeError(
+				path.Root("invocation_targets"),
+				"Invalid invocation target",
+				"A \"workspace\" target covers every member and has no id. Remove the id.",
+			)
+		}
+	case targetTypeMember, targetTypeTeam:
+		if target.ID.IsNull() {
+			diags.AddAttributeError(
+				path.Root("invocation_targets"),
+				"Invalid invocation target",
+				fmt.Sprintf("A %q target needs the id of the %s.", targetType, targetType),
+			)
+			return
+		}
+		if isKnown(target.ID) && !uuidPattern.MatchString(target.ID.ValueString()) {
+			diags.AddAttributeError(
+				path.Root("invocation_targets"),
+				"Invalid invocation target",
+				fmt.Sprintf("The %s id %q is not a lower-case UUID.", targetType, target.ID.ValueString()),
+			)
+		}
+	default:
+		diags.AddAttributeError(
+			path.Root("invocation_targets"),
+			"Invalid invocation target",
+			fmt.Sprintf("The target type %q is not supported. Use %q, %q or %q.", targetType, targetTypeWorkspace, targetTypeMember, targetTypeTeam),
+		)
+	}
+}
+
+// planPermission fills in the permission attributes the configuration does
+// not set but implies, so the plan shows what the apply will send.
+//
+// With visibility set, permission_mode and invocation_targets are planned
+// from it. This is what makes a change visible when the server holds an
+// allow-list that visibility cannot express: that allow-list reads back as
+// visibility "private", so visibility alone would show no diff.
+//
+// With permission_mode or invocation_targets set, visibility is planned as
+// the server will derive it.
+//
+// With none set, the prior state is kept by UseStateForUnknown.
+func planPermission(config agentModel, plan *agentModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if !config.Visibility.IsNull() {
+		if !isKnown(config.Visibility) {
+			plan.PermissionMode = types.StringUnknown()
+			plan.InvocationTargets = types.SetUnknown(invocationTargetType)
+			return diags
+		}
+		plan.PermissionMode = types.StringValue(permissionModePrivate)
+		targets := []client.InvocationTarget{}
+		if config.Visibility.ValueString() == visibilityWorkspace {
+			plan.PermissionMode = types.StringValue(permissionModePublicTo)
+			targets = append(targets, client.WorkspaceTarget())
+		}
+		plan.InvocationTargets, diags = invocationTargetsValue(targets)
+		return diags
+	}
+
+	if config.PermissionMode.IsNull() && config.InvocationTargets.IsNull() {
+		return diags
+	}
+
+	// While the mode, or targets without a mode, are unknown, the
+	// configuration may still resolve to any permission, or to none.
+	if config.PermissionMode.IsUnknown() || (config.PermissionMode.IsNull() && config.InvocationTargets.IsUnknown()) {
+		plan.PermissionMode = types.StringUnknown()
+		// Configured targets stay as configured; only computed ones, which
+		// could otherwise carry a stale set from the state, become unknown.
+		if config.InvocationTargets.IsNull() {
+			plan.InvocationTargets = types.SetUnknown(invocationTargetType)
+		}
+		plan.Visibility = types.StringUnknown()
+		return diags
+	}
+
+	// Targets without a mode can only mean "public_to".
+	if config.PermissionMode.IsNull() {
+		plan.PermissionMode = types.StringValue(permissionModePublicTo)
+	}
+	if plan.PermissionMode.ValueString() == permissionModePrivate {
+		plan.InvocationTargets, diags = invocationTargetsValue(nil)
+	}
+	plan.Visibility = visibilityFor(plan.PermissionMode, plan.InvocationTargets)
+
+	// ValidateConfig sees only the configuration. ignore_changes can still
+	// plan "public_to" with the prior, empty allow-list.
+	if plan.PermissionMode.ValueString() == permissionModePublicTo && isKnown(plan.InvocationTargets) && len(plan.InvocationTargets.Elements()) == 0 {
+		diags.AddAttributeError(
+			path.Root("invocation_targets"),
+			"Empty invocation targets",
+			"The plan gives a \"public_to\" agent no invocation_targets, for example because ignore_changes keeps an empty allow-list. Set invocation_targets, or use permission_mode \"private\".",
+		)
+	}
+	return diags
+}
+
+// visibilityFor derives the legacy visibility from permission_mode and
+// invocation_targets, the way the server derives its visibility field: an
+// agent the whole workspace may invoke is "workspace", any other is
+// "private". Planning and reading both use it, so they always agree.
+//
+// An allow-list of single members or teams therefore reads as "private".
+func visibilityFor(mode types.String, targets types.Set) types.String {
+	if !isKnown(mode) || targets.IsUnknown() {
+		return types.StringUnknown()
+	}
+	if mode.ValueString() != permissionModePublicTo {
+		return types.StringValue(visibilityPrivate)
+	}
+	for _, element := range targets.Elements() {
+		target, ok := element.(types.Object)
+		if !ok {
+			continue
+		}
+		targetType, ok := target.Attributes()["type"].(types.String)
+		if !ok || targetType.IsUnknown() {
+			return types.StringUnknown()
+		}
+		if targetType.ValueString() == targetTypeWorkspace {
+			return types.StringValue(visibilityWorkspace)
+		}
+	}
+	return types.StringValue(visibilityPrivate)
+}
+
+// plannedPermission builds the permission to send from the planned
+// permission_mode and invocation_targets. Call it only when
+// configuresPermission holds; planPermission has then made both known.
+func plannedPermission(ctx context.Context, plan agentModel) (client.Permission, diag.Diagnostics) {
+	if plan.PermissionMode.ValueString() == permissionModePrivate {
+		return client.PrivatePermission(), nil
+	}
+
+	var models []invocationTargetModel
+	diags := plan.InvocationTargets.ElementsAs(ctx, &models, false)
+	if diags.HasError() {
+		return client.Permission{}, diags
+	}
+	targets := []client.InvocationTarget{}
+	for _, model := range models {
+		id := model.ID.ValueString()
+		switch model.Type.ValueString() {
+		case targetTypeWorkspace:
+			targets = append(targets, client.WorkspaceTarget())
+		case targetTypeMember:
+			targets = append(targets, client.MemberTarget(client.MemberID(id)))
+		case targetTypeTeam:
+			targets = append(targets, client.TeamTarget(client.TeamID(id)))
+		}
+	}
+	// ValidateConfig and ModifyPlan reject an empty allow-list; this guard
+	// keeps a missed case an error rather than a crash.
+	if len(targets) == 0 {
+		diags.AddAttributeError(
+			path.Root("invocation_targets"),
+			"Empty invocation targets",
+			"A \"public_to\" agent needs at least one invocation target.",
+		)
+		return client.Permission{}, diags
+	}
+	return client.PublicPermission(targets[0], targets[1:]...), diags
+}
+
+// invocationTargetsValue is the invocation_targets attribute for the
+// allow-list the server returned.
+func invocationTargetsValue(targets []client.InvocationTarget) (types.Set, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	elements := []attr.Value{}
+	for _, target := range targets {
+		// The server stores a workspace target with the workspace's ID and
+		// returns it, but the attribute has no id for a workspace target.
+		id := types.StringNull()
+		if target.ID() != "" && target.Type() != client.InvocationTargetWorkspace {
+			id = types.StringValue(target.ID())
+		}
+		element, objectDiags := types.ObjectValue(invocationTargetType.AttrTypes, map[string]attr.Value{
+			"type": types.StringValue(string(target.Type())),
+			"id":   id,
+		})
+		diags.Append(objectDiags...)
+		elements = append(elements, element)
+	}
+	if diags.HasError() {
+		return types.SetUnknown(invocationTargetType), diags
+	}
+	value, setDiags := types.SetValue(invocationTargetType, elements)
+	diags.Append(setDiags...)
+	return value, diags
+}
+
+// checkPermissionApplied reports an error when the server did not store the
+// permission the provider sent. Multica ignores a permission change from
+// anyone but the agent's owner, without an error.
+func checkPermissionApplied(plan, result agentModel, id client.AgentID, diags *diag.Diagnostics) {
+	if plan.PermissionMode.Equal(result.PermissionMode) && plan.InvocationTargets.Equal(result.InvocationTargets) {
+		return
+	}
+	diags.AddError(
+		"Agent permission not changed",
+		fmt.Sprintf("Multica did not change who may invoke agent %q. Only the agent's owner may change who can invoke it, and the server ignores the change from anyone else. "+
+			"Apply as the owner, or remove permission_mode, invocation_targets and visibility from the configuration to leave the permission as it is.", id),
+	)
 }
