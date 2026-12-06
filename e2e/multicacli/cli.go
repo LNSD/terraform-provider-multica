@@ -1,0 +1,101 @@
+//go:build e2e
+
+// Package multicacli runs the upstream `multica` CLI and decodes its JSON
+// output into Go types. The e2e suite uses it to read server state through a
+// client other than the provider's own.
+package multicacli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+)
+
+// ErrNotFound is returned when the CLI reports that the object does not exist.
+var ErrNotFound = errors.New("not found")
+
+// exitCodeNotFound is the exit status the CLI uses for a missing object.
+const exitCodeNotFound = 4
+
+// CLI runs one `multica` binary against one server and workspace.
+type CLI struct {
+	// Path is the `multica` executable.
+	Path string
+	// ServerURL, Token and WorkspaceID are passed to the CLI as environment
+	// variables, so no login or config file is needed.
+	ServerURL   string
+	Token       string
+	WorkspaceID string
+	// Home is the HOME the CLI runs with. Pointing it at an empty directory
+	// keeps the CLI away from the developer's own profiles.
+	Home string
+}
+
+// Label is the JSON the CLI prints for `multica label get`.
+type Label struct {
+	ID           string `json:"id"`
+	ResourceType string `json:"resource_type"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Color        string `json:"color"`
+}
+
+// Project is the JSON the CLI prints for `multica project get`. Optional
+// fields are nil when the server has no value.
+type Project struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description *string `json:"description"`
+	Icon        *string `json:"icon"`
+	Status      string  `json:"status"`
+	Priority    string  `json:"priority"`
+	StartDate   *string `json:"start_date"`
+	DueDate     *string `json:"due_date"`
+}
+
+// LabelGet runs `multica label get <id>`.
+func (c *CLI) LabelGet(ctx context.Context, id string) (Label, error) {
+	var label Label
+	err := c.runJSON(ctx, &label, "label", "get", id, "--output", "json")
+	return label, err
+}
+
+// ProjectGet runs `multica project get <id>`.
+func (c *CLI) ProjectGet(ctx context.Context, id string) (Project, error) {
+	var project Project
+	err := c.runJSON(ctx, &project, "project", "get", id, "--output", "json")
+	return project, err
+}
+
+// runJSON runs the CLI with args and decodes its stdout into out. A failure
+// names the command and carries the CLI's stderr, so a test log shows what
+// was run and what the CLI said.
+func (c *CLI) runJSON(ctx context.Context, out any, args ...string) error {
+	cmd := exec.CommandContext(ctx, c.Path, args...)
+	cmd.Env = []string{
+		"HOME=" + c.Home,
+		"MULTICA_SERVER_URL=" + c.ServerURL,
+		"MULTICA_TOKEN=" + c.Token,
+		"MULTICA_WORKSPACE_ID=" + c.WorkspaceID,
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	command := "multica " + strings.Join(args, " ")
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == exitCodeNotFound {
+			err = ErrNotFound
+		}
+		return fmt.Errorf("%s: %w; stderr: %s", command, err, strings.TrimSpace(stderr.String()))
+	}
+	if err := json.Unmarshal(stdout.Bytes(), out); err != nil {
+		return fmt.Errorf("%s: decoding output: %w; stderr: %s", command, err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}

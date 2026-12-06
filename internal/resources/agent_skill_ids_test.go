@@ -83,12 +83,12 @@ resource "multica_agent" "test" {
 }
 
 func TestAgentCreate_WithSkillIDUpperCasedAtApply_WritesNoAgent(t *testing.T) {
-	// Given
+	//* Given
 	fake := newAgentAndSkillServer(t)
 	// The skill ID is unknown at plan, so only the apply can see its case.
 	config := agentWithSkillIDs(`[upper(multica_skill.example.id)]`)
 
-	// When
+	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
@@ -96,18 +96,18 @@ func TestAgentCreate_WithSkillIDUpperCasedAtApply_WritesNoAgent(t *testing.T) {
 		},
 	})
 
-	// Then
+	//* Then
 	if fake.agentWrites != 0 {
 		t.Errorf("agent writes = %d, want 0", fake.agentWrites)
 	}
 }
 
 func TestAgentUpdate_WithSkillIDUpperCasedAtApply_WritesNothing(t *testing.T) {
-	// Given
+	//* Given
 	fake := newAgentAndSkillServer(t)
 	var writesBeforeUpdate int
 
-	// When
+	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
@@ -127,7 +127,7 @@ func TestAgentUpdate_WithSkillIDUpperCasedAtApply_WritesNothing(t *testing.T) {
 		},
 	})
 
-	// Then
+	//* Then
 	if fake.agentWrites != writesBeforeUpdate {
 		t.Errorf("agent writes during update = %d, want 0", fake.agentWrites-writesBeforeUpdate)
 	}

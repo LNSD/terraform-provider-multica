@@ -36,6 +36,8 @@
             # Acceptance tests (TF_ACC=1) need a Terraform-compatible CLI.
             # Terraform itself is unfree (BSL) in nixpkgs, so use OpenTofu.
             pkgs.opentofu
+            # `just e2e` downloads the multica CLI release with curl.
+            pkgs.curl
             # Agent-facing docs checks: `lorecraft check`.
             lorecraft
             lc

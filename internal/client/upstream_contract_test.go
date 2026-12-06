@@ -26,7 +26,7 @@ import (
 // Against the release in UPSTREAM_VERSION it also checks that UPSTREAM.md is
 // current. Set MULTICA_UPSTREAM_WRITE_INDEX=1 to regenerate it.
 func TestUpstreamContract_AgainstCheckedOutRelease_MatchesEveryDirective(t *testing.T) {
-	// Given
+	//* Given
 	upstreamDir := os.Getenv("MULTICA_UPSTREAM_DIR")
 	if upstreamDir == "" {
 		t.Skip("MULTICA_UPSTREAM_DIR is not set")
@@ -38,10 +38,10 @@ func TestUpstreamContract_AgainstCheckedOutRelease_MatchesEveryDirective(t *test
 	}
 	references := readUpstreamDirectives(t)
 
-	// When
+	//* When
 	source := readUpstreamSource(t, upstreamDir)
 
-	// Then
+	//* Then
 	for _, reference := range references {
 		checkReference(t, reference, source, release)
 	}

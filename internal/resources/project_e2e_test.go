@@ -9,7 +9,7 @@ import (
 )
 
 func TestAccProject_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
-	// Given
+	//* Given
 	title := fmt.Sprintf("tf-acc-project-%d", os.Getpid())
 	steps := []resource.TestStep{
 		{
@@ -51,12 +51,12 @@ resource "multica_project" "test" {
 		},
 	}
 
-	// When
+	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
-	// Then
+	//* Then
 	// resource.Test has run every step's Check and failed t on a mismatch.
 }

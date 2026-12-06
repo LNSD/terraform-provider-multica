@@ -24,7 +24,7 @@ resource "multica_autopilot" "test" {
 }
 
 func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
-	// Given
+	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	title := fmt.Sprintf("tf-acc-autopilot-%d", os.Getpid())
 	steps := []resource.TestStep{
@@ -57,12 +57,12 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		},
 	}
 
-	// When
+	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
-	// Then
+	//* Then
 	// resource.Test has run every step's Check and failed t on a mismatch.
 }

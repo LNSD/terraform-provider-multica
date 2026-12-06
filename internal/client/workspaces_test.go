@@ -8,7 +8,7 @@ import (
 )
 
 func TestWorkspacesSetRepos_WithNil_SendsEmptyList(t *testing.T) {
-	// Given
+	//* Given
 	var body string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		raw, err := io.ReadAll(r.Body)
@@ -19,10 +19,10 @@ func TestWorkspacesSetRepos_WithNil_SendsEmptyList(t *testing.T) {
 		respond(t, w, http.StatusOK, `{"id":"ws-1"}`)
 	})
 
-	// When
+	//* When
 	err := c.Workspaces.SetRepos(context.Background(), nil)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("SetRepos() error = %v, want nil", err)
 	}

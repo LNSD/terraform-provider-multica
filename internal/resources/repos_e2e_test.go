@@ -22,7 +22,7 @@ resource "multica_repos" "test" {
 // The test replaces the workspace's repository list, so run it only against
 // a disposable workspace.
 func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
-	// Given
+	//* Given
 	steps := []resource.TestStep{
 		{
 			Config: reposConfig("first"),
@@ -43,12 +43,12 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		},
 	}
 
-	// When
+	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
-	// Then
+	//* Then
 	// resource.Test has run every step's Check and failed t on a mismatch.
 }

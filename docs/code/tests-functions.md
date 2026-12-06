@@ -1,6 +1,6 @@
 ---
 name: "tests-functions"
-description: "Inside a Go test function: Test<Unit>_<Condition>_<Expectation> names, mandatory // Given, // When, // Then markers, one behaviour per test, one test function per case (no table-driven loops), got/want messages, and the sleep/network/order-dependence bans. Load when writing or reviewing a Go test, or naming one"
+description: "Inside a Go test function: Test<Unit>_<Condition>_<Expectation> names, mandatory //* Given, //* When, //* Then markers, one behaviour per test, one test function per case (no table-driven loops), got/want messages, and the sleep/network/order-dependence bans. Load when writing or reviewing a Go test, or naming one"
 type: "core"
 scope: "global"
 ---
@@ -33,30 +33,31 @@ func TestReadAgent_WhenServerAnswers404_RemovesResourceFromState(t *testing.T)
 
 ## 2. Given, When, Then Markers
 
-Every test body is three parts in order, marked by the comments `// Given`, `// When` and `// Then`, each
+Every test body is three parts in order, marked by the comments `//* Given`, `//* When` and `//* Then`, each
 alone on its line. Prose goes on the next line as an ordinary comment. Keyword-only markers are found by one
-pattern, which `gofmt` leaves alone: `^\s*// (Given|When|Then)$`.
+pattern, which `gofmt` leaves alone: `^\s*//\* (Given|When|Then)$`. The `*` sets a marker apart from prose
+comments, so `grep -rnE '^\s*//\* (Given|When|Then)$' --include='*_test.go' .` lists every test phase.
 
 | Marker | Holds |
 |---|---|
-| `// Given` | Preconditions: inputs, servers, environment, and the values the case turns on, bound to named locals |
-| `// When` | **Exactly one** call to the unit under test, its arguments names and literals |
-| `// Then` | Checks of what that call returned or changed |
+| `//* Given` | Preconditions: inputs, servers, environment, and the values the case turns on, bound to named locals |
+| `//* When` | **Exactly one** call to the unit under test, its arguments names and literals |
+| `//* Then` | Checks of what that call returned or changed |
 
 All three appear in every test. A test that builds nothing still binds the value its case turns on under
-`// Given`, so `// When` holds the call alone.
+`//* Given`, so `//* When` holds the call alone.
 
 ```go
 // ✅ Good — one call under When, and Then only checks
 func TestValueOrEnv_WithNullValue_ReturnsEnvironmentVariable(t *testing.T) {
-	// Given
+	//* Given
 	t.Setenv("MULTICA_WORKSPACE", "from-env")
 	configured := types.StringNull()
 
-	// When
+	//* When
 	got := valueOrEnv(configured, "MULTICA_WORKSPACE")
 
-	// Then
+	//* Then
 	if got != "from-env" {
 		t.Errorf("valueOrEnv(null) = %q, want %q", got, "from-env")
 	}
@@ -101,8 +102,8 @@ under `TF_ACC=1`. No test depends on another having run first; each sets its own
 Before committing a test, verify:
 
 - [ ] Every test is named `Test<Unit>_<Condition>_<Expectation>`; only a unit with no varying input omits the condition
-- [ ] Every test has `// Given`, `// When` and `// Then`, each alone on its line
-- [ ] `// When` holds exactly one call to the unit under test, its arguments names or literals
+- [ ] Every test has `//* Given`, `//* When` and `//* Then`, each alone on its line
+- [ ] `//* When` holds exactly one call to the unit under test, its arguments names or literals
 - [ ] No test exercises a second behaviour it also checks
 - [ ] No table of cases and no `t.Run` loop; each case is its own named test function
 - [ ] Failure messages state got and want; helpers call `t.Helper()`

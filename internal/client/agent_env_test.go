@@ -8,7 +8,7 @@ import (
 )
 
 func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
-	// Given
+	//* Given
 	var method, path string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		method, path = r.Method, r.URL.Path
@@ -16,10 +16,10 @@ func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
 	})
 	id := AgentID("a-1")
 
-	// When
+	//* When
 	env, err := c.Agents.Env(context.Background(), id)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("Agents.Env() error = %v, want nil", err)
 	}
@@ -32,7 +32,7 @@ func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
 }
 
 func TestAgentsSetEnv_WithNilMap_SendsEmptyObject(t *testing.T) {
-	// Given
+	//* Given
 	var method, body string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		method = r.Method
@@ -45,10 +45,10 @@ func TestAgentsSetEnv_WithNilMap_SendsEmptyObject(t *testing.T) {
 	})
 	var env map[string]string
 
-	// When
+	//* When
 	err := c.Agents.SetEnv(context.Background(), AgentID("a-1"), env)
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("Agents.SetEnv() error = %v, want nil", err)
 	}

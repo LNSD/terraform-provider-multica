@@ -7,13 +7,13 @@ import (
 )
 
 func TestUpstreamVersion_ComparedToMinimum_IsNotOlder(t *testing.T) {
-	// Given
+	//* Given
 	minimum := version.Must(version.NewVersion(MinimumServerVersion()))
 
-	// When
+	//* When
 	upstream, err := version.NewVersion(UpstreamVersion())
 
-	// Then
+	//* Then
 	if err != nil {
 		t.Fatalf("UpstreamVersion() = %q, want a semantic version", UpstreamVersion())
 	}
@@ -23,78 +23,78 @@ func TestUpstreamVersion_ComparedToMinimum_IsNotOlder(t *testing.T) {
 }
 
 func TestCheckServerVersion_WithEmptyVersion_ReturnsUnknown(t *testing.T) {
-	// Given
+	//* Given
 	serverVersion := ""
 
-	// When
+	//* When
 	got := CheckServerVersion(serverVersion)
 
-	// Then
+	//* Then
 	if got != CompatibilityUnknown {
 		t.Errorf("CheckServerVersion(%q) = %d, want CompatibilityUnknown", serverVersion, got)
 	}
 }
 
 func TestCheckServerVersion_WithDevBuild_ReturnsUnknown(t *testing.T) {
-	// Given
+	//* Given
 	serverVersion := "dev"
 
-	// When
+	//* When
 	got := CheckServerVersion(serverVersion)
 
-	// Then
+	//* Then
 	if got != CompatibilityUnknown {
 		t.Errorf("CheckServerVersion(%q) = %d, want CompatibilityUnknown", serverVersion, got)
 	}
 }
 
 func TestCheckServerVersion_BelowMinimum_ReturnsTooOld(t *testing.T) {
-	// Given
+	//* Given
 	serverVersion := "v0.1.0"
 
-	// When
+	//* When
 	got := CheckServerVersion(serverVersion)
 
-	// Then
+	//* Then
 	if got != CompatibilityTooOld {
 		t.Errorf("CheckServerVersion(%q) = %d, want CompatibilityTooOld", serverVersion, got)
 	}
 }
 
 func TestCheckServerVersion_AtMinimum_ReturnsSupported(t *testing.T) {
-	// Given
+	//* Given
 	serverVersion := MinimumServerVersion()
 
-	// When
+	//* When
 	got := CheckServerVersion(serverVersion)
 
-	// Then
+	//* Then
 	if got != CompatibilitySupported {
 		t.Errorf("CheckServerVersion(%q) = %d, want CompatibilitySupported", serverVersion, got)
 	}
 }
 
 func TestCheckServerVersion_AtUpstreamVersion_ReturnsSupported(t *testing.T) {
-	// Given
+	//* Given
 	serverVersion := UpstreamVersion()
 
-	// When
+	//* When
 	got := CheckServerVersion(serverVersion)
 
-	// Then
+	//* Then
 	if got != CompatibilitySupported {
 		t.Errorf("CheckServerVersion(%q) = %d, want CompatibilitySupported", serverVersion, got)
 	}
 }
 
 func TestCheckServerVersion_AboveUpstreamVersion_ReturnsNewer(t *testing.T) {
-	// Given
+	//* Given
 	serverVersion := "v99.0.0"
 
-	// When
+	//* When
 	got := CheckServerVersion(serverVersion)
 
-	// Then
+	//* Then
 	if got != CompatibilityNewer {
 		t.Errorf("CheckServerVersion(%q) = %d, want CompatibilityNewer", serverVersion, got)
 	}

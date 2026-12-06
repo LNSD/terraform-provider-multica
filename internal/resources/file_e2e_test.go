@@ -38,7 +38,7 @@ resource "multica_agent" "test" {
 }
 
 func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
-	// Given
+	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := fmt.Sprintf("tf-acc-file-%d", os.Getpid())
 	steps := []resource.TestStep{
@@ -78,13 +78,13 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 		},
 	}
 
-	// When
+	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
-	// Then
+	//* Then
 	// resource.Test has run every step's Check and failed t on a mismatch,
 	// and a plan after each step that was not empty.
 }
