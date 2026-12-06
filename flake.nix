@@ -36,13 +36,13 @@
             # Acceptance tests (TF_ACC=1) need a Terraform-compatible CLI.
             # Terraform itself is unfree (BSL) in nixpkgs, so use OpenTofu.
             pkgs.opentofu
-            # `just e2e` downloads the multica CLI release with curl.
+            # `just test-e2e` downloads the multica CLI release with curl.
             pkgs.curl
             # Agent-facing docs checks: `lorecraft check`.
             lorecraft
             lc
-            # Commit message lint (`just check-commit-msg`) and the Git hooks
-            # that run it on every commit (`just install-git-hooks`).
+            # Commit message lint (`just git-commit-msg-check`) and the Git hooks
+            # that run it on every commit (`just git-hooks-install`).
             pkgs.gitlint
             pkgs.pre-commit
           ];
@@ -61,8 +61,8 @@
             # Install the commit-msg and pre-push hooks on entry, so nobody
             # has to remember a manual step. Skipped outside a Git checkout.
             if git rev-parse --git-dir >/dev/null 2>&1; then
-              just install-git-hooks >/dev/null \
-                || echo "warning: Git hooks not installed; run 'just install-git-hooks'" >&2
+              just git-hooks-install >/dev/null \
+                || echo "warning: Git hooks not installed; run 'just git-hooks-install'" >&2
             fi
           '';
         };

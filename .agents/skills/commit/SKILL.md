@@ -1,7 +1,7 @@
 ---
 name: commit
 description: Write and validate conventional commit messages for terraform-provider-multica that record a change's intent and what it changes for the people and agents using the provider, rather than its diff. Use when the user says "commit", "git commit", "/commit", asks for help with a commit message, or requests to amend a commit. Researches the intent first — the conversation, the Multica issue the work closes, the series it belongs to — then applies a mechanical gate that rejects titles and bullets narrating the code, enforces package- and area-based scoping, and forbids AI attribution.
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git commit *) Bash(just check-commit-msg *) Bash(gh pr view *)
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git commit *) Bash(just git-commit-msg-check *) Bash(gh pr view *)
 ---
 
 # Git Commit Messages
@@ -403,8 +403,8 @@ automatically, remove it before the commit lands. The `commit-msg` hook rejects 
 
 ## The Mechanical Gate
 
-The `commit-msg` hook (installed by the Nix dev shell, or `just install-git-hooks`) runs gitlint with
-`.github/gitlint` on every commit, and CI runs `just check-commit-msg` over a pull request's commits. It
+The `commit-msg` hook (installed by the Nix dev shell, or `just git-hooks-install`) runs gitlint with
+`.github/gitlint` on every commit, and CI runs `just git-commit-msg-check` over a pull request's commits. It
 rejects:
 
 | Rule | Rejects |
@@ -421,7 +421,7 @@ rejects:
 Check a draft before committing it, or a branch before pushing:
 
 ```bash
-just check-commit-msg origin/main..HEAD
+just git-commit-msg-check origin/main..HEAD
 ```
 
 CI skips the check for Renovate's pull requests (a `renovate/*` branch opened by `renovate[bot]`),

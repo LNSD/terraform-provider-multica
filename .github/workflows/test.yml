@@ -1,15 +1,39 @@
-name: Test
+name: test
+
+# Every test suite, one job each:
+#
+# - unit: build, vet, unit tests, and the generated docs being current.
+# - acceptance: the acceptance tests (TF_ACC=1) under OpenTofu against a
+#   disposable Multica server (the backend release in
+#   internal/client/UPSTREAM_VERSION, with its PostgreSQL), fresh every run.
+# - e2e: the e2e suite (e2e/). Testcontainers starts a disposable Multica
+#   server on the runner's Docker, and the tests check its state through the
+#   upstream `multica` CLI.
+# - upstream-versions, upstream-contract: internal/client against the Multica
+#   server source of every supported release, the three newest release lines
+#   up to UPSTREAM_VERSION (see "Supported Multica versions" in AGENTS.md, and
+#   scripts/upstream-versions.sh). Fields that only newer releases have are
+#   marked //upstream:since in the client source.
+#
+# The weekly run checks only the upstream contract, against the newest Multica
+# release too. A failure there means upstream changed a field or handler the
+# client uses: fix the client, then bump UPSTREAM_VERSION.
 
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  unit:
+    # The weekly run checks only the upstream contract.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,3 +63,119 @@ jobs:
         run: |
           nix develop --command go generate ./...
           git diff --exit-code
+
+  acceptance:
+    # The weekly run checks only the upstream contract.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the Multica server
+        run: |
+          version="$(tr -d '[:space:]' < internal/client/UPSTREAM_VERSION)"
+          docker network create multica
+          docker run -d --name postgres --network multica \
+            -e POSTGRES_DB=multica -e POSTGRES_USER=multica -e POSTGRES_PASSWORD=multica \
+            pgvector/pgvector:pg17
+          # APP_ENV=test enables the fixed verification code used to sign in.
+          docker run -d --name backend --network multica -p 127.0.0.1:8080:8080 \
+            -e DATABASE_URL='postgres://multica:multica@postgres:5432/multica?sslmode=disable' \
+            -e JWT_SECRET="$(openssl rand -hex 32)" \
+            -e APP_ENV=test \
+            -e MULTICA_DEV_VERIFICATION_CODE=888888 \
+            "ghcr.io/multica-ai/multica-backend:$version"
+          for _ in $(seq 60); do
+            if curl -sf http://localhost:8080/healthz > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs backend
+          exit 1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'flake.lock') }}
+          restore-keys: go-${{ runner.os }}-
+      - name: Create the test workspace
+        # Keep only the variables: entering the dev shell also prints to stdout.
+        run: |
+          nix develop --command just test-acceptance-workspace http://localhost:8080 \
+            | grep '^MULTICA_' >> "$GITHUB_ENV"
+      - name: Run the acceptance tests
+        run: nix develop --command just test-acceptance -count=1
+      - name: Show the server log
+        if: failure()
+        run: docker logs backend
+
+  e2e:
+    # The weekly run checks only the upstream contract.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'flake.lock') }}
+          restore-keys: go-${{ runner.os }}-
+      - name: Run the e2e suite
+        run: nix develop --command just test-e2e
+
+  upstream-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.list.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: List the Multica releases to check
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "schedule" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+            versions="$(scripts/upstream-versions.sh --latest)"
+          else
+            versions="$(scripts/upstream-versions.sh)"
+          fi
+          echo "Checking against: $versions"
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+
+  upstream-contract:
+    needs: upstream-versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        multica: ${{ fromJSON(needs.upstream-versions.outputs.versions) }}
+    name: upstream-contract (multica ${{ matrix.multica }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: multica-ai/multica
+          ref: ${{ matrix.multica }}
+          path: upstream
+          sparse-checkout: server/internal/handler
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - name: Run the contract test
+        run: |
+          MULTICA_UPSTREAM_DIR="$PWD/upstream" MULTICA_UPSTREAM_VERSION="${{ matrix.multica }}" \
+            nix develop --command go test -count=1 ./internal/client -run UpstreamContract -v

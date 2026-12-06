@@ -29,5 +29,5 @@ jobs:
           restore-prefixes-first-match: nix-${{ runner.os }}-
       - name: Check commit messages
         run: >-
-          nix develop --command just check-commit-msg
+          nix develop --command just git-commit-msg-check
           "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"

@@ -1,7 +1,7 @@
 # gitlint configuration: the mechanical half of the `commit` skill's format.
 # See https://jorisroovers.com/gitlint/latest/configuration/
 # This config lives outside the default root path, so every gitlint command needs
-# `--config .github/gitlint`; `just check-commit-msg` and the commit-msg hook pass it.
+# `--config .github/gitlint`; `just git-commit-msg-check` and the commit-msg hook pass it.
 [general]
 contrib = contrib-title-conventional-commits,contrib-body-requires-signed-off-by
 # The repository's own rules: UC1 rejects AI attribution, UC2 a body off the
