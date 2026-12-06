@@ -1,6 +1,6 @@
 ---
 name: "tests-functions"
-description: "Inside a Go test function: Test<Unit>_<Condition>_<Expectation> names, mandatory //* Given, //* When, //* Then markers, one behaviour per test, one test function per case (no table-driven loops), got/want messages, and the sleep/network/order-dependence bans. Load when writing or reviewing a Go test, or naming one"
+description: "Inside a Go test function: Test<Unit>_<Condition>_<Expectation> names, mandatory //* Given, //* When, //* Then markers, one behaviour per test, one test function per case (no table-driven loops), got/want messages, and the sleep and order-dependence bans. Load when writing or reviewing a Go test, or naming one"
 type: "core"
 scope: "global"
 ---
@@ -92,9 +92,8 @@ when the rest of the test cannot run; otherwise `t.Errorf`, so every check repor
 
 ## 6. Forbidden: Sleeping, Real Network, Order Dependence
 
-No `time.Sleep` to wait for anything. No call to a server the test did not start: an HTTP client is tested
-against `httptest.NewServer`, and tests against a real Multica server are acceptance tests that run only
-under `TF_ACC=1`. No test depends on another having run first; each sets its own environment with
+No `time.Sleep` to wait for anything. Which tests may reach a server, and when they run, is
+[tests-organization](tests-organization.md). No test depends on another having run first; each sets its own environment with
 `t.Setenv` and its own files with `t.TempDir`.
 
 ## Checklist
@@ -107,10 +106,11 @@ Before committing a test, verify:
 - [ ] No test exercises a second behaviour it also checks
 - [ ] No table of cases and no `t.Run` loop; each case is its own named test function
 - [ ] Failure messages state got and want; helpers call `t.Helper()`
-- [ ] No `time.Sleep`, no real network outside `TF_ACC=1`, no dependence on test order
+- [ ] No `time.Sleep`, no server beyond what tests-organization allows for the test's kind, no dependence on test order
 
 ## References
 
+- [tests-organization](tests-organization.md) - Related: Which tests may reach a server, and when they run
 - [principle-readability](principle-readability.md) - Foundation: A test is read top to bottom like any code
 
 ## External References

@@ -41,17 +41,18 @@ type Agent struct {
 ## 3. One File per Resource or Data Source
 
 Each resource lives in `internal/resources/<name>.go` and each data source in
-`internal/datasources/<name>.go`, holding its type, model, schema and CRUD methods. Its tests sit beside it
-in `<name>_test.go`.
+`internal/datasources/<name>.go`, holding its type, model, schema and CRUD methods. Its tests sit beside it, in the
+files [tests-organization](tests-organization.md) names for each kind of test.
 
 ## Checklist
 
 - [ ] New packages live under `internal/` with a short, meaningful lowercase name
 - [ ] No package imports one above it in the provider → resources → client chain
 - [ ] `internal/client` imports nothing from the Terraform framework
-- [ ] One file per resource or data source, tests beside it
+- [ ] One file per resource or data source, tests beside it as tests-organization names them
 
 ## References
 
 - [go-imports](go-imports.md) - Related: Owns how the imports themselves are written
+- [tests-organization](tests-organization.md) - Related: Owns where each kind of test lives
 - [principle-readability](principle-readability.md) - Foundation: A layout a newcomer can predict

@@ -1,12 +1,17 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -29,15 +34,15 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	steps := []resource.TestStep{
 		{
 			Config: reposConfig("first"),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_repos.test", "id", os.Getenv("MULTICA_WORKSPACE")),
-				resource.TestCheckResourceAttr("multica_repos.test", "repos.#", "2"),
-				resource.TestCheckResourceAttr("multica_repos.test", "repos.1.description", ""),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv("MULTICA_WORKSPACE"))),
+				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
+				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("description"), knownvalue.StringExact("")),
+			},
 		},
 		{
-			Config: reposConfig("second"),
-			Check:  resource.TestCheckResourceAttr("multica_repos.test", "repos.0.description", "second"),
+			Config:            reposConfig("second"),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("description"), knownvalue.StringExact("second"))},
 		},
 		{
 			ResourceName:      "multica_repos.test",
@@ -49,11 +54,12 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkWorkspaceReposCleared,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
 
 // setWorkspaceRepos registers repos with the test workspace outside
@@ -107,20 +113,38 @@ func TestAccRepos_CreateOverExistingRepos_RefusesThenImportKeepsThem(t *testing.
 		// dependency lock file.
 		{
 			Config: reposImportExistingConfig(os.Getenv("MULTICA_WORKSPACE"), existingURL, addedURL),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_repos.test", "repos.#", "2"),
-				resource.TestCheckResourceAttr("multica_repos.test", "repos.0.url", existingURL),
-				resource.TestCheckResourceAttr("multica_repos.test", "repos.1.url", addedURL),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
+				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("url"), knownvalue.StringExact(existingURL)),
+				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("url"), knownvalue.StringExact(addedURL)),
+			},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkWorkspaceReposCleared,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
+}
+
+// checkWorkspaceReposCleared fails unless the workspace has no repositories,
+// which is what destroying multica_repos leaves.
+func checkWorkspaceReposCleared(_ *terraform.State) error {
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		return err
+	}
+	workspace, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
+	if err != nil {
+		return err
+	}
+	if len(workspace.Repos) != 0 {
+		return fmt.Errorf("workspace repos after destroy = %d, want 0", len(workspace.Repos))
+	}
+	return nil
 }

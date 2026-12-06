@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -36,14 +38,14 @@ resource "multica_runtime_profile" "test" {
   daemon_id    = data.multica_runtime.machine.daemon_id
 }
 `, name),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("multica_runtime_profile.test", "id"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "daemon_id", "acceptance"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "protocol_family", "claude"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "enabled", "true"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "description", ""),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "fixed_args.#", "0"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("daemon_id"), knownvalue.StringExact("acceptance")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("protocol_family"), knownvalue.StringExact("claude")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(0)),
+			},
 		},
 		{
 			Config: runtimeProfileMachine + fmt.Sprintf(`
@@ -62,14 +64,14 @@ resource "multica_runtime_profile" "test" {
 					plancheck.ExpectResourceAction("multica_runtime_profile.test", plancheck.ResourceActionUpdate),
 				},
 			},
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "display_name", name+"-renamed"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "command_name", "claude-wrapper"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "description", "terraform acceptance test"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "fixed_args.#", "2"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "fixed_args.1", "--model=sonnet"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "enabled", "false"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("display_name"), knownvalue.StringExact(name+"-renamed")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("command_name"), knownvalue.StringExact("claude-wrapper")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(2)),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args").AtSliceIndex(1), knownvalue.StringExact("--model=sonnet")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)),
+			},
 		},
 		{
 			ResourceName:      "multica_runtime_profile.test",
@@ -86,23 +88,23 @@ resource "multica_runtime_profile" "test" {
   daemon_id    = data.multica_runtime.machine.daemon_id
 }
 `, name),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "description", ""),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "fixed_args.#", "0"),
-				resource.TestCheckResourceAttr("multica_runtime_profile.test", "enabled", "true"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(0)),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)),
+			},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkRuntimeProfilesDestroyed,
+		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
+	// resource.Test has run every step's state checks and CheckDestroy, and failed t
 	// on a mismatch.
 }
 
@@ -121,9 +123,8 @@ resource "multica_runtime_profile" "test" {
 	steps := []resource.TestStep{
 		{
 			Config: config,
-			Check: func(s *terraform.State) error {
-				firstID = s.RootModule().Resources["multica_runtime_profile.test"].Primary.ID
-				return nil
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("id"), captureString{&firstID}),
 			},
 		},
 		{
@@ -145,6 +146,7 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
 		Steps:                    steps,
 	})
 
@@ -174,6 +176,7 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
 		Steps:                    steps,
 	})
 
@@ -195,25 +198,8 @@ func runtimeProfilesClient(t *testing.T) *client.RuntimeProfilesService {
 	return multicaClient.RuntimeProfiles
 }
 
-// checkRuntimeProfilesDestroyed fails unless every profile in s is gone from
-// Multica.
-func checkRuntimeProfilesDestroyed(s *terraform.State) error {
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
-	if err != nil {
-		return err
-	}
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "multica_runtime_profile" {
-			continue
-		}
-		_, err := multicaClient.RuntimeProfiles.Get(context.Background(), client.RuntimeProfileID(rs.Primary.ID))
-		if !client.IsNotFound(err) {
-			return fmt.Errorf("runtime profile %s still exists (err = %v)", rs.Primary.ID, err)
-		}
-	}
-	return nil
+// getRuntimeProfile is the lookup checkDestroyed runs for multica_runtime_profile.
+func getRuntimeProfile(ctx context.Context, c *client.Client, id string) error {
+	_, err := c.RuntimeProfiles.Get(ctx, client.RuntimeProfileID(id))
+	return err
 }

@@ -1,12 +1,18 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 // Two 1x1 PNG images, one black and one white.
@@ -48,11 +54,11 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 				agentName:     name,
 				contentBase64: blackPixelPNG,
 			}),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("multica_file.avatar", "id"),
-				resource.TestCheckResourceAttr("multica_file.avatar", "content_type", "image/png"),
-				resource.TestCheckResourceAttrPair("multica_agent.test", "avatar_url", "multica_file.avatar", "url"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_file.avatar", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("multica_file.avatar", tfjsonpath.New("content_type"), knownvalue.StringExact("image/png")),
+				statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()),
+			},
 		},
 		{
 			// New content uploads a new file and points the agent at it.
@@ -66,7 +72,7 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 					plancheck.ExpectResourceAction("multica_file.avatar", plancheck.ResourceActionDestroyBeforeCreate),
 				},
 			},
-			Check: resource.TestCheckResourceAttrPair("multica_agent.test", "avatar_url", "multica_file.avatar", "url"),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame())},
 		},
 		{
 			// The server does not return the content, so the import has none
@@ -81,10 +87,17 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_file", getFile),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch,
+	// resource.Test has run every step's state checks and failed t on a mismatch,
 	// and a plan after each step that was not empty.
+}
+
+// getFile is the lookup checkDestroyed runs for multica_file.
+func getFile(ctx context.Context, c *client.Client, id string) error {
+	_, err := c.Files.Get(ctx, client.FileID(id))
+	return err
 }

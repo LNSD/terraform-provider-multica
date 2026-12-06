@@ -5,9 +5,12 @@ import (
 	"os"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -70,52 +73,53 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 	steps := []resource.TestStep{
 		{
 			Config: config(privatePermission),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_agent.test", "permission_mode", "private"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.#", "0"),
-				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "private"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(0)),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+			},
 		},
 		importStep,
 		{
 			Config: config(workspacePermission),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_agent.test", "permission_mode", "public_to"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.#", "1"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.0.type", "workspace"),
-				resource.TestCheckNoResourceAttr("multica_agent.test", "invocation_targets.0.id"),
-				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "workspace"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("workspace")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+			},
 		},
 		importStep,
 		{
 			Config: config(memberPermission),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_agent.test", "permission_mode", "public_to"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.#", "1"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.0.type", "member"),
-				resource.TestCheckResourceAttrPair("multica_agent.test", "invocation_targets.0.id", "data.multica_member.owner", "user_id"),
-				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "private"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
+				statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+			},
 		},
 		importStep,
 		{
 			Config: config(privatePermission),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_agent.test", "permission_mode", "private"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.#", "0"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(0)),
+			},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
 
 func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *testing.T) {
@@ -127,23 +131,22 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 	steps := []resource.TestStep{
 		{
 			Config: agentPermissionConfig(runtimeID, name, email, "first", ""),
-			Check: func(s *terraform.State) error {
-				agentID = s.RootModule().Resources["multica_agent.test"].Primary.ID
-				ownerID = s.RootModule().Resources["data.multica_member.owner"].Primary.Attributes["user_id"]
-				return nil
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("id"), captureString{&agentID}),
+				statecheck.ExpectKnownValue("data.multica_member.owner", tfjsonpath.New("user_id"), captureString{&ownerID}),
 			},
 		},
 		{
 			// A member allow-list set in the UI, then an unrelated change.
 			PreConfig: func() { setAgentPermission(t, agentID, ownerID) },
 			Config:    agentPermissionConfig(runtimeID, name, email, "second", ""),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_agent.test", "description", "second"),
-				resource.TestCheckResourceAttr("multica_agent.test", "permission_mode", "public_to"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.#", "1"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.0.type", "member"),
-				resource.TestCheckResourceAttrPair("multica_agent.test", "invocation_targets.0.id", "data.multica_member.owner", "user_id"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("description"), knownvalue.StringExact("second")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
+				statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
+			},
 		},
 		{
 			// The allow-list reads back as visibility "private", yet setting
@@ -155,22 +158,23 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 					plancheck.ExpectResourceAction("multica_agent.test", plancheck.ResourceActionUpdate),
 				},
 			},
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_agent.test", "visibility", "private"),
-				resource.TestCheckResourceAttr("multica_agent.test", "permission_mode", "private"),
-				resource.TestCheckResourceAttr("multica_agent.test", "invocation_targets.#", "0"),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(0)),
+			},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
 
 // setAgentPermission lets only the given member invoke the agent, set
