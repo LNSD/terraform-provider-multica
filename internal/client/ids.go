@@ -53,3 +53,9 @@ type RuntimeProfileID string
 // DaemonID identifies a machine running a Multica daemon. It is chosen by the
 // daemon, not a UUID.
 type DaemonID string
+
+// DocID identifies a knowledge-base doc.
+type DocID string
+
+// DocFolderID identifies a knowledge-base folder.
+type DocFolderID string

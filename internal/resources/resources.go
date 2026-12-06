@@ -99,3 +99,12 @@ func avatarURLValue(current types.String, server *string) types.String {
 	}
 	return types.StringValue(*server)
 }
+
+// docFolderIDPointer is the folder ID value holds, nil when it is null.
+func docFolderIDPointer(value types.String) *client.DocFolderID {
+	if value.IsNull() {
+		return nil
+	}
+	id := client.DocFolderID(value.ValueString())
+	return &id
+}
