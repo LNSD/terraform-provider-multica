@@ -84,7 +84,7 @@ func (r *agentResource) Metadata(_ context.Context, req resource.MetadataRequest
 
 func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "An AI agent in the Multica workspace. Destroying the resource archives the agent: Multica has no hard delete for agents.",
+		Description: "An AI agent in the Multica workspace. Destroying the resource archives the agent, and Multica cancels the agent's pending and running tasks. Multica has no hard delete for agents.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "UUID of the agent. Also the import ID.",
@@ -452,6 +452,14 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	id := client.AgentID(state.ID.ValueString())
 
+	// The update takes up to three writes. When one fails after another
+	// succeeded, state is saved with what the server now holds, so the next
+	// plan shows only what is left to do. written tracks that.
+	written := state
+	saveWritten := func() {
+		resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+	}
+
 	// The skill bindings have their own endpoint, which replaces them all.
 	// Their order around the update matters when the runtime changes: a
 	// runtime without skill support (Qoder Cloud) refuses an agent that has
@@ -464,6 +472,7 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		if resp.Diagnostics.HasError() {
 			return
 		}
+		written.SkillIDs = plan.SkillIDs
 	}
 
 	agent, err := r.client.Agents.Update(ctx, id, request)
@@ -472,14 +481,29 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 			"Unable to update agent",
 			fmt.Sprintf("Updating agent %q in Multica failed: %s. Only the agent's owner or a workspace admin may update it.", id, err),
 		)
+		saveWritten()
 		return
+	}
+
+	// applyAgent keeps these planned values when the response means the
+	// same or redacts them; every other attribute comes from the response.
+	written.AvatarURL = plan.AvatarURL
+	written.CustomArgs = plan.CustomArgs
+	written.McpConfig = plan.McpConfig
+	resp.Diagnostics.Append(applyAgent(ctx, &written, agent)...)
+	if request.Permission != nil {
+		checkPermissionApplied(plan, written, id, &resp.Diagnostics)
 	}
 
 	// The env has its own endpoint, which replaces every variable at once.
 	if !plan.CustomEnv.Equal(state.CustomEnv) {
+		// Each write is judged by its own diagnostics: a permission the
+		// server ignored is already reported, and must not stop the rest.
 		var customEnv map[string]string
-		resp.Diagnostics.Append(plan.CustomEnv.ElementsAs(ctx, &customEnv, false)...)
-		if resp.Diagnostics.HasError() {
+		envDiags := plan.CustomEnv.ElementsAs(ctx, &customEnv, false)
+		resp.Diagnostics.Append(envDiags...)
+		if envDiags.HasError() {
+			saveWritten()
 			return
 		}
 		if err := r.client.Agents.SetEnv(ctx, id, customEnv); err != nil {
@@ -487,28 +511,23 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 				"Unable to update agent environment",
 				fmt.Sprintf("Setting the environment variables of agent %q failed: %s. Only the agent's owner or a workspace admin may set them.", id, err),
 			)
+			saveWritten()
 			return
 		}
-	}
-
-	plannedSkillIDs := plan.SkillIDs
-	plannedAgent := plan
-	plan.ID = state.ID
-	resp.Diagnostics.Append(applyAgent(ctx, &plan, agent)...)
-	if request.Permission != nil {
-		checkPermissionApplied(plannedAgent, plan, id, &resp.Diagnostics)
+		written.CustomEnv = plan.CustomEnv
 	}
 
 	if skillsChanged && !clearingSkills {
-		resp.Diagnostics.Append(r.setSkills(ctx, id, plannedSkillIDs)...)
-		if resp.Diagnostics.HasError() {
+		skillDiags := r.setSkills(ctx, id, plan.SkillIDs)
+		resp.Diagnostics.Append(skillDiags...)
+		if skillDiags.HasError() {
+			saveWritten()
 			return
 		}
-		// The agent returned by the update predates the new bindings.
-		plan.SkillIDs = plannedSkillIDs
+		written.SkillIDs = plan.SkillIDs
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	saveWritten()
 }
 
 // setSkills replaces the agent's skill bindings with skillIDs.
