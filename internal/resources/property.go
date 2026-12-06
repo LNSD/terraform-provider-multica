@@ -95,7 +95,7 @@ func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Required:    true,
 			},
 			"type": schema.StringAttribute{
-				Description: "Value type: `" + strings.Join(propertyTypes, "`, `") + "`. Changing it replaces the property.",
+				Description: "Value type: `" + strings.Join(propertyTypes, "`, `") + "`. Changing it replaces the property, which also needs a new `name`: the archived property keeps the old one.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -169,6 +169,14 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 		)
 	}
 
+	if isKnown(config.Icon) && hasSurroundingSpace(config.Icon.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("icon"),
+			"Invalid property icon",
+			fmt.Sprintf("The icon %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", config.Icon.ValueString()),
+		)
+	}
+
 	if isKnown(config.Type) {
 		propertyType := config.Type.ValueString()
 		switch {
@@ -229,7 +237,7 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 			}
 			seen[strings.ToLower(name)] = true
 		}
-		if isKnown(option.Color) && !labelColorPattern.MatchString(option.Color.ValueString()) {
+		if isKnown(option.Color) && !hexColorPattern.MatchString(option.Color.ValueString()) {
 			resp.Diagnostics.AddAttributeError(
 				optionPath.AtName("color"),
 				"Invalid option color",
@@ -251,7 +259,21 @@ func (r *propertyResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	var plan, state propertyModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() || !isKnown(plan.Options) || !isKnown(state.Options) {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// A type change replaces the property, but the archived old one keeps its
+	// name, so the new one under the same name would be refused at apply.
+	if isKnown(plan.Type) && isKnown(plan.Name) && plan.Type.ValueString() != state.Type.ValueString() &&
+		strings.EqualFold(plan.Name.ValueString(), state.Name.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("type"),
+			"Property type cannot change under the same name",
+			fmt.Sprintf("Changing the type replaces the property, and the archived property %q keeps its name, so Multica would refuse the replacement. Give the replacement a different name.", state.Name.ValueString()),
+		)
+		return
+	}
+	if !isKnown(plan.Options) || !isKnown(state.Options) {
 		return
 	}
 
@@ -370,8 +392,7 @@ func (r *propertyResource) Update(ctx context.Context, req resource.UpdateReques
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to update property",
-			fmt.Sprintf("Updating property %q in Multica failed: %s. Multica refuses to remove or rename an option while an issue uses it; "+
-				"clear those issue values first.", id, err),
+			fmt.Sprintf("Updating property %q in Multica failed: %s.", id, err),
 		)
 		return
 	}

@@ -3,7 +3,6 @@ package resources
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -15,11 +14,6 @@ import (
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
-
-// labelColorPattern is the form the server stores a color in. The server
-// also accepts upper case and a missing "#", but returns the normalised form,
-// so any other spelling would show a change on every plan.
-var labelColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 var (
 	_ resource.ResourceWithConfigure      = &labelResource{}
@@ -129,7 +123,7 @@ func (r *labelResource) ValidateConfig(ctx context.Context, req resource.Validat
 		)
 	}
 
-	if isKnown(config.Color) && !labelColorPattern.MatchString(config.Color.ValueString()) {
+	if isKnown(config.Color) && !hexColorPattern.MatchString(config.Color.ValueString()) {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("color"),
 			"Invalid label color",
