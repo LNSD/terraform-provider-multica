@@ -43,3 +43,6 @@ type AutopilotID string
 
 // PropertyID identifies a custom issue property definition.
 type PropertyID string
+
+// IssueStatusID identifies an issue status in the workspace catalog.
+type IssueStatusID string

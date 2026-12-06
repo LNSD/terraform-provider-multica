@@ -24,6 +24,9 @@ type APIError struct {
 	Message string
 	// Code is the server's optional machine-readable "code" field.
 	Code string
+	// Workflows names every workflow that blocked the request, which the
+	// "issue_status_in_workflow" conflict sends while Message names only one.
+	Workflows []string
 }
 
 // Error describes the failed request and the server's message.
@@ -32,6 +35,9 @@ func (e *APIError) Error() string {
 	if e.Message != "" {
 		text += ": " + e.Message
 	}
+	if len(e.Workflows) > 0 {
+		text += " (workflows using it: " + strings.Join(e.Workflows, ", ") + ")"
+	}
 	return text
 }
 
@@ -39,12 +45,14 @@ func newAPIError(method, path string, statusCode int, body []byte) *APIError {
 	apiError := &APIError{Method: method, Path: path, StatusCode: statusCode}
 
 	var payload struct {
-		Error string `json:"error"`
-		Code  string `json:"code"`
+		Error     string   `json:"error"`
+		Code      string   `json:"code"`
+		Workflows []string `json:"workflows"`
 	}
 	if err := json.Unmarshal(body, &payload); err == nil && payload.Error != "" {
 		apiError.Message = payload.Error
 		apiError.Code = payload.Code
+		apiError.Workflows = payload.Workflows
 	} else {
 		apiError.Message = strings.TrimSpace(string(body))
 	}
