@@ -95,7 +95,7 @@ may break the API.
   the oldest supported line.
 - `scripts/upstream-versions.sh` derives the supported releases from that
   policy and fails if `MINIMUM_SERVER_VERSION` is out of step.
-- CI (`upstream-contract` workflow) checks the client against every supported
+- CI (`test` workflow, `upstream-contract` job) checks the client against every supported
   release, and weekly against the newest Multica release.
 - To move to a new Multica release: bump `UPSTREAM_VERSION`, fix what the
   contract test reports, then set `MINIMUM_SERVER_VERSION` to what the script
@@ -109,15 +109,15 @@ may break the API.
 ## Checks
 
 - Run `lorecraft check` (or `lc check`) after changing anything under `docs/__meta__/`,
-  `docs/code/`, or `.agents/skills/`. CI runs it in the Docs workflow.
+  `docs/code/`, or `.agents/skills/`. CI runs it in the `docs` workflow.
 - Run `go build ./...`, `go vet ./...`, and `go test ./...` before you finish.
-  Acceptance tests (`TF_ACC=1`) need a running Multica server. CI (`acceptance`
-  workflow) starts a disposable one and prepares it with
-  `just testacc-workspace`.
-- `just e2e` runs the e2e suite in `e2e/` (build tag `e2e`). It starts its own
+  Acceptance tests (`TF_ACC=1`) need a running Multica server. CI (`test`
+  workflow, `acceptance` job) starts a disposable one and prepares it with
+  `just test-acceptance-workspace`.
+- `just test-e2e` runs the e2e suite in `e2e/` (build tag `e2e`). It starts its own
   Multica server with Testcontainers, so it needs Docker, and checks the
   server's state through the upstream `multica` CLI, wrapped in
-  `e2e/multicacli`. CI runs it in the `E2E` workflow.
+  `e2e/multicacli`. CI runs it in the `test` workflow, `e2e` job.
 - Regenerate docs with `go generate ./...` after you change a schema.
 
 ## Work tracking
@@ -151,15 +151,15 @@ every commit message. Entering the dev shell (`nix develop` or `direnv allow`)
 installs the Git hooks from `.github/pre-commit-config.yaml`:
 
 - `commit-msg`: gitlint rejects a message that breaks the format.
-- `pre-push`: `just fmt-check` and `just vet` on Go changes.
+- `pre-push`: `just go-fmt-check` and `just go-vet` on Go changes.
 
 Related `just` recipes (`just` lists them all):
 
-- `just install-git-hooks` / `just remove-git-hooks`: install or remove the hooks.
-- `just run-git-hooks`: run every hook over every file.
-- `just check-commit-msg origin/main..HEAD`: lint the messages in a range.
+- `just git-hooks-install` / `just git-hooks-remove`: install or remove the hooks.
+- `just git-hooks-run`: run every hook over every file.
+- `just git-commit-msg-check origin/main..HEAD`: lint the messages in a range.
 
-CI runs `just check-commit-msg` over a pull request's commits (the `commits`
+CI runs `just git-commit-msg-check` over a pull request's commits (the `commits`
 workflow, job `fmt-check`, in `.github/workflows/commits.yml`). The job is skipped for
 Renovate's pull requests (a `renovate/*` branch opened by `renovate[bot]`):
 Renovate writes its own messages, and a skipped job passes the required check.

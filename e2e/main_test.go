@@ -4,7 +4,7 @@
 // disposable Multica server and checks the result through the upstream
 // `multica` CLI, never through the provider's own client.
 //
-// Run it with `just e2e`. It needs Docker, and MULTICA_E2E_CLI set to a
+// Run it with `just test-e2e`. It needs Docker, and MULTICA_E2E_CLI set to a
 // `multica` binary of the release in internal/client/UPSTREAM_VERSION.
 package e2e
 
@@ -48,7 +48,7 @@ func run(m *testing.M) int {
 
 	cliPath := os.Getenv("MULTICA_E2E_CLI")
 	if cliPath == "" {
-		fmt.Fprintln(os.Stderr, "MULTICA_E2E_CLI is not set; run the suite with `just e2e`")
+		fmt.Fprintln(os.Stderr, "MULTICA_E2E_CLI is not set; run the suite with `just test-e2e`")
 		return 1
 	}
 

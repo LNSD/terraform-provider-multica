@@ -7,22 +7,22 @@ default:
 
 # Build every package (go build)
 [group: 'build']
-build *EXTRA_FLAGS:
+go-build *EXTRA_FLAGS:
     go build ./... {{EXTRA_FLAGS}}
 
 # Install the provider binary into GOBIN (go install)
 [group: 'build']
-install:
+go-install:
     go install .
 
 # Run the unit tests (go test)
 [group: 'test']
-test *EXTRA_FLAGS:
+test-unit *EXTRA_FLAGS:
     go test ./... {{EXTRA_FLAGS}}
 
 # Run the acceptance tests; needs a running Multica server and MULTICA_* variables set
 [group: 'test']
-testacc *EXTRA_FLAGS:
+test-acceptance *EXTRA_FLAGS:
     TF_ACC=1 go test ./... -v -timeout 120m {{EXTRA_FLAGS}}
 
 # Prepare a fresh Multica server for the acceptance tests and print the MULTICA_*
@@ -31,7 +31,7 @@ testacc *EXTRA_FLAGS:
 # is registered the way a daemon registers one; no daemon runs, so the tests can
 # create agents on it but never execute a task. Needs curl and jq.
 [group: 'test']
-testacc-workspace SERVER_URL:
+test-acceptance-workspace SERVER_URL:
     #!/usr/bin/env bash
     set -euo pipefail
     server="{{SERVER_URL}}"
@@ -73,7 +73,7 @@ testacc-workspace SERVER_URL:
 # CLI release matching internal/client/UPSTREAM_VERSION is downloaded once into
 # .cache/, checked against the release's checksums. Needs curl and sha256sum.
 [group: 'test']
-e2e *EXTRA_FLAGS:
+test-e2e *EXTRA_FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
     version="$(tr -d '[:space:]' < internal/client/UPSTREAM_VERSION)"
@@ -98,38 +98,36 @@ e2e *EXTRA_FLAGS:
 
 # Regenerate the Registry docs (go generate)
 [group: 'build']
-generate:
+go-generate:
     go generate ./...
 
 
 ## Code formatting and linting
 
-alias format := fmt
 
 # Format Go code (gofmt -s)
 [group: 'format']
-fmt:
+go-fmt:
     @echo "✨ Formatting code..."
     gofmt -s -w .
 
-alias format-check := fmt-check
 
 # Check formatting without writing, listing the files gofmt would change
 [group: 'format']
-fmt-check:
+go-fmt-check:
     #!/usr/bin/env bash
     set -e # Exit on error
     echo "✨ Checking formatting..."
     unformatted="$(gofmt -s -l .)"
     if [ -n "$unformatted" ]; then
-        >&2 echo "Not gofmt-clean (run 'just fmt'):"
+        >&2 echo "Not gofmt-clean (run 'just go-fmt'):"
         >&2 echo "$unformatted"
         exit 1
     fi
 
 # Vet Go code (go vet)
 [group: 'check']
-vet:
+go-vet:
     @echo "🔍 Vetting code..."
     go vet ./...
 
@@ -140,7 +138,7 @@ GITLINT_CONFIG := ".github/gitlint"
 
 # Lint the messages of the commits in a range against the commit format (gitlint)
 [group: 'commits']
-check-commit-msg RANGE="origin/main..HEAD" *EXTRA_FLAGS:
+git-commit-msg-check RANGE="origin/main..HEAD" *EXTRA_FLAGS:
     @echo "📝 Checking commit messages..."
     gitlint --config {{GITLINT_CONFIG}} --commits {{RANGE}} {{EXTRA_FLAGS}}
 
@@ -152,15 +150,15 @@ PRECOMMIT_DEFAULT_HOOKS := "commit-msg pre-push"
 
 # Install Git hooks; the Nix dev shell runs this on entry
 [group: 'misc']
-install-git-hooks HOOKS=PRECOMMIT_DEFAULT_HOOKS:
+git-hooks-install HOOKS=PRECOMMIT_DEFAULT_HOOKS:
     pre-commit install --config {{PRECOMMIT_CONFIG}} {{replace_regex(HOOKS, "\\s*([a-z-]+)\\s*", "--hook-type $1 ")}}
 
 # Run the Git hooks over every file, without committing
 [group: 'misc']
-run-git-hooks *EXTRA_FLAGS:
+git-hooks-run *EXTRA_FLAGS:
     pre-commit run --config {{PRECOMMIT_CONFIG}} --all-files --hook-stage manual {{EXTRA_FLAGS}}
 
 # Remove Git hooks
 [group: 'misc']
-remove-git-hooks HOOKS=PRECOMMIT_DEFAULT_HOOKS:
+git-hooks-remove HOOKS=PRECOMMIT_DEFAULT_HOOKS:
     pre-commit uninstall --config {{PRECOMMIT_CONFIG}} {{replace_regex(HOOKS, "\\s*([a-z-]+)\\s*", "--hook-type $1 ")}}

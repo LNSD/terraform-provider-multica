@@ -9,7 +9,7 @@ scope: "global"
 
 ## 1. gofmt and go vet Are the Law
 
-Every `.go` file is formatted by `gofmt` (`just fmt`), and `go vet ./...` reports nothing. Nobody argues
+Every `.go` file is formatted by `gofmt` (`just go-fmt`), and `go vet ./...` reports nothing. Nobody argues
 style that `gofmt` decides, and no code is hand-aligned in a way `gofmt` would undo.
 
 ## 2. Return Early, Keep the Happy Path Left
