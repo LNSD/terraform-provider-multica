@@ -123,6 +123,7 @@ func (p *multicaProvider) Configure(ctx context.Context, req provider.ConfigureR
 func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		resources.NewAgentResource,
+		resources.NewAgentMCPServerResource,
 		resources.NewAutopilotResource,
 		resources.NewFileResource,
 		resources.NewIssueStatusResource,
@@ -130,6 +131,7 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewDocResource,
 		resources.NewDocFolderResource,
 		resources.NewLabelResource,
+		resources.NewMCPServerResource,
 		resources.NewPropertyResource,
 		resources.NewProjectResource,
 		resources.NewReposResource,
