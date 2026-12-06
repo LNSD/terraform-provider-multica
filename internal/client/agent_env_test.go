@@ -16,11 +16,11 @@ func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
 	id := AgentID("a-1")
 
 	//* When
-	env, err := c.Agents.Env(t.Context(), id)
+	env, err := c.Agents.GetEnv(t.Context(), id)
 
 	//* Then
 	if err != nil {
-		t.Fatalf("Agents.Env() error = %v, want nil", err)
+		t.Fatalf("Agents.GetEnv() error = %v, want nil", err)
 	}
 	if method != http.MethodGet || path != "/api/agents/a-1/env" {
 		t.Errorf("request = %s %s, want GET /api/agents/a-1/env", method, path)

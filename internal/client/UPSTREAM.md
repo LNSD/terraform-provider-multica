@@ -7,7 +7,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 
 | Client | Kind | Upstream |
 |---|---|---|
-| `AgentsService.Env` (agent_env.go) | handler | [`GetAgentEnv`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L141) |
+| `AgentsService.GetEnv` (agent_env.go) | handler | [`GetAgentEnv`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L141) |
 | `AgentsService.SetEnv` (agent_env.go) | handler | [`UpdateAgentEnv`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L194) |
 | `agentEnvJSON` (agent_env.go) | type | [`AgentEnvResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L42) |
 | `agentEnvJSON` (agent_env.go) | type | [`UpdateAgentEnvRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent_env.go#L50) |
@@ -80,7 +80,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `UpdateRuntimeProfileRequest` (runtime_profiles.go) | type | [`updateRuntimeProfileRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L310) |
 | `Runtime` (runtimes.go) | type | [`AgentRuntimeResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L28) |
 | `RuntimesService.List` (runtimes.go) | handler | [`ListAgentRuntimes`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L1322) |
-| `Client.ServerVersion` (server_config.go) | handler | [`GetConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/config.go#L135) |
+| `Client.GetServerVersion` (server_config.go) | handler | [`GetConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/config.go#L135) |
 | `CreateSkillRequest` (skills.go) | type | [`CreateSkillRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L292) |
 | `Skill` (skills.go) | type | [`SkillResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L58) |
 | `SkillFile` (skills.go) | type | [`SkillFileResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L107) |

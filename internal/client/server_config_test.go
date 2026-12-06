@@ -14,14 +14,14 @@ func TestServerVersion_WhenServerReportsVersion_ReturnsIt(t *testing.T) {
 	})
 
 	//* When
-	got, err := c.ServerVersion(t.Context())
+	got, err := c.GetServerVersion(t.Context())
 
 	//* Then
 	if err != nil {
-		t.Fatalf("ServerVersion() error = %v, want nil", err)
+		t.Fatalf("GetServerVersion() error = %v, want nil", err)
 	}
 	if got != "v0.14.1" {
-		t.Errorf("ServerVersion() = %q, want %q", got, "v0.14.1")
+		t.Errorf("GetServerVersion() = %q, want %q", got, "v0.14.1")
 	}
 	if path != "/api/config" {
 		t.Errorf("path = %q, want %q", path, "/api/config")

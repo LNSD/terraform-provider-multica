@@ -17,14 +17,14 @@ type agentEnvJSON struct {
 	CustomEnv map[string]string `json:"custom_env"`
 }
 
-// Env returns the agent's environment variables in plain text. Values are
+// GetEnv returns the agent's environment variables in plain text. Values are
 // secrets. Only the agent's owner or a workspace admin may read them, and
 // the server records every read in the workspace audit log.
 //
 // GET /api/agents/{id}/env
 //
 //upstream:handler GetAgentEnv
-func (s *AgentsService) Env(ctx context.Context, id AgentID) (map[string]string, error) {
+func (s *AgentsService) GetEnv(ctx context.Context, id AgentID) (map[string]string, error) {
 	var body agentEnvJSON
 	if err := s.client.do(ctx, http.MethodGet, agentPath(id)+"/env", nil, &body); err != nil {
 		return nil, fmt.Errorf("get env of agent %q: %w", id, err)
