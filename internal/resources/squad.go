@@ -51,6 +51,7 @@ type squadModel struct {
 	Instructions types.String `tfsdk:"instructions"`
 	HandoffMode  types.String `tfsdk:"handoff_mode"`
 	LeaderID     types.String `tfsdk:"leader_id"`
+	AvatarURL    types.String `tfsdk:"avatar_url"`
 	// Members is a set of squadMemberModel. It never holds the leader.
 	Members types.Set `tfsdk:"members"`
 }
@@ -112,6 +113,13 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Description: "UUID of the agent leading the squad. The leader is always a member and is not listed in `members`.",
 				Required:    true,
 			},
+			"avatar_url": schema.StringAttribute{
+				Description: "URL of the squad's picture, for example the `url` of a `multica_file`. " +
+					"Unset means the default avatar; removing a configured URL clears it. " +
+					"Sensitive because a URL to a private upload carries its download signature.",
+				Optional:  true,
+				Sensitive: true,
+			},
 			"members": schema.SetNestedAttribute{
 				Description: "Every member of the squad except the leader. A member added elsewhere shows as drift.",
 				Optional:    true,
@@ -163,6 +171,8 @@ func (r *squadResource) ValidateConfig(ctx context.Context, req resource.Validat
 		)
 	}
 
+	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
+
 	if !isKnown(config.Members) {
 		return
 	}
@@ -204,6 +214,7 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 		Name:        plan.Name.ValueString(),
 		Description: plan.Description.ValueString(),
 		LeaderID:    client.AgentID(plan.LeaderID.ValueString()),
+		AvatarURL:   plan.AvatarURL.ValueStringPointer(),
 	}
 	squad, err := r.client.Squads.Create(ctx, request)
 	if err != nil {
@@ -303,6 +314,7 @@ func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		Description:  &description,
 		Instructions: &instructions,
 		HandoffMode:  &handoffMode,
+		AvatarURL:    avatarUpdate(plan.AvatarURL, state.AvatarURL),
 	}
 	// A new leader is sent only when it changes: the server adds it as a
 	// member, and the previous leader stays one until syncMembers removes it.
@@ -434,6 +446,7 @@ func (r *squadResource) readSquad(ctx context.Context, squad *client.Squad, mode
 	model.Description = types.StringValue(squad.Description)
 	model.Instructions = types.StringValue(squad.Instructions)
 	model.LeaderID = types.StringValue(string(squad.LeaderID))
+	model.AvatarURL = avatarURLValue(model.AvatarURL, squad.AvatarURL)
 	// A server older than Multica 0.13 has no handoff mode and always hands
 	// off through the leader.
 	handoffMode := squad.HandoffMode
