@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// ErrUnsafeSkillFilePath is returned by NewSkillFilePath for a path the
+// errUnsafeSkillFilePath is returned by NewSkillFilePath for a path the
 // server refuses: empty, absolute, with a backslash or a drive letter,
 // leaving the skill directory, or not in its cleaned form.
-var ErrUnsafeSkillFilePath = errors.New("multica client: skill file path must be a clean relative path inside the skill directory, for example \"scripts/run.sh\"")
+var errUnsafeSkillFilePath = errors.New("multica client: skill file path must be a clean relative path inside the skill directory, for example \"scripts/run.sh\"")
 
 // ErrReservedSkillFilePath is returned by NewSkillFilePath for SKILL.md,
 // which holds Skill.Content. The server would drop such a file without an
@@ -34,7 +34,7 @@ type SkillFilePath struct {
 // reads the handler package.
 func NewSkillFilePath(filePath string) (SkillFilePath, error) {
 	if !isSafeSkillFilePath(filePath) {
-		return SkillFilePath{}, fmt.Errorf("skill file path %q: %w", filePath, ErrUnsafeSkillFilePath)
+		return SkillFilePath{}, fmt.Errorf("skill file path %q: %w", filePath, errUnsafeSkillFilePath)
 	}
 	// The server compares the cleaned path without regard to case.
 	if strings.EqualFold(path.Clean(filePath), "SKILL.md") {
@@ -49,11 +49,11 @@ func (p SkillFilePath) String() string {
 }
 
 // MarshalJSON writes the path as a JSON string. It fails with
-// ErrUnsafeSkillFilePath for the zero value, which a caller gets by leaving
+// errUnsafeSkillFilePath for the zero value, which a caller gets by leaving
 // SkillFileRequest.Path unset instead of calling NewSkillFilePath.
 func (p SkillFilePath) MarshalJSON() ([]byte, error) {
 	if p.value == "" {
-		return nil, ErrUnsafeSkillFilePath
+		return nil, errUnsafeSkillFilePath
 	}
 	return json.Marshal(p.value)
 }
