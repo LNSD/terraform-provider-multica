@@ -153,8 +153,9 @@ func (s *SquadsService) Update(ctx context.Context, id SquadID, request UpdateSq
 	return &squad, nil
 }
 
-// Delete archives a squad. Its issues, autopilots and workflow steps pass
-// to the leader. Deleting an archived squad is an error.
+// Delete archives a squad. Its issues, autopilots and workflow steps pass to
+// the leader. Deleting an archived squad is an error. An unknown ID is a 404
+// (IsNotFound).
 //
 // DELETE /api/squads/{id}
 //

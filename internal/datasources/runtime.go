@@ -38,27 +38,6 @@ type runtimeModel struct {
 	DaemonID        types.String `tfsdk:"daemon_id"`
 }
 
-func newRuntimeModel(runtime client.Runtime) runtimeModel {
-	ownerID := ""
-	if runtime.OwnerID != nil {
-		ownerID = string(*runtime.OwnerID)
-	}
-	daemonID := types.StringNull()
-	if runtime.DaemonID != nil {
-		daemonID = types.StringValue(string(*runtime.DaemonID))
-	}
-	return runtimeModel{
-		ID:              types.StringValue(string(runtime.ID)),
-		Name:            types.StringValue(runtime.DisplayName()),
-		RuntimeProvider: types.StringValue(runtime.Provider),
-		RuntimeMode:     types.StringValue(runtime.RuntimeMode),
-		Status:          types.StringValue(runtime.Status),
-		OwnerID:         types.StringValue(ownerID),
-		Visibility:      types.StringValue(runtime.Visibility),
-		DaemonID:        daemonID,
-	}
-}
-
 func (d *runtimeDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_runtime"
 }
@@ -77,22 +56,6 @@ func (d *runtimeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		Description: "Agent CLI behind the runtime, for example `claude` or `codex`. Set it to pick one of several runtimes with the same name.",
 		Optional:    true,
 		Computed:    true,
-	}
-}
-
-// runtimeAttributes is the schema of runtimeModel with every attribute
-// computed: the elements of multica_runtimes.runtimes, and the base of
-// multica_runtime.
-func runtimeAttributes() map[string]schema.Attribute {
-	return map[string]schema.Attribute{
-		"id":               schema.StringAttribute{Description: "UUID of the runtime. Pass it to `multica_agent.runtime_id`.", Computed: true},
-		"name":             schema.StringAttribute{Description: "Name of the runtime as Multica shows it.", Computed: true},
-		"runtime_provider": schema.StringAttribute{Description: "Agent CLI behind the runtime, for example `claude` or `codex`.", Computed: true},
-		"runtime_mode":     schema.StringAttribute{Description: "`local` or `cloud`.", Computed: true},
-		"status":           schema.StringAttribute{Description: "`online` or `offline`, when the data source was read.", Computed: true},
-		"owner_id":         schema.StringAttribute{Description: "UUID of the member who owns the runtime.", Computed: true},
-		"visibility":       schema.StringAttribute{Description: "`private` (owner and members it is shared with) or `public` (every workspace member).", Computed: true},
-		"daemon_id":        schema.StringAttribute{Description: "ID of the machine whose daemon registered the runtime. Pass it to `multica_runtime_profile.daemon_id`. Null for a cloud runtime.", Computed: true},
 	}
 }
 

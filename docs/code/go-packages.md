@@ -1,6 +1,6 @@
 ---
 name: "go-packages"
-description: "Package layout: everything under internal/, short lowercase package names, one responsibility per package, dependencies flow provider to resources to client, one file per resource. Load when adding a package or file, moving code between packages, or importing a sibling"
+description: "Package layout: everything under internal/, short lowercase package names, one responsibility per package, dependencies flow provider to resources to client, tests beside their file. Load when adding a package or file, moving code between packages, or importing a sibling"
 type: "core"
 scope: "global"
 ---
@@ -38,18 +38,17 @@ type Agent struct {
 }
 ```
 
-## 3. One File per Resource or Data Source
+## 3. Tests Sit Beside Their File
 
-Each resource lives in `internal/resources/<name>.go` and each data source in
-`internal/datasources/<name>.go`, holding its type, model, schema and CRUD methods. Its tests sit beside it, in the
-files [tests-organization](tests-organization.md) names for each kind of test.
+A file's tests sit beside it, in the files [tests-organization](tests-organization.md) names for each kind
+of test. How the files of a package are named and ordered is a rule of its own.
 
 ## Checklist
 
 - [ ] New packages live under `internal/` with a short, meaningful lowercase name
 - [ ] No package imports one above it in the provider → resources → client chain
 - [ ] `internal/client` imports nothing from the Terraform framework
-- [ ] One file per resource or data source, tests beside it as tests-organization names them
+- [ ] Tests sit beside the file they test, as tests-organization names them
 
 ## References
 

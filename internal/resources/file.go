@@ -210,6 +210,27 @@ func (r *fileResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
+func (r *fileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state fileModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.FileID(state.ID.ValueString())
+	err := r.client.Files.Delete(ctx, id)
+	// A file already gone is what Delete wants.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to delete file",
+			fmt.Sprintf("Deleting file %q in Multica failed: %s. Only the uploader or a workspace admin may delete it.", id, err),
+		)
+	}
+}
+
 func (r *fileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
@@ -232,27 +253,6 @@ func contentChangeReplaces(ctx context.Context, req planmodifier.StringRequest, 
 		return
 	}
 	resp.RequiresReplace = int64(len(content)) != storedSize.ValueInt64()
-}
-
-func (r *fileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state fileModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	id := client.FileID(state.ID.ValueString())
-	err := r.client.Files.Delete(ctx, id)
-	// A file already gone is what Delete wants.
-	if client.IsNotFound(err) {
-		return
-	}
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to delete file",
-			fmt.Sprintf("Deleting file %q in Multica failed: %s. Only the uploader or a workspace admin may delete it.", id, err),
-		)
-	}
 }
 
 // applyFile copies what the server returned into model. The content is not

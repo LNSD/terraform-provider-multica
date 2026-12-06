@@ -108,7 +108,8 @@ func (s *LabelsService) Update(ctx context.Context, id LabelID, request UpdateLa
 	return &label, nil
 }
 
-// Delete deletes a label and detaches it from everything it was on.
+// Delete deletes a label and detaches it from everything it was on. An
+// unknown ID is a 404 (IsNotFound).
 //
 // DELETE /api/labels/{id}
 //

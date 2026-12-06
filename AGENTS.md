@@ -28,8 +28,9 @@ one resource per API object, with data sources for read-only lookups.
 main.go
 internal/provider/     provider configuration and registration
 internal/client/       hand-written Multica API client
-internal/resources/    one file per resource, e.g. agent.go
+internal/resources/    one file per resource, e.g. agent.go, plus facet files (agent_permission.go)
 internal/datasources/  one file per data source
+                       (file names and order: docs/code/go-packages-files.md)
 examples/              HCL used by docs generation and acceptance tests
 e2e/                   e2e suite: Testcontainers server, checks through the multica CLI
                        (e2e/multicacli: CLI wrapper; e2e/testlib: shared polling checks)

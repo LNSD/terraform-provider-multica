@@ -41,7 +41,7 @@
 // # Errors
 //
 // A non-2xx response becomes an *APIError. The server's error body is
-// {"error": "<message>", "code": "<optional machine code>"}. Use IsNotFound to
+// {"error": "<message>", "code": "<optional machine code>"}. Use [IsNotFound] to
 // detect a deleted object (HTTP 404).
 //
 // # Update semantics
@@ -60,20 +60,20 @@
 //
 //   - Every ID type is in ids.go.
 //   - Where the wire format splits a value that is one type here, such as
-//     Permission, the request's MarshalJSON writes it out.
-//   - Timestamps are time.Time.
+//     [Permission], the request's MarshalJSON writes it out.
+//   - Timestamps are [time.Time].
 //   - Response fields that only restate another field (runtime_bound,
 //     visibility) are not decoded, so the two cannot disagree.
 //
 // # Structure
 //
-//   - client.go: Client, which only sends requests (authentication headers,
+//   - client.go: [Client], which only sends requests (authentication headers,
 //     JSON encoding, error mapping). It knows no endpoints.
-//   - errors.go: APIError and IsNotFound.
+//   - errors.go: [APIError] and IsNotFound.
 //   - version.go: the supported-version policy. server_config.go: asking a
 //     server for its version.
 //   - One file per API object with a service type holding its endpoints,
-//     for example agents.go (AgentsService, reached as Client.Agents).
+//     for example agents.go ([AgentsService], reached as [Client.Agents]).
 //
 // # Adding a resource
 //
@@ -83,12 +83,11 @@
 //
 //  1. A new file for the API object (projects.go) with:
 //     - its request and response types, copied from the upstream handler,
-//     every field documented, following the rules under Types, and each
-//     marked //upstream:type;
-//     - a service type (ProjectsService) with one method per endpoint,
+//     following the rules under Types, and each marked //upstream:type;
+//     - a service type ([ProjectsService]) with one method per endpoint,
 //     built on Client.do, documenting the HTTP method, path and response
 //     shape, and marked //upstream:handler.
-//  2. A field on Client (Projects *ProjectsService) and one line in New to
+//  2. A field on Client (Projects *ProjectsService) and one line in [New] to
 //     set it.
 //  3. Unit tests against httptest.
 //  4. Regenerate UPSTREAM.md (see upstream_contract_test.go). The contract

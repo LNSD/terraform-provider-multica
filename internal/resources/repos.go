@@ -91,6 +91,42 @@ func (r *reposResource) Configure(_ context.Context, req resource.ConfigureReque
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
 
+func (r *reposResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var reposList types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("repos"), &reposList)...)
+	if resp.Diagnostics.HasError() || !isKnown(reposList) {
+		return
+	}
+	var repos []repoModel
+	resp.Diagnostics.Append(reposList.ElementsAs(ctx, &repos, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The server trims every value and drops a repeated URL. Either would
+	// make the stored list differ from the configuration on every plan.
+	seenURLs := map[string]bool{}
+	for i, repo := range repos {
+		urlPath := path.Root("repos").AtListIndex(i).AtName("url")
+		if isKnown(repo.URL) {
+			repoURL := repo.URL.ValueString()
+			if hasSurroundingSpace(repoURL) {
+				resp.Diagnostics.AddAttributeError(urlPath, "Invalid repository URL",
+					fmt.Sprintf("The URL %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", repoURL))
+			}
+			if seenURLs[repoURL] {
+				resp.Diagnostics.AddAttributeError(urlPath, "Duplicate repository URL",
+					fmt.Sprintf("The URL %q is listed more than once. Multica keeps only the first entry, so list each repository once.", repoURL))
+			}
+			seenURLs[repoURL] = true
+		}
+		if isKnown(repo.Description) && hasSurroundingSpace(repo.Description.ValueString()) {
+			resp.Diagnostics.AddAttributeError(path.Root("repos").AtListIndex(i).AtName("description"), "Invalid repository description",
+				"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.")
+		}
+	}
+}
+
 func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan reposModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -203,42 +239,6 @@ func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 func (r *reposResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
-}
-
-func (r *reposResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var reposList types.List
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("repos"), &reposList)...)
-	if resp.Diagnostics.HasError() || !isKnown(reposList) {
-		return
-	}
-	var repos []repoModel
-	resp.Diagnostics.Append(reposList.ElementsAs(ctx, &repos, false)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// The server trims every value and drops a repeated URL. Either would
-	// make the stored list differ from the configuration on every plan.
-	seenURLs := map[string]bool{}
-	for i, repo := range repos {
-		urlPath := path.Root("repos").AtListIndex(i).AtName("url")
-		if isKnown(repo.URL) {
-			repoURL := repo.URL.ValueString()
-			if hasSurroundingSpace(repoURL) {
-				resp.Diagnostics.AddAttributeError(urlPath, "Invalid repository URL",
-					fmt.Sprintf("The URL %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", repoURL))
-			}
-			if seenURLs[repoURL] {
-				resp.Diagnostics.AddAttributeError(urlPath, "Duplicate repository URL",
-					fmt.Sprintf("The URL %q is listed more than once. Multica keeps only the first entry, so list each repository once.", repoURL))
-			}
-			seenURLs[repoURL] = true
-		}
-		if isKnown(repo.Description) && hasSurroundingSpace(repo.Description.ValueString()) {
-			resp.Diagnostics.AddAttributeError(path.Root("repos").AtListIndex(i).AtName("description"), "Invalid repository description",
-				"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.")
-		}
-	}
 }
 
 // checkWorkspace reports an error when the state belongs to another workspace

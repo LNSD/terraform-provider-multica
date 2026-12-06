@@ -43,6 +43,25 @@ type WorkspaceRepo struct {
 	Description string `json:"description,omitempty"`
 }
 
+// Member is a member of a workspace, with the user's name and email.
+//
+// Only the fields the provider needs are decoded.
+//
+//upstream:type MemberWithUserResponse
+type Member struct {
+	// ID is the UUID of the membership row.
+	ID MembershipID `json:"id"`
+	// UserID is the UUID of the user. Other objects (a project lead, a squad
+	// member, an invocation target) refer to the member by this.
+	UserID MemberID `json:"user_id"`
+	// Role is "owner", "admin", "member" or "guest".
+	Role string `json:"role"`
+	// Name is the user's display name.
+	Name string `json:"name"`
+	// Email is the user's email address.
+	Email string `json:"email"`
+}
+
 // updateWorkspaceRepos is the part of PUT /api/workspaces/{id} that sets the
 // repositories. The other fields are omitted, so the server leaves them
 // unchanged.
@@ -67,7 +86,8 @@ type WorkspacesService struct {
 	client *Client
 }
 
-// Get returns one workspace by UUID. The token's member must belong to it.
+// Get returns one workspace by UUID. The token's member must belong to it. An
+// unknown ID is a 404 (IsNotFound).
 //
 // GET /api/workspaces/{id}
 //
@@ -84,7 +104,9 @@ func (s *WorkspacesService) Get(ctx context.Context, id WorkspaceID) (*Workspace
 // SetRepos replaces the repositories of the client's workspace with repos.
 // A repository not in repos is removed.
 //
-// PUT /api/workspaces/{id}. Only the owner and admins may update a workspace.
+// Only the owner and admins may update a workspace.
+//
+// PUT /api/workspaces/{id}
 //
 //upstream:handler UpdateWorkspace
 func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo) error {
@@ -103,7 +125,9 @@ func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo)
 // SetAvatarURL sets the avatar of the client's workspace to avatarURL. An
 // empty avatarURL clears it.
 //
-// PUT /api/workspaces/{id}. Only the owner and admins may update a workspace.
+// Only the owner and admins may update a workspace.
+//
+// PUT /api/workspaces/{id}
 //
 //upstream:handler UpdateWorkspace
 func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) error {
@@ -115,32 +139,15 @@ func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) 
 	return nil
 }
 
-// Member is a member of a workspace, with the user's name and email.
-//
-// Only the fields the provider needs are decoded.
-//
-//upstream:type MemberWithUserResponse
-type Member struct {
-	// ID is the UUID of the membership row.
-	ID MembershipID `json:"id"`
-	// UserID is the UUID of the user. Other objects (a project lead, a squad
-	// member, an invocation target) refer to the member by this.
-	UserID MemberID `json:"user_id"`
-	// Role is "owner", "admin", "member" or "guest".
-	Role string `json:"role"`
-	// Name is the user's display name.
-	Name string `json:"name"`
-	// Email is the user's email address.
-	Email string `json:"email"`
-}
-
 // ListMembers returns the members of the client's workspace.
 //
 // The server leaves out guests unless the request declares that its client
 // can show them. The client does not declare it, so guests are never
 // returned.
 //
-// GET /api/workspaces/{id}/members. The response is a JSON array.
+// The response is a JSON array.
+//
+// GET /api/workspaces/{id}/members
 //
 //upstream:handler ListMembersWithUser
 func (s *WorkspacesService) ListMembers(ctx context.Context) ([]Member, error) {

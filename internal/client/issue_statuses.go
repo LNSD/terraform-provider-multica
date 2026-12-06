@@ -193,7 +193,8 @@ func (s *IssueStatusesService) Update(ctx context.Context, id IssueStatusID, req
 
 // Archive retires a custom status; there is no way to delete or restore one.
 // It is a 409 while an issue has the status or a workflow lists it, with a
-// message naming the issue count or the workflow.
+// message naming the issue count or the workflow. An unknown ID is a 404
+// (IsNotFound).
 //
 // DELETE /api/issue-statuses/{id}
 //

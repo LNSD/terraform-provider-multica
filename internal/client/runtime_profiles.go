@@ -85,7 +85,8 @@ func (s *RuntimeProfilesService) path(id RuntimeProfileID) string {
 	return s.basePath() + "/" + url.PathEscape(string(id))
 }
 
-// Get returns the profile with the given ID. A missing profile is a 404.
+// Get returns the profile with the given ID. A missing profile is a 404
+// (IsNotFound).
 //
 // GET /api/workspaces/{id}/runtime-profiles/{profileId}
 //
@@ -127,7 +128,8 @@ func (s *RuntimeProfilesService) Update(ctx context.Context, id RuntimeProfileID
 }
 
 // Delete removes the profile and the runtimes registered from it. It is a
-// 409, naming the agents, while active agents are bound to those runtimes.
+// 409, naming the agents, while active agents are bound to those runtimes. An
+// unknown ID is a 404 (IsNotFound).
 //
 // DELETE /api/workspaces/{id}/runtime-profiles/{profileId}
 //

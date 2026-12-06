@@ -73,3 +73,11 @@ func (d *workspaceDataSource) Read(ctx context.Context, _ datasource.ReadRequest
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
+
+// stringOrEmpty returns *value, or "" when value is nil.
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
