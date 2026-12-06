@@ -229,7 +229,7 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 			}
 			seen[strings.ToLower(name)] = true
 		}
-		if isKnown(option.Color) && !labelColorPattern.MatchString(option.Color.ValueString()) {
+		if isKnown(option.Color) && !hexColorPattern.MatchString(option.Color.ValueString()) {
 			resp.Diagnostics.AddAttributeError(
 				optionPath.AtName("color"),
 				"Invalid option color",

@@ -42,6 +42,13 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `FilesService.Delete` (files.go) | handler | [`DeleteAttachment`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L1519) |
 | `FilesService.Get` (files.go) | handler | [`GetAttachmentByID`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L788) |
 | `FilesService.Upload` (files.go) | handler | [`UploadFile`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/file.go#L397) |
+| `CreateIssueStatusRequest` (issue_statuses.go) | type | [`CreateIssueStatusRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L75) |
+| `IssueStatus` (issue_statuses.go) | type | [`IssueStatusResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L30) |
+| `IssueStatusesService.Archive` (issue_statuses.go) | handler | [`ArchiveIssueStatus`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L401) |
+| `IssueStatusesService.Create` (issue_statuses.go) | handler | [`CreateIssueStatus`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L140) |
+| `IssueStatusesService.List` (issue_statuses.go) | handler | [`ListIssueStatuses`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L99) |
+| `IssueStatusesService.Update` (issue_statuses.go) | handler | [`UpdateIssueStatus`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L301) |
+| `UpdateIssueStatusRequest` (issue_statuses.go) | type | [`UpdateIssueStatusRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L89) |
 | `CreateLabelRequest` (labels.go) | type | [`CreateLabelRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L70) |
 | `Label` (labels.go) | type | [`LabelResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L23) |
 | `LabelsService.Create` (labels.go) | handler | [`CreateLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L192) |

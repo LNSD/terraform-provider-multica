@@ -2,12 +2,18 @@ package resources
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
+
+// hexColorPattern is the form the server stores a color in. The server also
+// accepts upper case and a missing "#", but returns the normalised form, so
+// any other spelling would show a change on every plan.
+var hexColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 // providerClient returns the API client the provider hands every resource in
 // Configure. It reports an error when providerData is anything else, which

@@ -33,6 +33,8 @@ type Client struct {
 	Autopilots *AutopilotsService
 	// Files is the /api/upload-file and /api/attachments endpoints (files.go).
 	Files *FilesService
+	// IssueStatuses is the /api/issue-statuses endpoints (issue_statuses.go).
+	IssueStatuses *IssueStatusesService
 	// Labels is the /api/labels endpoints (labels.go).
 	Labels *LabelsService
 	// Properties is the /api/properties endpoints (properties.go).
@@ -98,6 +100,7 @@ func New(config Config) (*Client, error) {
 	client.Agents = &AgentsService{client: client}
 	client.Autopilots = &AutopilotsService{client: client}
 	client.Files = &FilesService{client: client}
+	client.IssueStatuses = &IssueStatusesService{client: client}
 	client.Labels = &LabelsService{client: client}
 	client.Properties = &PropertiesService{client: client}
 	client.Projects = &ProjectsService{client: client}

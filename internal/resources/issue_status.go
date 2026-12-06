@@ -1,0 +1,307 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"unicode/utf8"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// issueStatusDefaultColor is the color the Multica web app preselects for a
+// new status. The server requires one.
+const issueStatusDefaultColor = "#3b82f6"
+
+var (
+	_ resource.ResourceWithConfigure      = &issueStatusResource{}
+	_ resource.ResourceWithImportState    = &issueStatusResource{}
+	_ resource.ResourceWithValidateConfig = &issueStatusResource{}
+)
+
+// NewIssueStatusResource returns the multica_issue_status resource.
+func NewIssueStatusResource() resource.Resource {
+	return &issueStatusResource{}
+}
+
+// issueStatusResource manages one custom status of the workspace's issue
+// status catalog.
+type issueStatusResource struct {
+	client *client.Client
+}
+
+// issueStatusModel maps the multica_issue_status schema.
+type issueStatusModel struct {
+	ID          types.String `tfsdk:"id"`
+	Key         types.String `tfsdk:"key"`
+	Name        types.String `tfsdk:"name"`
+	Category    types.String `tfsdk:"category"`
+	Description types.String `tfsdk:"description"`
+	Color       types.String `tfsdk:"color"`
+	Icon        types.String `tfsdk:"icon"`
+}
+
+func (r *issueStatusResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_issue_status"
+}
+
+func (r *issueStatusResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "A custom issue status in the Multica workspace. Destroying it archives it: Multica refuses while any issue has the status or a workflow other than the workspace's Default workflow lists it, and the provider never moves issues off it. Built-in statuses cannot be managed.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "UUID of the status. Also the import ID.",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"key": schema.StringAttribute{
+				Description: "Key that issues and workflows refer to the status by. Multica derives it from the name on create, avoiding every key in use, archived statuses included, and never changes it.",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"name": schema.StringAttribute{
+				Description: "Name, unique among the workspace's active statuses. 1 to 64 characters.",
+				Required:    true,
+			},
+			"category": schema.StringAttribute{
+				Description: "Lifecycle category: `unstarted`, `started`, `done` or `closed`. Changing it replaces the status, which fails while any issue has the status.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"description": schema.StringAttribute{
+				Description: "Free-text summary, at most 256 characters.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+			},
+			"color": schema.StringAttribute{
+				Description: "Color as lower-case hex. Defaults to `" + issueStatusDefaultColor + "`.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(issueStatusDefaultColor),
+			},
+			"icon": schema.StringAttribute{
+				Description: "Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. Unset or `\"\"` shows the category's default shape.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+			},
+		},
+	}
+}
+
+func (r *issueStatusResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	// ProviderData is nil until the provider itself is configured.
+	if req.ProviderData == nil {
+		return
+	}
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config issueStatusModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if isKnown(config.Name) {
+		name := config.Name.ValueString()
+		if hasSurroundingSpace(name) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid issue status name",
+				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+			)
+		} else if length := utf8.RuneCountInString(name); length < 1 || length > 64 {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid issue status name",
+				fmt.Sprintf("The name is %d characters long. Use 1 to 64 characters.", length),
+			)
+		}
+	}
+
+	if isKnown(config.Category) {
+		switch category := config.Category.ValueString(); category {
+		case "unstarted", "started", "done", "closed":
+		default:
+			resp.Diagnostics.AddAttributeError(
+				path.Root("category"),
+				"Invalid issue status category",
+				fmt.Sprintf("The category %q is not supported. Use \"unstarted\", \"started\", \"done\" or \"closed\".", category),
+			)
+		}
+	}
+
+	if isKnown(config.Description) && utf8.RuneCountInString(config.Description.ValueString()) > 256 {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("description"),
+			"Invalid issue status description",
+			"The description is longer than 256 characters. Shorten it.",
+		)
+	}
+
+	if isKnown(config.Color) && !hexColorPattern.MatchString(config.Color.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("color"),
+			"Invalid issue status color",
+			fmt.Sprintf("The color %q is not a lower-case hex color. Write it as \"#\" and six digits 0-9 or a-f, for example \"#3b82f6\".", config.Color.ValueString()),
+		)
+	}
+
+	if isKnown(config.Icon) {
+		switch icon := config.Icon.ValueString(); icon {
+		case "", "dotted", "circle", "half", "three_quarters", "check", "slash", "cross":
+		default:
+			resp.Diagnostics.AddAttributeError(
+				path.Root("icon"),
+				"Invalid issue status icon",
+				fmt.Sprintf("The icon %q is not supported. Use \"dotted\", \"circle\", \"half\", \"three_quarters\", \"check\", \"slash\" or \"cross\".", icon),
+			)
+		}
+	}
+}
+
+func (r *issueStatusResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan issueStatusModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	request := client.CreateIssueStatusRequest{
+		Name:        plan.Name.ValueString(),
+		Description: plan.Description.ValueString(),
+		Category:    plan.Category.ValueString(),
+		Color:       plan.Color.ValueString(),
+		Icon:        plan.Icon.ValueString(),
+	}
+	status, err := r.client.IssueStatuses.Create(ctx, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to create issue status",
+			fmt.Sprintf("Creating issue status %q in Multica failed: %s. Status names must be unique among active statuses, and only workspace owners and admins can create statuses.", plan.Name.ValueString(), err),
+		)
+		return
+	}
+
+	applyIssueStatus(&plan, status)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *issueStatusResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state issueStatusModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.IssueStatusID(state.ID.ValueString())
+	status, err := r.client.IssueStatuses.GetActive(ctx, id)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read issue status",
+			fmt.Sprintf("Reading issue status %q from Multica failed: %s. Check that the token can access the workspace.", id, err),
+		)
+		return
+	}
+
+	// An archived status is gone for good: it cannot be restored or edited.
+	if status == nil {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if status.IsSystem {
+		resp.Diagnostics.AddError(
+			"Built-in issue status cannot be managed",
+			fmt.Sprintf("The issue status %q (%s) is one of Multica's built-in statuses, which cannot be changed or archived. Refer to it by its key instead of managing it.", status.Name, status.Key),
+		)
+		return
+	}
+
+	applyIssueStatus(&state, status)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *issueStatusResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state issueStatusModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := plan.Name.ValueString()
+	description := plan.Description.ValueString()
+	color := plan.Color.ValueString()
+	icon := plan.Icon.ValueString()
+	request := client.UpdateIssueStatusRequest{
+		Name:        &name,
+		Description: &description,
+		Color:       &color,
+		Icon:        &icon,
+	}
+
+	id := client.IssueStatusID(state.ID.ValueString())
+	status, err := r.client.IssueStatuses.Update(ctx, id, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to update issue status",
+			fmt.Sprintf("Updating issue status %q in Multica failed: %s.", id, err),
+		)
+		return
+	}
+
+	applyIssueStatus(&plan, status)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *issueStatusResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state issueStatusModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	id := client.IssueStatusID(state.ID.ValueString())
+	err := r.client.IssueStatuses.Archive(ctx, id)
+	// A status already gone is what Delete wants.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to archive issue status",
+			fmt.Sprintf("Archiving issue status %q (%s) in Multica failed: %s. Move its issues to another status, or remove it from its workflows, then apply again.", state.Name.ValueString(), state.Key.ValueString(), err),
+		)
+	}
+}
+
+func (r *issueStatusResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// applyIssueStatus copies what the server returned into model.
+func applyIssueStatus(model *issueStatusModel, status *client.IssueStatus) {
+	model.ID = types.StringValue(string(status.ID))
+	model.Key = types.StringValue(status.Key)
+	model.Name = types.StringValue(status.Name)
+	model.Category = types.StringValue(status.LifecycleCategory())
+	model.Description = types.StringValue(status.Description)
+	model.Color = types.StringValue(status.Color)
+	model.Icon = types.StringValue(status.Icon)
+}
