@@ -11,6 +11,14 @@ import (
 	"time"
 )
 
+// MinMaxConcurrentTasks and MaxMaxConcurrentTasks bound an agent's
+// max_concurrent_tasks; the server refuses values outside them
+// (agentconfig.MinMaxConcurrentTasks and MaxMaxConcurrentTasks upstream).
+const (
+	MinMaxConcurrentTasks = 1
+	MaxMaxConcurrentTasks = 50
+)
+
 // Agent is an AI agent in the workspace, as the server returns it.
 //
 // The server never returns the agent's environment variables here, only

@@ -58,7 +58,7 @@ variable "github_token" {
 - `description` (String) Short free-text summary shown in the UI.
 - `instructions` (String) The agent's system prompt.
 - `invocation_targets` (Attributes Set) The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = "private"`. (see [below for nested schema](#nestedatt--invocation_targets))
-- `max_concurrent_tasks` (Number) How many tasks the agent runs at once. The server picks a default when unset.
+- `max_concurrent_tasks` (Number) How many tasks the agent runs at once, from 1 to 50. The server picks a default when unset.
 - `mcp_config` (String, Sensitive) MCP server configuration, as a JSON document. Use `jsonencode` to write it.
 - `model` (String) Model ID the runtime uses. Empty means the runtime default.
 - `permission_mode` (String) Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. Only the agent's owner may change it; applying a change as anyone else fails.

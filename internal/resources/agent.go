@@ -193,7 +193,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"max_concurrent_tasks": schema.Int64Attribute{
-				Description: "How many tasks the agent runs at once. The server picks a default when unset.",
+				Description: fmt.Sprintf("How many tasks the agent runs at once, from %d to %d. The server picks a default when unset.", client.MinMaxConcurrentTasks, client.MaxMaxConcurrentTasks),
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{
@@ -227,6 +227,20 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 	}
 
 	validatePermissionConfig(ctx, config, &resp.Diagnostics)
+
+	// Checked before the requests convert the value to int32, which would
+	// otherwise truncate a large one silently.
+	if isKnown(config.MaxConcurrentTasks) {
+		value := config.MaxConcurrentTasks.ValueInt64()
+		if value < client.MinMaxConcurrentTasks || value > client.MaxMaxConcurrentTasks {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("max_concurrent_tasks"),
+				"Invalid max_concurrent_tasks",
+				fmt.Sprintf("Multica accepts from %d to %d concurrent tasks per agent, but the configuration sets %d. Enter a value from %d to %d.",
+					client.MinMaxConcurrentTasks, client.MaxMaxConcurrentTasks, value, client.MinMaxConcurrentTasks, client.MaxMaxConcurrentTasks),
+			)
+		}
+	}
 
 	if isKnown(config.SkillIDs) {
 		for _, element := range config.SkillIDs.Elements() {
