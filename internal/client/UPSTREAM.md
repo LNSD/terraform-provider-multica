@@ -155,9 +155,12 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `Member` (workspaces.go) | type | [`MemberWithUserResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L619) |
 | `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L101) |
 | `WorkspaceRepo` (workspaces.go) | type | [`workspaceRepoRef`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L452) |
+| `WorkspaceSettings.PRMergeStatus` (workspaces.go) | func | [`prMergeStatusFromSettings`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/pr_auto_complete.go#L103) |
+| `WorkspaceUpdate` (workspaces.go) | type | [`UpdateWorkspaceRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L442) |
 | `WorkspacesService.Get` (workspaces.go) | handler | [`GetWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L272) |
 | `WorkspacesService.ListMembers` (workspaces.go) | handler | [`ListMembersWithUser`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L633) |
 | `WorkspacesService.SetAvatarURL` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
 | `WorkspacesService.SetRepos` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
+| `WorkspacesService.Update` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
 | `updateWorkspaceAvatar` (workspaces.go) | type | [`UpdateWorkspaceRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L442) |
 | `updateWorkspaceRepos` (workspaces.go) | type | [`UpdateWorkspaceRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L442) |
