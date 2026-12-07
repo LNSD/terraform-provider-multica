@@ -46,10 +46,36 @@ tflog.Debug(ctx, "configuring client", map[string]any{"token": config.Token})
 tflog.Debug(ctx, "configuring client", map[string]any{"server_url": config.ServerURL})
 ```
 
+## 3. Secrets Keep the Base Type
+
+A Sensitive attribute, write-only ones included, keeps the framework's base type. A custom type whose value
+implements `xattr.ValidateableAttribute`, such as `jsontypes.Normalized` or `jsontypes.Exact`, validates
+itself and may quote the value in its diagnostic, and `Sensitive` does not redact diagnostic text. Validate
+the attribute in the resource instead, with a message that does not quote it.
+`TestSchemas_SensitiveAttributes_KeepBaseType` in `internal/provider` fails on any attribute that breaks this.
+
+```go
+// ❌ Bad — a malformed document prints in full: "Given Value: {\"token\": \"...\""
+"mcp_config": schema.StringAttribute{
+	CustomType: jsontypes.NormalizedType{},
+	Optional:   true,
+	Sensitive:  true,
+},
+```
+
+```go
+// ✅ Good — the base type, checked in ValidateConfig without quoting the value
+if isKnown(mcpConfig) && !json.Valid([]byte(mcpConfig.ValueString())) {
+	resp.Diagnostics.AddAttributeError(mcpConfigPath, "Invalid MCP configuration",
+		"The MCP configuration is not a valid JSON document. Write it with jsonencode.")
+}
+```
+
 ## Checklist
 
 - [ ] Every attribute that can hold a secret sets `Sensitive: true`
 - [ ] No secret value is passed to `tflog`, `fmt.Print*` or a diagnostic
+- [ ] No Sensitive attribute uses a custom type that validates itself (`jsontypes.Normalized`)
 
 ## References
 

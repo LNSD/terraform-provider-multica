@@ -55,7 +55,8 @@ which in a sentence starting "Left unset":
   A collection whose read is audited or needs more permission than the resource is also read only while it
   is managed: never set, it stays null in state and is not fetched, as with an agent's `custom_env`.
   A JSON document attribute, such as an agent's `mcp_config`, follows the same rule; its explicit empty
-  value is `jsonencode(null)`.
+  value is `jsonencode(null)`. A non-secret JSON document uses `jsontypes.Normalized`; a secret one keeps
+  the base type (rule tf-attrs-sensitive, §3).
 
 A collection the schema requires or forbids depending on another attribute, such as a property's `options`
 by property type, has no unset case to choose; it states that condition in its description instead. So does
