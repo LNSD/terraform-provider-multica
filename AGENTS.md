@@ -53,7 +53,7 @@ Never name a lorecraft corpus after a tfplugindocs directory.
 ## Development environment
 
 A Nix flake (`flake.nix`) provides the toolchain: Go, gopls, just, GoReleaser,
-GnuPG, golangci-lint, OpenTofu for acceptance tests, and gitlint and pre-commit for the Git
+git-cliff, GnuPG, golangci-lint, OpenTofu for acceptance tests, and gitlint and pre-commit for the Git
 hooks. Enter it with `nix develop`, or run
 `direnv allow` once to load it automatically. Then use the `just`
 recipes (`just` lists them). `lorecraft` (and its short name `lc`) runs a pinned release through
@@ -127,24 +127,43 @@ may break the API.
 
 ## Releasing
 
-`CHANGELOG.md` is written by hand. Add every user-visible change under the
-`## X.Y.Z (Unreleased)` section at the top, in the `FEATURES:`,
-`ENHANCEMENTS:`, `BUG FIXES:` or `NOTES:` group.
+A release is one action: run the `release` workflow on `main` with the
+version, `gh workflow run release -f version=X.Y.Z` or from the Actions page.
+The version is typed, never computed: it is permanent on both registries.
 
-1. Replace `Unreleased` with the date (`## 0.1.0 (December 8, 2026)`) in a
-   pull request to `main`, and merge it.
-2. Check that the `test` and `docs` workflows are green on that commit of `main`.
-3. Tag the commit and push the tag: `git tag v0.1.0 <sha>` then
-   `git push origin v0.1.0`.
-4. The `release` workflow takes the tag's section of `CHANGELOG.md` as the
-   release notes (and fails when there is none, or it is still
-   `Unreleased`), then GoReleaser builds the archives for every platform,
-   writes the `SHA256SUMS` file and the registry manifest, signs the checksums
-   with the GPG key, and publishes a GitHub Release.
-5. Afterwards: check the GitHub Release has every archive, the `SHA256SUMS`
-   file and its `.sig`; check the version appears on the Terraform Registry
-   and the OpenTofu Registry, and that their docs render; open a new
-   `## X.Y.Z (Unreleased)` section in `CHANGELOG.md`.
+The workflow:
+
+1. Refuses to start unless it runs on `main`, the version is `X.Y.Z`, the
+   tag `vX.Y.Z` does not exist, and the `test` and `docs` workflows are green
+   on that commit.
+2. Writes the version's section at the top of `CHANGELOG.md` with
+   `just changelog-release X.Y.Z` (git-cliff, `cliff.toml`). Each `feat`,
+   `fix` or breaking (`!`) commit since the last tag becomes an entry: the
+   summary line of its body, which the `commit` skill writes for the
+   provider's user. It fails when there is no such commit.
+3. Commits `CHANGELOG.md` as `chore: release vX.Y.Z`, tags that commit
+   `vX.Y.Z`, and pushes both to `main` in one atomic push. If `main` moved
+   meanwhile, the push is refused and no tag exists; start the workflow again.
+4. Takes the tag's section of `CHANGELOG.md` as the release notes, then
+   GoReleaser builds the archives for every platform, writes the `SHA256SUMS`
+   file and the registry manifest, signs the checksums with the GPG key, and
+   publishes a GitHub Release. If only this job fails, re-run it alone.
+
+Run `just changelog-release X.Y.Z` locally to see what a release would
+publish; it changes only `CHANGELOG.md` and commits nothing.
+
+A section is written by hand only when a release needs more than its commit
+summaries, for example upgrade notes: put it at the top as
+`## X.Y.Z (Unreleased)`, and the workflow only replaces `Unreleased` with the
+date.
+
+Afterwards: check the GitHub Release has every archive, the `SHA256SUMS`
+file and its `.sig`; check the version appears on the Terraform Registry and
+the OpenTofu Registry, and that their docs render.
+
+A wrong entry is corrected after the release, in `CHANGELOG.md` by a pull
+request and in the GitHub Release notes. The archives and the version on the
+registries never change.
 
 Check the GoReleaser configuration locally with `goreleaser check` and
 `goreleaser release --snapshot --clean --skip=sign,publish`.

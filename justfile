@@ -150,6 +150,41 @@ git-commit-msg-check RANGE="origin/main..HEAD" *EXTRA_FLAGS:
     gitlint --config {{GITLINT_CONFIG}} --commits {{RANGE}} {{EXTRA_FLAGS}}
 
 
+## Release
+
+# A hand-written `## X.Y.Z (Unreleased)` section at the top is only dated. Changes
+# only CHANGELOG.md and commits nothing; the `release` workflow runs it before it tags.
+# Write release X.Y.Z's CHANGELOG.md section from the commits since the last tag (git-cliff)
+[group: 'release']
+changelog-release VERSION:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="{{VERSION}}"
+    if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      >&2 echo "Version must be X.Y.Z, without a leading v: $version"
+      exit 1
+    fi
+
+    if [ "$(grep -m 1 '^## ' CHANGELOG.md)" = "## $version (Unreleased)" ]; then
+      date="$(LC_ALL=C date -u '+%B %-d, %Y')"
+      awk -v v="$version" -v d="$date" '
+        !done && /^## / { $0 = "## " v " (" d ")"; done = 1 }
+        { print }
+      ' CHANGELOG.md > CHANGELOG.md.tmp
+      mv CHANGELOG.md.tmp CHANGELOG.md
+      exit 0
+    fi
+
+    # Only feat, fix and breaking commits make an entry (cliff.toml). Check before
+    # writing, so a release with nothing to tell users leaves the file alone.
+    section="$(git-cliff --unreleased --tag "v$version")"
+    if ! grep -q '^\* ' <<< "$section"; then
+      >&2 echo "No feat or fix commit since the last tag: nothing to release as $version"
+      exit 1
+    fi
+    git-cliff --unreleased --tag "v$version" --prepend CHANGELOG.md
+
+
 ## Misc
 
 PRECOMMIT_CONFIG := ".github/pre-commit-config.yaml"

@@ -1,0 +1,42 @@
+# git-cliff configuration: the release section of CHANGELOG.md, written by
+# `just changelog-release X.Y.Z` (see "Releasing" in AGENTS.md).
+#
+# One commit on main is one squash-merged pull request. Its entry is the
+# first line of the commit body, the one-line summary the commit skill writes
+# for the provider's user, or the title's description when there is no body.
+# The pull request number is the `(#N)` the squash merge appends to the title.
+
+[changelog]
+body = """
+## {{ version | trim_start_matches(pat="v") }} ({{ timestamp | date(format="%B %-d, %Y") }})
+{% for group, commits in commits | group_by(attribute="group") %}
+{{ group | striptags | trim }}:
+
+{% for commit in commits -%}
+{% set pr = commit.message | split(pat=" (#") | last | trim_end_matches(pat=")") -%}
+{% if commit.body -%}
+* {{ commit.body | split(pat="\n") | first }} ([#{{ pr }}](https://github.com/LNSD/terraform-provider-multica/pull/{{ pr }}))
+{% else -%}
+* {{ commit.message | split(pat=" (#") | first | upper_first }} ([#{{ pr }}](https://github.com/LNSD/terraform-provider-multica/pull/{{ pr }}))
+{% endif -%}
+{% endfor -%}
+{% endfor %}
+"""
+trim = true
+# `trim` also removes the blank line that separates this section from the
+# older one below it when the section is prepended to CHANGELOG.md; put it back.
+postprocessors = [{ pattern = "\\z", replace = "\n" }]
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+commit_parsers = [
+  # A `!` before the colon marks a breaking change, whatever the type.
+  { message = "^[a-z]+(\\([a-z-]+\\))?!:", group = "<!-- 0 -->BREAKING CHANGES" },
+  { message = "^feat", group = "<!-- 1 -->FEATURES" },
+  # Renovate's bumps change nothing a user of the provider would notice.
+  { message = "^fix\\(deps\\)", skip = true },
+  { message = "^fix", group = "<!-- 2 -->BUG FIXES" },
+  { message = ".*", skip = true },
+]
+sort_commits = "oldest"
