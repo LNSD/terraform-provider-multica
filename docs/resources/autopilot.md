@@ -35,6 +35,7 @@ resource "multica_autopilot" "triage" {
 ### Optional
 
 - `assignee_type` (String) What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`.
+- `deletion_protection` (Boolean) While `true`, destroying the autopilot fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. To refactor without destroying, use a `moved` block; to stop managing the autopilot and keep it in Multica, use `removed { lifecycle { destroy = false } }`.
 - `description` (String) Prompt given to the assignee on each run.
 - `execution_mode` (String) `create_issue` (each run files an issue) or `run_only`. Defaults to `create_issue`.
 - `issue_title_template` (String) Title of the issues the autopilot files.

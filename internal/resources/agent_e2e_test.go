@@ -148,3 +148,38 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Then
 	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
+
+func TestAccAgent_ToggleDeletionProtection_ConvergesWithConfig(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-agent-protected-%d", os.Getpid())
+	config := func(protected bool) string {
+		return fmt.Sprintf(`
+resource "multica_agent" "test" {
+  name                = %q
+  runtime_id          = %q
+  deletion_protection = %t
+}
+`, name, runtimeID, protected)
+	}
+	protection := func(want bool) []statecheck.StateCheck {
+		return []statecheck.StateCheck{
+			statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("deletion_protection"), knownvalue.Bool(want)),
+		}
+	}
+
+	//* When
+	// Agent Update saves the state it built itself, not the plan, so both
+	// transitions on an existing agent are checked.
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: config(false), ConfigStateChecks: protection(false)},
+			{Config: config(true), ConfigStateChecks: protection(true)},
+			{Config: config(false), ConfigStateChecks: protection(false)},
+		},
+	})
+
+	//* Then
+	// resource.Test has failed t on an inconsistent result or a state mismatch.
+}

@@ -33,6 +33,7 @@ resource "multica_project" "example" {
 
 ### Optional
 
+- `deletion_protection` (Boolean) While `true`, destroying the project fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. To refactor without destroying, use a `moved` block; to stop managing the project and keep it in Multica, use `removed { lifecycle { destroy = false } }`.
 - `description` (String) Free-text description.
 - `due_date` (String) Due day, as `YYYY-MM-DD`.
 - `icon` (String) Emoji or short text shown next to the title.

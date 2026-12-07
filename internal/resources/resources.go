@@ -10,6 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -107,4 +109,39 @@ func docFolderIDPointer(value types.String) *client.DocFolderID {
 	}
 	id := client.DocFolderID(value.ValueString())
 	return &id
+}
+
+// deletionProtectionAttribute is the deletion_protection attribute of a
+// resource whose destroy loses work: kind names the object in the docs.
+func deletionProtectionAttribute(kind string) schema.BoolAttribute {
+	return schema.BoolAttribute{
+		MarkdownDescription: fmt.Sprintf("While `true`, destroying the %[1]s fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. "+
+			"Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. "+
+			"To refactor without destroying, use a `moved` block; to stop managing the %[1]s and keep it in Multica, use `removed { lifecycle { destroy = false } }`.", kind),
+		Optional: true,
+		Computed: true,
+		Default:  booldefault.StaticBool(false),
+	}
+}
+
+// checkDeletionProtection reports an error when a resource still protected
+// from deletion is destroyed.
+func checkDeletionProtection(protected types.Bool, kind, id string, diags *diag.Diagnostics) {
+	if !protected.ValueBool() {
+		return
+	}
+	diags.AddAttributeError(
+		path.Root("deletion_protection"),
+		"Deletion protection is enabled",
+		fmt.Sprintf("The %s %q has deletion_protection set, so it was not destroyed. Set deletion_protection = false and apply before destroying it, or use a removed block with lifecycle { destroy = false } to stop managing it.", kind, id),
+	)
+}
+
+// defaultDeletionProtectionIfNull sets a null deletion_protection to its
+// default. Both an imported resource and state written before the attribute
+// existed hold null, and either would otherwise show a change on the next plan.
+func defaultDeletionProtectionIfNull(value *types.Bool) {
+	if value.IsNull() {
+		*value = types.BoolValue(false)
+	}
 }

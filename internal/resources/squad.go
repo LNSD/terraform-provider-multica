@@ -53,7 +53,8 @@ type squadModel struct {
 	LeaderID     types.String `tfsdk:"leader_id"`
 	AvatarURL    types.String `tfsdk:"avatar_url"`
 	// Members is a set of squadMemberModel. It never holds the leader.
-	Members types.Set `tfsdk:"members"`
+	Members            types.Set  `tfsdk:"members"`
+	DeletionProtection types.Bool `tfsdk:"deletion_protection"`
 }
 
 // squadMemberModel maps one element of the members set.
@@ -79,6 +80,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 		Description: "A squad of agents and members in the Multica workspace, led by an agent. " +
 			"Destroying the resource archives the squad; its issues and autopilots pass to the leader.",
 		Attributes: map[string]schema.Attribute{
+			"deletion_protection": deletionProtectionAttribute("squad"),
 			"id": schema.StringAttribute{
 				Description: "UUID of the squad. Also the import ID.",
 				Computed:    true,
@@ -245,6 +247,7 @@ func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defaultDeletionProtectionIfNull(&state.DeletionProtection)
 
 	id := client.SquadID(state.ID.ValueString())
 	squad, err := r.client.Squads.Get(ctx, id)
@@ -318,6 +321,10 @@ func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, 
 func (r *squadResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state squadModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	checkDeletionProtection(state.DeletionProtection, "squad", state.ID.ValueString(), &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}

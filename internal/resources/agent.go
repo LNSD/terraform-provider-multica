@@ -65,6 +65,7 @@ type agentModel struct {
 	InvocationTargets  types.Set    `tfsdk:"invocation_targets"`
 	MaxConcurrentTasks types.Int64  `tfsdk:"max_concurrent_tasks"`
 	SkillIDs           types.Set    `tfsdk:"skill_ids"`
+	DeletionProtection types.Bool   `tfsdk:"deletion_protection"`
 }
 
 func (r *agentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -75,6 +76,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	resp.Schema = schema.Schema{
 		Description: "An AI agent in the Multica workspace. Destroying the resource archives the agent, and Multica cancels the agent's pending and running tasks. Multica has no hard delete for agents.",
 		Attributes: map[string]schema.Attribute{
+			"deletion_protection": deletionProtectionAttribute("agent"),
 			"id": schema.StringAttribute{
 				Description: "UUID of the agent. Also the import ID.",
 				Computed:    true,
@@ -346,6 +348,7 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defaultDeletionProtectionIfNull(&state.DeletionProtection)
 
 	id := client.AgentID(state.ID.ValueString())
 	agent, err := r.client.Agents.Get(ctx, id)
@@ -521,12 +524,22 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		written.SkillIDs = plan.SkillIDs
 	}
 
+	// deletion_protection lives only in state. It changes only when the apply
+	// reported no error, such as an ignored permission, so a failed apply
+	// never lifts the protection.
+	if !resp.Diagnostics.HasError() {
+		written.DeletionProtection = plan.DeletionProtection
+	}
 	saveWritten()
 }
 
 func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state agentModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	checkDeletionProtection(state.DeletionProtection, "agent", state.ID.ValueString(), &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
