@@ -1,0 +1,84 @@
+# Example GitHub Actions workflow: copy to .github/workflows/ in the repo that
+# holds your Terragrunt tree. Plans every target on a pull request, applies on
+# merge to main. Each target gets its own token secret.
+#
+# Prerequisites:
+# - An S3 bucket for state: repository variables TG_STATE_BUCKET and
+#   AWS_REGION (the bucket's region), credentials in AWS_* secrets, so apply
+#   on merge sees what earlier applies created. See root.hcl.
+# - The provider is not on a registry yet: the job builds it from source at
+#   PROVIDER_REF and installs it through a filesystem mirror.
+name: multica
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  terragrunt:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: staging
+            token_secret: MULTICA_TOKEN_STAGING
+          - target: production
+            token_secret: MULTICA_TOKEN_PRODUCTION
+    # Serialise applies per target so two merges never race on one state.
+    concurrency: multica-${{ matrix.target }}-${{ github.event_name }}
+    env:
+      MULTICA_TOKEN: ${{ secrets[matrix.token_secret] }}
+      TG_NON_INTERACTIVE: "true"
+      TG_STATE_BUCKET: ${{ vars.TG_STATE_BUCKET }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      PROVIDER_REF: main # pin a tag or commit
+    defaults:
+      run:
+        working-directory: examples/terragrunt/${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_wrapper: false
+      - name: Install Terragrunt
+        env:
+          TG_VERSION: v1.2.1
+        run: |
+          curl -sSLo /usr/local/bin/terragrunt \
+            "https://github.com/gruntwork-io/terragrunt/releases/download/${TG_VERSION}/terragrunt_linux_amd64"
+          chmod +x /usr/local/bin/terragrunt
+      # Without a bucket, root.hcl falls back to local state, which a runner
+      # throws away: refuse to run rather than plan against empty state.
+      - name: Check the state backend settings
+        run: |
+          for v in TG_STATE_BUCKET AWS_REGION; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Set the repository variable $v (see the prerequisites in this workflow)."
+              exit 1
+            fi
+          done
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install the Multica provider
+        run: |
+          mirror="$RUNNER_TEMP/providers"
+          dir="$mirror/registry.opentofu.org/lnsd/multica/0.0.1/linux_amd64"
+          mkdir -p "$dir"
+          GOBIN="$dir" go install "github.com/LNSD/terraform-provider-multica@${PROVIDER_REF}"
+          mv "$dir/terraform-provider-multica" "$dir/terraform-provider-multica_v0.0.1"
+          printf 'provider_installation {\n  filesystem_mirror { path = "%s" }\n}\n' "$mirror" > "$RUNNER_TEMP/tofurc"
+          echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/tofurc" >> "$GITHUB_ENV"
+      - name: Plan
+        if: github.event_name == 'pull_request'
+        run: terragrunt run --all plan
+      - name: Apply
+        if: github.event_name == 'push'
+        run: terragrunt run --all apply
