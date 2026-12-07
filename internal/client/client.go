@@ -42,6 +42,8 @@ type Client struct {
 	Files *FilesService
 	// IssueStatuses is the /api/issue-statuses endpoints (issue_statuses.go).
 	IssueStatuses *IssueStatusesService
+	// IssueViews is the /api/issue-views endpoints (issue_views.go).
+	IssueViews *IssueViewsService
 	// Labels is the /api/labels endpoints (labels.go).
 	Labels *LabelsService
 	// MCPServers is the workspace MCP library and agent assignments (mcp_servers.go).
@@ -115,6 +117,7 @@ func New(config Config) (*Client, error) {
 	client.Docs = &DocsService{client: client}
 	client.Files = &FilesService{client: client}
 	client.IssueStatuses = &IssueStatusesService{client: client}
+	client.IssueViews = &IssueViewsService{client: client}
 	client.Labels = &LabelsService{client: client}
 	client.MCPServers = &MCPServersService{client: client}
 	client.Properties = &PropertiesService{client: client}

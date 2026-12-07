@@ -62,3 +62,6 @@ type DocFolderID string
 
 // MCPServerID identifies an MCP server in the workspace library.
 type MCPServerID string
+
+// IssueViewID identifies a saved issue view.
+type IssueViewID string
