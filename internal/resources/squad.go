@@ -12,7 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -121,8 +121,9 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Default:  stringdefault.StaticString(string(client.SquadHandoffLeader)),
 			},
 			"leader_id": schema.StringAttribute{
-				Description: "UUID of the agent leading the squad. The leader is always a member and is not listed in `members`.",
-				Required:    true,
+				Description: "UUID of the agent leading the squad. The leader is always a member and is not listed in `members`. " +
+					"With `members` unset, a previous leader stays a member and then appears in `members`.",
+				Required: true,
 			},
 			"avatar_url": schema.StringAttribute{
 				Description: "URL of the squad's picture, for example the `url` of a `multica_file`. " +
@@ -132,11 +133,13 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Sensitive: true,
 			},
 			"members": schema.SetNestedAttribute{
-				Description: "Every member of the squad except the leader. A member added elsewhere shows as drift. " +
-					"Left unset, it is empty: members added outside Terraform are removed.",
+				Description: "Every member of the squad except the leader. Set, it is the whole set: a member added elsewhere shows as drift. " +
+					"Left unset, the members on the server are not managed; `[]` removes every member except the leader.",
 				Optional: true,
 				Computed: true,
-				Default:  setdefault.StaticValue(types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, nil)),
+				PlanModifiers: []planmodifier.Set{
+					setplanmodifier.UseStateForUnknown(),
+				},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"type": schema.StringAttribute{
@@ -215,11 +218,23 @@ func (r *squadResource) ValidateConfig(ctx context.Context, req resource.Validat
 	}
 }
 
-// ModifyPlan rejects a handoff_mode the server is too old for. Unset, it
-// defaults to leader, which is how an older server behaves anyway.
+// ModifyPlan rejects a handoff_mode the server is too old for, and plans
+// members as unknown when the leader changes while they are unset.
 func (r *squadResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	// A null plan is a destroy; a nil client is an unconfigured provider.
-	if req.Plan.Raw.IsNull() || r.client == nil || r.client.Supports(client.SquadHandoffModeSince) {
+	// A null plan is a destroy.
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	r.checkHandoffModeSupported(ctx, req, resp)
+	planMembersOnLeaderChange(ctx, req, resp)
+}
+
+// checkHandoffModeSupported rejects a handoff_mode the server is too old
+// for. Unset, it defaults to leader, which is how an older server behaves
+// anyway.
+func (r *squadResource) checkHandoffModeSupported(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// A nil client is an unconfigured provider.
+	if r.client == nil || r.client.Supports(client.SquadHandoffModeSince) {
 		return
 	}
 	var handoffMode types.String
@@ -235,9 +250,32 @@ func (r *squadResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 	)
 }
 
-func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan squadModel
+// planMembersOnLeaderChange plans members as unknown when they are unset and
+// the leader changes: the server keeps the previous leader as a member and
+// the new one leaves members, so the value from the state would not survive
+// the apply.
+func planMembersOnLeaderChange(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() {
+		return
+	}
+	var config, plan, state squadModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !config.Members.IsNull() || plan.LeaderID.Equal(state.LeaderID) {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("members"),
+		types.SetUnknown(types.ObjectType{AttrTypes: squadMemberAttrTypes}))...)
+}
+
+func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan, config squadModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -262,7 +300,7 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// members are added one by one. A failure from here on leaves a squad
 	// that exists, so its ID goes into the state and Terraform marks the
 	// resource tainted.
-	squad, diags := r.applyAfterCreate(ctx, id, plan)
+	squad, diags := r.applyAfterCreate(ctx, id, plan, config.Members)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		plan.ID = types.StringValue(string(id))
@@ -310,8 +348,9 @@ func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp
 }
 
 func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state squadModel
+	var plan, state, config squadModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -329,7 +368,7 @@ func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		AvatarURL:    avatarUpdate(plan.AvatarURL, state.AvatarURL),
 	}
 	// A new leader is sent only when it changes: the server adds it as a
-	// member, and the previous leader stays one until syncMembers removes it.
+	// member, and the previous leader stays one unless syncMembers removes it.
 	if !plan.LeaderID.Equal(state.LeaderID) {
 		leaderID := client.AgentID(plan.LeaderID.ValueString())
 		request.LeaderID = &leaderID
@@ -345,9 +384,12 @@ func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	resp.Diagnostics.Append(r.syncMembers(ctx, id, plan)...)
-	if resp.Diagnostics.HasError() {
-		return
+	// Left unset, the members are not managed and never written.
+	if !config.Members.IsNull() {
+		resp.Diagnostics.Append(r.syncMembers(ctx, id, plan)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 
 	resp.Diagnostics.Append(r.readSquad(ctx, squad, &plan)...)
@@ -385,8 +427,9 @@ func (r *squadResource) ImportState(ctx context.Context, req resource.ImportStat
 }
 
 // applyAfterCreate sets what the create request cannot: instructions, the
-// handoff mode and the members. It returns the squad as the update left it.
-func (r *squadResource) applyAfterCreate(ctx context.Context, id client.SquadID, plan squadModel) (*client.Squad, diag.Diagnostics) {
+// handoff mode and the members, unless configMembers leaves them unset. It
+// returns the squad as the update left it.
+func (r *squadResource) applyAfterCreate(ctx context.Context, id client.SquadID, plan squadModel, configMembers types.Set) (*client.Squad, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	instructions := plan.Instructions.ValueString()
@@ -404,7 +447,9 @@ func (r *squadResource) applyAfterCreate(ctx context.Context, id client.SquadID,
 		return nil, diags
 	}
 
-	diags.Append(r.syncMembers(ctx, id, plan)...)
+	if !configMembers.IsNull() {
+		diags.Append(r.syncMembers(ctx, id, plan)...)
+	}
 	return squad, diags
 }
 
@@ -496,8 +541,8 @@ func (r *squadResource) readSquad(ctx context.Context, squad *client.Squad, mode
 	}
 	model.HandoffMode = types.StringValue(string(handoffMode))
 
-	// An empty slice, not nil: nil would make a null set, which differs from
-	// the empty default.
+	// An empty slice, not nil: a nil slice would make a null set, and state
+	// holds the server's members even when the configuration leaves them unset.
 	members := []squadMemberModel{}
 	for _, member := range nonLeaderMembers(serverMembers, string(squad.LeaderID)) {
 		members = append(members, squadMemberModel{
