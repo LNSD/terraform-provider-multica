@@ -164,9 +164,11 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"custom_env_wo_version": writeOnlyVersionAttribute("custom_env_wo"),
 			"mcp_config": schema.StringAttribute{
-				Description: "MCP server configuration, as a JSON document. Use `jsonencode` to write it.",
-				Optional:    true,
-				Sensitive:   true,
+				Description: "MCP server configuration, as a JSON document. Use `jsonencode` to write it. " +
+					"Left unset, the configuration on the server is not managed; `jsonencode(null)` removes it.",
+				Optional:  true,
+				Computed:  true,
+				Sensitive: true,
 			},
 			"mcp_config_wo": schema.StringAttribute{
 				Description: "The same document as `mcp_config`, but write-only: Terraform sends it and never stores it in state or plan. " +
@@ -333,6 +335,23 @@ func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 			resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("custom_env"), &plan.CustomEnv)...)
 		}
 	}
+	// Left unset, mcp_config keeps what state holds, so the document on the
+	// server is not written; on create it is unknown until the server
+	// answers. It is null when the write-only document is set, which keeps
+	// it out of state.
+	switch {
+	case !config.McpConfig.IsNull():
+	case !config.McpConfigWO.IsNull():
+		plan.McpConfig = types.StringNull()
+	case !req.State.Raw.IsNull():
+		// After the write-only document, state holds null, not the server's
+		// document: leave it unknown so the update response fills it.
+		var woVersion types.Int64
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("mcp_config_wo_version"), &woVersion)...)
+		if woVersion.IsNull() {
+			resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("mcp_config"), &plan.McpConfig)...)
+		}
+	}
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 
@@ -377,7 +396,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		}
 		request.Permission = &permission
 	}
-	if mcpConfig := mcpConfigValueToSend(plan, config); !mcpConfig.IsNull() {
+	if mcpConfig := mcpConfigToSend(config); !mcpConfig.IsNull() {
 		request.McpConfig = json.RawMessage(mcpConfig.ValueString())
 	}
 	// Unknown means the user did not set it; the server then uses its default.
@@ -465,19 +484,14 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	// Every attribute is sent except the permission and custom_args, which
-	// are sent only when the configuration sets them.
+	// Every attribute is sent except the permission, custom_args and
+	// mcp_config, which are sent only when the configuration sets them.
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 	instructions := plan.Instructions.ValueString()
 	runtimeID := client.RuntimeID(plan.RuntimeID.ValueString())
 	model := plan.Model.ValueString()
 	thinkingLevel := plan.ThinkingLevel.ValueString()
-	// A JSON null clears the MCP configuration.
-	mcpConfig := json.RawMessage("null")
-	if value := mcpConfigValueToSend(plan, config); !value.IsNull() {
-		mcpConfig = json.RawMessage(value.ValueString())
-	}
 	request := client.UpdateAgentRequest{
 		Name:          &name,
 		Description:   &description,
@@ -486,7 +500,12 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		RuntimeID:     &runtimeID,
 		Model:         &model,
 		ThinkingLevel: &thinkingLevel,
-		McpConfig:     &mcpConfig,
+	}
+	// Left unset, mcp_config is not sent and the server keeps its document.
+	// The write-only document is sent on every update.
+	if value := mcpConfigToSend(config); !value.IsNull() {
+		mcpConfig := json.RawMessage(value.ValueString())
+		request.McpConfig = &mcpConfig
 	}
 	// Left unset, custom_args is not sent and the server keeps its arguments.
 	if !config.CustomArgs.IsNull() {
@@ -706,6 +725,10 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	if !agent.McpConfigRedacted && model.McpConfigWOVersion.IsNull() {
 		model.McpConfig = mcpConfigValue(model.McpConfig, agent.McpConfig)
 	}
+	// Unset mcp_config is unknown on create; state never holds unknown.
+	if model.McpConfig.IsUnknown() {
+		model.McpConfig = types.StringNull()
+	}
 
 	return diags
 }
@@ -719,13 +742,13 @@ func customEnvToSend(plan, config agentModel) types.Map {
 	return plan.CustomEnv
 }
 
-// mcpConfigValueToSend is the MCP configuration to send: mcp_config from
-// plan, or the write-only mcp_config_wo, which only config holds.
-func mcpConfigValueToSend(plan, config agentModel) types.String {
-	if plan.McpConfig.IsNull() {
+// mcpConfigToSend is the MCP configuration to send: mcp_config or the
+// write-only mcp_config_wo, as config sets them. Null means none is sent.
+func mcpConfigToSend(config agentModel) types.String {
+	if config.McpConfig.IsNull() {
 		return config.McpConfigWO
 	}
-	return plan.McpConfig
+	return config.McpConfig
 }
 
 // mcpConfigValue returns the mcp_config attribute for the JSON the server
@@ -734,11 +757,15 @@ func mcpConfigValueToSend(plan, config agentModel) types.String {
 // the current value is kept. Otherwise every apply would show a change.
 func mcpConfigValue(current types.String, returned json.RawMessage) types.String {
 	trimmed := bytes.TrimSpace(returned)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return types.StringNull()
+	if len(trimmed) == 0 {
+		trimmed = []byte("null")
 	}
+	// A configured jsonencode(null) is kept, as the server returns no document.
 	if isKnown(current) && sameJSON([]byte(current.ValueString()), trimmed) {
 		return current
+	}
+	if bytes.Equal(trimmed, []byte("null")) {
+		return types.StringNull()
 	}
 	return types.StringValue(string(trimmed))
 }
