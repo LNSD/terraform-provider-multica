@@ -168,6 +168,24 @@ func (s *MCPServersService) GetAssignmentEnabled(ctx context.Context, agentID Ag
 	return enabled, nil
 }
 
+// ListAssigned returns the IDs of the library servers assigned to an agent,
+// enabled or not. An unknown agent is a 404 (IsNotFound).
+//
+// GET /api/agents/{id}/mcp-servers
+//
+//upstream:handler ListAgentMcpServers
+func (s *MCPServersService) ListAssigned(ctx context.Context, agentID AgentID) ([]MCPServerID, error) {
+	var servers []agentMCPServer
+	if err := s.client.do(ctx, http.MethodGet, agentMCPServersPath(agentID), nil, &servers); err != nil {
+		return nil, fmt.Errorf("list MCP servers of agent %q: %w", agentID, err)
+	}
+	ids := make([]MCPServerID, len(servers))
+	for i, server := range servers {
+		ids[i] = server.ID
+	}
+	return ids, nil
+}
+
 // Assign assigns a library server to an agent and returns whether the
 // assignment is enabled: true when new, unchanged when it already existed. A
 // server of another workspace is a 404.

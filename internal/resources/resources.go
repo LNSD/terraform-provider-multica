@@ -3,16 +3,21 @@
 package resources
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/list"
+	listschema "github.com/hashicorp/terraform-plugin-framework/list/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -163,4 +168,121 @@ func idIdentitySchema() identityschema.Schema {
 			},
 		},
 	}
+}
+
+// importable is a resource a list resource can fill in: one that imports by
+// identity and reads the rest.
+type importable interface {
+	resource.ResourceWithConfigure
+	resource.ResourceWithImportState
+}
+
+// listedObject is one object a lister found: the identity that names it and
+// the name `terraform query` shows for it.
+type listedObject struct {
+	identity    any
+	displayName string
+}
+
+// lister returns every object of one type in the workspace that the
+// resource of that type can manage.
+type lister func(ctx context.Context, c *client.Client) ([]listedObject, error)
+
+// listResource is the list resource of a managed resource, used by
+// `terraform query`. Each result is filled in the way an import is: the
+// resource's ImportState with the identity, then its Read. A generated
+// configuration then matches what an import followed by a plan expects.
+type listResource struct {
+	resource importable
+	find     lister
+	client   *client.Client
+}
+
+var _ list.ListResourceWithConfigure = &listResource{}
+
+// newListResource returns the list resource of managed, finding objects
+// with find.
+func newListResource(managed importable, find lister) list.ListResource {
+	return &listResource{resource: managed, find: find}
+}
+
+func (l *listResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	l.resource.Metadata(ctx, req, resp)
+}
+
+func (l *listResource) ListResourceConfigSchema(_ context.Context, _ list.ListResourceSchemaRequest, resp *list.ListResourceSchemaResponse) {
+	resp.Schema = listschema.Schema{
+		Description: "Finds the workspace's objects of this resource type for `terraform query`. Each result carries the identity to import the object with " +
+			"and, with `include_resource = true`, its state, from which `-generate-config-out` writes its configuration. Sensitive values are not written: set them by hand.",
+	}
+}
+
+func (l *listResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	l.client = providerClient(req.ProviderData, &resp.Diagnostics)
+	l.resource.Configure(ctx, req, resp)
+}
+
+func (l *listResource) List(ctx context.Context, req list.ListRequest, stream *list.ListResultsStream) {
+	objects, err := l.find(ctx, l.client)
+	if err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Unable to list objects", fmt.Sprintf("Listing the workspace's objects in Multica failed: %s. Check that the token can access the workspace.", err))
+		stream.Results = list.ListResultsStreamDiagnostics(diags)
+		return
+	}
+
+	stream.Results = func(push func(list.ListResult) bool) {
+		var pushed int64
+		for _, object := range objects {
+			if req.Limit > 0 && pushed >= req.Limit {
+				return
+			}
+			result := req.NewListResult(ctx)
+			result.DisplayName = object.displayName
+			result.Diagnostics.Append(result.Identity.Set(ctx, object.identity)...)
+			if req.IncludeResource && !result.Diagnostics.HasError() {
+				if gone := l.read(ctx, req, &result); gone {
+					continue
+				}
+			}
+			if !push(result) {
+				return
+			}
+			pushed++
+		}
+	}
+}
+
+// read fills result.Resource by importing the object by its identity and
+// reading it. It reports gone when Read found no object and no error,
+// which happens when it is deleted between the list and the read. Errors
+// are in result.Diagnostics, and the result is still pushed to show them.
+func (l *listResource) read(ctx context.Context, req list.ListRequest, result *list.ListResult) (gone bool) {
+	imported := resource.ImportStateResponse{
+		State:    tfsdk.State{Schema: req.ResourceSchema, Raw: result.Resource.Raw},
+		Identity: &tfsdk.ResourceIdentity{Schema: req.ResourceIdentitySchema, Raw: result.Identity.Raw},
+	}
+	l.resource.ImportState(ctx, resource.ImportStateRequest{Identity: result.Identity}, &imported)
+	result.Diagnostics.Append(imported.Diagnostics...)
+	if result.Diagnostics.HasError() {
+		return false
+	}
+
+	read := resource.ReadResponse{
+		State:    imported.State,
+		Identity: &tfsdk.ResourceIdentity{Schema: req.ResourceIdentitySchema, Raw: imported.Identity.Raw},
+	}
+	l.resource.Read(ctx, resource.ReadRequest{State: imported.State, Identity: imported.Identity}, &read)
+	result.Diagnostics.Append(read.Diagnostics...)
+	if read.State.Raw.IsNull() {
+		return !result.Diagnostics.HasError()
+	}
+	result.Resource = &tfsdk.Resource{Schema: req.ResourceSchema, Raw: read.State.Raw}
+	result.Identity = read.Identity
+	return false
+}
+
+// idObject is the listed object of a resource named by one ID.
+func idObject(id, displayName string) listedObject {
+	return listedObject{identity: idIdentity{ID: types.StringValue(id)}, displayName: displayName}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -29,6 +30,12 @@ var (
 // NewMCPServerResource returns the multica_mcp_server resource.
 func NewMCPServerResource() resource.Resource {
 	return &mcpServerResource{}
+}
+
+// NewMCPServerListResource returns the multica_mcp_server list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewMCPServerListResource() list.ListResource {
+	return newListResource(&mcpServerResource{}, listMCPServers)
 }
 
 // mcpServerResource manages one MCP server in the workspace library.
@@ -230,4 +237,17 @@ func applyMCPServer(model *mcpServerModel, server *client.MCPServer) {
 	model.ID = types.StringValue(string(server.ID))
 	model.Name = types.StringValue(server.Name)
 	model.Transport = types.StringValue(server.Transport)
+}
+
+// listMCPServers is the lister of multica_mcp_server.
+func listMCPServers(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	servers, err := c.MCPServers.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, len(servers))
+	for i, server := range servers {
+		objects[i] = idObject(string(server.ID), server.Name)
+	}
+	return objects, nil
 }

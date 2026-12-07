@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -41,6 +42,12 @@ var (
 // NewProjectResource returns the multica_project resource.
 func NewProjectResource() resource.Resource {
 	return &projectResource{}
+}
+
+// NewProjectListResource returns the multica_project list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewProjectListResource() list.ListResource {
+	return newListResource(&projectResource{}, listProjects)
 }
 
 // projectResource manages one Multica project.
@@ -306,4 +313,17 @@ func applyProject(model *projectModel, project *client.Project) {
 	model.LeadID = types.StringPointerValue(project.LeadID)
 	model.StartDate = types.StringPointerValue(project.StartDate)
 	model.DueDate = types.StringPointerValue(project.DueDate)
+}
+
+// listProjects is the lister of multica_project.
+func listProjects(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	projects, err := c.Projects.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, len(projects))
+	for i, project := range projects {
+		objects[i] = idObject(string(project.ID), project.Title)
+	}
+	return objects, nil
 }

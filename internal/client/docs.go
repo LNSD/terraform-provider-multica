@@ -84,6 +84,21 @@ func docPath(id DocID) string {
 	return "/api/docs/" + url.PathEscape(string(id))
 }
 
+// List returns every doc in the workspace, without content.
+//
+// GET /api/docs
+//
+//upstream:handler ListDocTree
+func (s *DocsService) List(ctx context.Context) ([]DocSummary, error) {
+	var tree struct {
+		Docs []DocSummary `json:"docs"`
+	}
+	if err := s.client.do(ctx, http.MethodGet, "/api/docs", nil, &tree); err != nil {
+		return nil, fmt.Errorf("list docs: %w", err)
+	}
+	return tree.Docs, nil
+}
+
 // Get returns one doc with its saved content. Text people are typing in the
 // app and have not saved yet is not included. An unknown ID is a 404
 // (IsNotFound).

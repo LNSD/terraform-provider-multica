@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -29,6 +30,12 @@ var (
 // NewDocFolderResource returns the multica_doc_folder resource.
 func NewDocFolderResource() resource.Resource {
 	return &docFolderResource{}
+}
+
+// NewDocFolderListResource returns the multica_doc_folder list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewDocFolderListResource() list.ListResource {
+	return newListResource(&docFolderResource{}, listDocFolders)
 }
 
 // docFolderResource manages one folder of the Multica knowledge base.
@@ -227,4 +234,17 @@ func applyDocFolder(model *docFolderModel, folder *client.DocFolder) {
 	model.ID = types.StringValue(string(folder.ID))
 	model.Title = types.StringValue(folder.Title)
 	model.ParentID = types.StringPointerValue((*string)(folder.ParentID))
+}
+
+// listDocFolders is the lister of multica_doc_folder.
+func listDocFolders(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	folders, err := c.DocFolders.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, len(folders))
+	for i, folder := range folders {
+		objects[i] = idObject(string(folder.ID), folder.Title)
+	}
+	return objects, nil
 }

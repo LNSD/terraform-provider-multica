@@ -225,7 +225,7 @@ func planPermission(config agentModel, plan *agentModel) diag.Diagnostics {
 
 	// ValidateConfig sees only the configuration. ignore_changes can still
 	// plan "public_to" with the prior, empty allow-list.
-	if plan.PermissionMode.ValueString() == permissionModePublicTo && isKnown(plan.InvocationTargets) && len(plan.InvocationTargets.Elements()) == 0 {
+	if plan.PermissionMode.ValueString() == permissionModePublicTo && !plan.InvocationTargets.IsUnknown() && len(plan.InvocationTargets.Elements()) == 0 {
 		diags.AddAttributeError(
 			path.Root("invocation_targets"),
 			"Empty invocation targets",
@@ -306,6 +306,11 @@ func plannedPermission(ctx context.Context, plan agentModel) (client.Permission,
 // allow-list the server returned.
 func invocationTargetsValue(targets []client.InvocationTarget) (types.Set, diag.Diagnostics) {
 	var diags diag.Diagnostics
+	// No allow-list is null, not an empty set: an empty set is not valid
+	// configuration, so `terraform query` would generate a config that fails.
+	if len(targets) == 0 {
+		return types.SetNull(invocationTargetType), diags
+	}
 	var elements []attr.Value
 	for _, target := range targets {
 		// The server stores a workspace target with the workspace's ID and

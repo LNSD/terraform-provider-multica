@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -29,6 +30,12 @@ var (
 // NewRuntimeProfileResource returns the multica_runtime_profile resource.
 func NewRuntimeProfileResource() resource.Resource {
 	return &runtimeProfileResource{}
+}
+
+// NewRuntimeProfileListResource returns the multica_runtime_profile list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewRuntimeProfileListResource() list.ListResource {
+	return newListResource(&runtimeProfileResource{}, listRuntimeProfiles)
 }
 
 // runtimeProfileResource manages one custom runtime profile of the workspace.
@@ -326,4 +333,17 @@ func daemonIDValue(id *client.DaemonID) types.String {
 		return types.StringNull()
 	}
 	return types.StringValue(string(*id))
+}
+
+// listRuntimeProfiles is the lister of multica_runtime_profile.
+func listRuntimeProfiles(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	profiles, err := c.RuntimeProfiles.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, len(profiles))
+	for i, profile := range profiles {
+		objects[i] = idObject(string(profile.ID), profile.DisplayName)
+	}
+	return objects, nil
 }

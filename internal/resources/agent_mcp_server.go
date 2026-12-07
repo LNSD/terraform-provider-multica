@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
@@ -26,6 +27,12 @@ var (
 // NewAgentMCPServerResource returns the multica_agent_mcp_server resource.
 func NewAgentMCPServerResource() resource.Resource {
 	return &agentMCPServerResource{}
+}
+
+// NewAgentMCPServerListResource returns the multica_agent_mcp_server list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewAgentMCPServerListResource() list.ListResource {
+	return newListResource(&agentMCPServerResource{}, listAgentMCPServers)
 }
 
 // agentMCPServerResource manages the assignment of one library MCP server to
@@ -242,4 +249,29 @@ func agentMCPServerIDs(model agentMCPServerModel) (client.AgentID, client.MCPSer
 // agentMCPServerIdentityOf returns the identity of the assignment model names.
 func agentMCPServerIdentityOf(model agentMCPServerModel) agentMCPServerIdentity {
 	return agentMCPServerIdentity{AgentID: model.AgentID, MCPServerID: model.ServerID}
+}
+
+// listAgentMCPServers is the lister of multica_agent_mcp_server.
+func listAgentMCPServers(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	agents, err := c.Agents.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var objects []listedObject
+	for _, agent := range agents {
+		if agent.ArchivedAt != nil {
+			continue
+		}
+		serverIDs, err := c.MCPServers.ListAssigned(ctx, agent.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, serverID := range serverIDs {
+			objects = append(objects, listedObject{
+				identity:    agentMCPServerIdentity{AgentID: types.StringValue(string(agent.ID)), MCPServerID: types.StringValue(string(serverID))},
+				displayName: agent.Name + " / " + string(serverID),
+			})
+		}
+	}
+	return objects, nil
 }

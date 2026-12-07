@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -37,6 +38,12 @@ var (
 // NewSquadResource returns the multica_squad resource.
 func NewSquadResource() resource.Resource {
 	return &squadResource{}
+}
+
+// NewSquadListResource returns the multica_squad list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewSquadListResource() list.ListResource {
+	return newListResource(&squadResource{}, listSquads)
 }
 
 // squadResource manages one Multica squad and its members.
@@ -494,4 +501,19 @@ func nonLeaderMembers(members []client.SquadMember, leaderID string) []client.Sq
 		others = append(others, member)
 	}
 	return others
+}
+
+// listSquads is the lister of multica_squad.
+func listSquads(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	squads, err := c.Squads.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, 0, len(squads))
+	for _, squad := range squads {
+		if squad.ArchivedAt == nil {
+			objects = append(objects, idObject(string(squad.ID), squad.Name))
+		}
+	}
+	return objects, nil
 }

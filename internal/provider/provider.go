@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
@@ -25,7 +26,7 @@ const (
 	envWorkspace = "MULTICA_WORKSPACE"
 )
 
-var _ provider.Provider = &multicaProvider{}
+var _ provider.ProviderWithListResources = &multicaProvider{}
 
 // multicaProvider is the provider implementation.
 type multicaProvider struct {
@@ -115,9 +116,10 @@ func (p *multicaProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
-	// Resources and data sources receive the client through their own Configure.
+	// Resources, list resources and data sources receive the client through their own Configure.
 	resp.DataSourceData = multicaClient
 	resp.ResourceData = multicaClient
+	resp.ListResourceData = multicaClient
 }
 
 func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resource {
@@ -138,6 +140,28 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewSkillResource,
 		resources.NewSquadResource,
 		resources.NewWorkspaceAvatarResource,
+	}
+}
+
+// ListResources returns the list resources `terraform query` uses to find
+// existing objects to import. The singletons multica_repos and
+// multica_workspace_avatar have none: an import block covers them. Nor has
+// multica_file: Multica has no endpoint that lists a workspace's files.
+func (p *multicaProvider) ListResources(_ context.Context) []func() list.ListResource {
+	return []func() list.ListResource{
+		resources.NewAgentListResource,
+		resources.NewAgentMCPServerListResource,
+		resources.NewAutopilotListResource,
+		resources.NewIssueStatusListResource,
+		resources.NewRuntimeProfileListResource,
+		resources.NewDocListResource,
+		resources.NewDocFolderListResource,
+		resources.NewLabelListResource,
+		resources.NewMCPServerListResource,
+		resources.NewPropertyListResource,
+		resources.NewProjectListResource,
+		resources.NewSkillListResource,
+		resources.NewSquadListResource,
 	}
 }
 
