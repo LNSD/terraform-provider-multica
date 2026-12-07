@@ -213,7 +213,7 @@ Signed-off-by: ...                    ← added by `git commit -s`
 
 ### Title
 
-**Format**: `type(scope): description`
+**Format**: `type(scope): description`, or `type(scope)!: description` for a [breaking change](#summary)
 
 **Types**: `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`
 
@@ -262,6 +262,9 @@ missing, concretely enough to reproduce, then why it mattered and what is true n
 says what changed; do not restate it here in prose, and do not describe the mechanism in the abstract.
 
 Write the summary as one physical line. Do not hard-wrap it or add blank lines inside it.
+A `feat` or `fix` summary is published as it is, without the title, as its `CHANGELOG.md` entry: name
+the resource and attribute ("...drop the value." fails: no `handoff_mode`). A change that breaks existing
+configuration or state takes `!` (`feat(resources)!:`), and its summary says what the user must change.
 
 ### Bullets
 

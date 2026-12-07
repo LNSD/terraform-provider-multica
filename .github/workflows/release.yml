@@ -1,18 +1,94 @@
 name: release
 
+# A release is one run of this workflow on main, with the version to release
+# (see "Releasing" in AGENTS.md). Two jobs, so a failed publish can be re-run
+# alone once the tag exists:
+#
+# - changelog: writes the version's CHANGELOG.md section, commits it to main
+#   and tags that commit.
+# - goreleaser: builds, signs and publishes the tag, with the tag's
+#   CHANGELOG.md section as the release notes.
+#
+# A push made with GITHUB_TOKEN starts no workflow, so GoReleaser runs here
+# rather than on the tag, and the release commit gets no test run of its own:
+# it changes only CHANGELOG.md, and the changelog job checked its parent.
+
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, X.Y.Z without a leading v"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+env:
+  VERSION: ${{ inputs.version }}
+
 jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Reading the test and docs runs of the commit being released.
+      actions: read
+    steps:
+      - name: Check the release can start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run the release on main, not $GITHUB_REF"
+            exit 1
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version must be X.Y.Z, without a leading v: $VERSION"
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "::error::The tag v$VERSION exists already"
+            exit 1
+          fi
+          for workflow in test docs; do
+            conclusion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow.yml" \
+              --commit "$GITHUB_SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion')"
+            if [ "$conclusion" != "success" ]; then
+              echo "::error::The $workflow workflow on $GITHUB_SHA is not green (${conclusion:-no run})"
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # git-cliff reads the history and the tags since the last release.
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - name: Write the changelog section
+        run: nix develop --command just changelog-release "$VERSION"
+      # One atomic push: if main moved since this run started, it is refused
+      # and neither the commit nor the tag lands. Do not rebase or force.
+      - name: Commit, tag and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The dev shell installed the contributors' commit-msg hook, which
+          # asks for an issue trailer and a sign-off this commit has no use for.
+          git commit --no-verify -m "chore: release v$VERSION" -- CHANGELOG.md
+          git tag "v$VERSION"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
+
   goreleaser:
+    needs: changelog
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: v${{ env.VERSION }}
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -21,8 +97,7 @@ jobs:
       # "## X.Y.Z (date)" heading to the next one.
       - name: Extract the release notes
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          awk -v v="$version" '
+          awk -v v="$VERSION" '
             /^## / {
               if (found) exit
               found = ($2 == v)
@@ -32,7 +107,7 @@ jobs:
             found
           ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
-            echo "::error::CHANGELOG.md has no section for $version"
+            echo "::error::CHANGELOG.md has no section for $VERSION"
             exit 1
           fi
       - name: Import GPG key

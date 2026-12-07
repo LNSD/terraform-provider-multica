@@ -34,6 +34,8 @@
             pkgs.golangci-lint
             pkgs.just
             pkgs.goreleaser
+            # Writes the release section of CHANGELOG.md (`just changelog-release`).
+            pkgs.git-cliff
             pkgs.gnupg
             # Acceptance tests (TF_ACC=1) need a Terraform-compatible CLI.
             # Terraform itself is unfree (BSL) in nixpkgs, so use OpenTofu;
