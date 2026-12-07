@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -30,6 +31,12 @@ var (
 // NewIssueStatusResource returns the multica_issue_status resource.
 func NewIssueStatusResource() resource.Resource {
 	return &issueStatusResource{}
+}
+
+// NewIssueStatusListResource returns the multica_issue_status list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewIssueStatusListResource() list.ListResource {
+	return newListResource(&issueStatusResource{}, listIssueStatuses)
 }
 
 // issueStatusResource manages one custom status of the workspace's issue
@@ -309,4 +316,20 @@ func applyIssueStatus(model *issueStatusModel, status *client.IssueStatus) {
 	model.Description = types.StringValue(status.Description)
 	model.Color = types.StringValue(status.Color)
 	model.Icon = types.StringValue(string(status.Icon))
+}
+
+// listIssueStatuses is the lister of multica_issue_status.
+func listIssueStatuses(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	statuses, err := c.IssueStatuses.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var objects []listedObject
+	for _, status := range statuses {
+		// Built-in statuses cannot be managed, and archived ones are gone.
+		if !status.IsSystem && status.ArchivedAt == nil {
+			objects = append(objects, idObject(string(status.ID), status.Name))
+		}
+	}
+	return objects, nil
 }

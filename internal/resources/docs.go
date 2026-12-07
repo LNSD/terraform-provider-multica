@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -30,6 +31,12 @@ var (
 // NewDocResource returns the multica_doc resource.
 func NewDocResource() resource.Resource {
 	return &docResource{}
+}
+
+// NewDocListResource returns the multica_doc list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewDocListResource() list.ListResource {
+	return newListResource(&docResource{}, listDocs)
 }
 
 // docResource manages one doc of the Multica knowledge base.
@@ -298,4 +305,17 @@ func applyDoc(model *docModel, doc *client.DocSummary) {
 	model.Title = types.StringValue(doc.Title)
 	model.FolderID = types.StringPointerValue((*string)(doc.FolderID))
 	model.Revision = types.Int64Value(doc.Revision)
+}
+
+// listDocs is the lister of multica_doc.
+func listDocs(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	docs, err := c.Docs.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, len(docs))
+	for i, doc := range docs {
+		objects[i] = idObject(string(doc.ID), doc.Title)
+	}
+	return objects, nil
 }

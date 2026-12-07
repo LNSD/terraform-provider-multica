@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -36,6 +37,12 @@ var (
 // NewAutopilotResource returns the multica_autopilot resource.
 func NewAutopilotResource() resource.Resource {
 	return &autopilotResource{}
+}
+
+// NewAutopilotListResource returns the multica_autopilot list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewAutopilotListResource() list.ListResource {
+	return newListResource(&autopilotResource{}, listAutopilots)
 }
 
 // autopilotResource manages one Multica autopilot.
@@ -326,4 +333,19 @@ func applyAutopilot(model *autopilotModel, autopilot *client.Autopilot) {
 	model.Status = types.StringValue(string(autopilot.Status))
 	model.ExecutionMode = types.StringValue(string(autopilot.ExecutionMode))
 	model.IssueTitleTemplate = types.StringPointerValue(autopilot.IssueTitleTemplate)
+}
+
+// listAutopilots is the lister of multica_autopilot.
+func listAutopilots(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	autopilots, err := c.Autopilots.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, 0, len(autopilots))
+	for _, autopilot := range autopilots {
+		if autopilot.Status != client.AutopilotArchived {
+			objects = append(objects, idObject(string(autopilot.ID), autopilot.Title))
+		}
+	}
+	return objects, nil
 }

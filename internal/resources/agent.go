@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -41,6 +42,12 @@ var (
 // NewAgentResource returns the multica_agent resource.
 func NewAgentResource() resource.Resource {
 	return &agentResource{}
+}
+
+// NewAgentListResource returns the multica_agent list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewAgentListResource() list.ListResource {
+	return newListResource(&agentResource{}, listAgents)
 }
 
 // agentResource manages one Multica agent.
@@ -662,4 +669,19 @@ func sameJSON(a, b []byte) bool {
 		return false
 	}
 	return reflect.DeepEqual(aValue, bValue)
+}
+
+// listAgents is the lister of multica_agent.
+func listAgents(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	agents, err := c.Agents.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, 0, len(agents))
+	for _, agent := range agents {
+		if agent.ArchivedAt == nil {
+			objects = append(objects, idObject(string(agent.ID), agent.Name))
+		}
+	}
+	return objects, nil
 }

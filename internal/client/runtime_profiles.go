@@ -85,6 +85,21 @@ func (s *RuntimeProfilesService) path(id RuntimeProfileID) string {
 	return s.basePath() + "/" + url.PathEscape(string(id))
 }
 
+// List returns every runtime profile in the workspace.
+//
+// GET /api/workspaces/{id}/runtime-profiles
+//
+//upstream:handler ListRuntimeProfiles
+func (s *RuntimeProfilesService) List(ctx context.Context) ([]RuntimeProfile, error) {
+	var response struct {
+		Profiles []RuntimeProfile `json:"runtime_profiles"`
+	}
+	if err := s.client.do(ctx, http.MethodGet, s.basePath(), nil, &response); err != nil {
+		return nil, fmt.Errorf("list runtime profiles: %w", err)
+	}
+	return response.Profiles, nil
+}
+
 // Get returns the profile with the given ID. A missing profile is a 404
 // (IsNotFound).
 //

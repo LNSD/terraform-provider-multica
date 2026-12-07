@@ -40,7 +40,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `CreateDocFolderRequest` (doc_folders.go) | type | [`CreateDocFolderRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L740) |
 | `DocFolder` (doc_folders.go) | type | [`DocFolderResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L52) |
 | `DocFoldersService.Create` (doc_folders.go) | handler | [`CreateDocFolder`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L753) |
-| `DocFoldersService.Get` (doc_folders.go) | handler | [`ListDocTree`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L279) |
+| `DocFoldersService.List` (doc_folders.go) | handler | [`ListDocTree`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L279) |
 | `DocFoldersService.Move` (doc_folders.go) | handler | [`MoveDocFolder`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L868) |
 | `DocFoldersService.Update` (doc_folders.go) | handler | [`UpdateDocFolder`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L810) |
 | `MoveDocFolderRequest` (doc_folders.go) | type | [`MoveDocFolderRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L844) |
@@ -51,6 +51,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `DocWrite` (docs.go) | type | [`DocWriteResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc_collab.go#L278) |
 | `DocsService.Create` (docs.go) | handler | [`CreateDoc`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L335) |
 | `DocsService.Get` (docs.go) | handler | [`GetDoc`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L305) |
+| `DocsService.List` (docs.go) | handler | [`ListDocTree`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L279) |
 | `DocsService.Move` (docs.go) | handler | [`MoveDoc`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L557) |
 | `DocsService.Update` (docs.go) | handler | [`UpdateDoc`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/doc.go#L425) |
 | `DocsService.Update` (docs.go) | func | [`writeRevisionConflict`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/handler.go#L668) |
@@ -85,6 +86,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `MCPServersService.Get` (mcp_servers.go) | handler | [`ListWorkspaceMcpServers`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L90) |
 | `MCPServersService.GetAssignmentEnabled` (mcp_servers.go) | handler | [`ListAgentMcpServers`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L350) |
 | `MCPServersService.List` (mcp_servers.go) | handler | [`ListWorkspaceMcpServers`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L90) |
+| `MCPServersService.ListAssigned` (mcp_servers.go) | handler | [`ListAgentMcpServers`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L350) |
 | `MCPServersService.SetEnabled` (mcp_servers.go) | handler | [`SetAgentMcpServerEnabled`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L471) |
 | `MCPServersService.Unassign` (mcp_servers.go) | handler | [`RemoveAgentMcpServer`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L509) |
 | `MCPServersService.Update` (mcp_servers.go) | handler | [`UpdateWorkspaceMcpServer`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L228) |
@@ -113,6 +115,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `RuntimeProfilesService.Create` (runtime_profiles.go) | handler | [`CreateRuntimeProfile`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L140) |
 | `RuntimeProfilesService.Delete` (runtime_profiles.go) | handler | [`DeleteRuntimeProfile`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L548) |
 | `RuntimeProfilesService.Get` (runtime_profiles.go) | handler | [`GetRuntimeProfile`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L285) |
+| `RuntimeProfilesService.List` (runtime_profiles.go) | handler | [`ListRuntimeProfiles`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L262) |
 | `RuntimeProfilesService.Update` (runtime_profiles.go) | handler | [`UpdateRuntimeProfile`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L324) |
 | `UpdateRuntimeProfileRequest` (runtime_profiles.go) | type | [`updateRuntimeProfileRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L310) |
 | `Runtime` (runtimes.go) | type | [`AgentRuntimeResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L28) |

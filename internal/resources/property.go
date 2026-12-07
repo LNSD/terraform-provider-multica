@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -39,6 +40,12 @@ var (
 // NewPropertyResource returns the multica_property resource.
 func NewPropertyResource() resource.Resource {
 	return &propertyResource{}
+}
+
+// NewPropertyListResource returns the multica_property list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewPropertyListResource() list.ListResource {
+	return newListResource(&propertyResource{}, listProperties)
 }
 
 // propertyResource manages one custom issue property definition.
@@ -482,4 +489,19 @@ func applyProperty(ctx context.Context, model *propertyModel, property *client.P
 // takes options. Upstream: propertyTypeHasOptions.
 func propertyTypeHasOptions(propertyType string) bool {
 	return propertyType == string(client.PropertySelect) || propertyType == string(client.PropertyMultiSelect)
+}
+
+// listProperties is the lister of multica_property.
+func listProperties(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	properties, err := c.Properties.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, 0, len(properties))
+	for _, property := range properties {
+		if !property.Archived {
+			objects = append(objects, idObject(string(property.ID), property.Name))
+		}
+	}
+	return objects, nil
 }

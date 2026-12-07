@@ -12,6 +12,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -35,6 +36,12 @@ var (
 // NewSkillResource returns the multica_skill resource.
 func NewSkillResource() resource.Resource {
 	return &skillResource{}
+}
+
+// NewSkillListResource returns the multica_skill list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewSkillListResource() list.ListResource {
+	return newListResource(&skillResource{}, listSkills)
 }
 
 // skillResource manages one Multica skill and its supporting files.
@@ -436,4 +443,17 @@ func applySkill(ctx context.Context, model *skillModel, skill *client.SkillWithF
 	filesValue, filesDiags := types.MapValueFrom(ctx, types.StringType, files)
 	model.Files = filesValue
 	return append(diags, filesDiags...)
+}
+
+// listSkills is the lister of multica_skill.
+func listSkills(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	skills, err := c.Skills.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]listedObject, len(skills))
+	for i, skill := range skills {
+		objects[i] = idObject(string(skill.ID), skill.Name)
+	}
+	return objects, nil
 }

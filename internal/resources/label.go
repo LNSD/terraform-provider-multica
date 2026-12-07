@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -25,6 +26,12 @@ var (
 // NewLabelResource returns the multica_label resource.
 func NewLabelResource() resource.Resource {
 	return &labelResource{}
+}
+
+// NewLabelListResource returns the multica_label list resource, which finds the
+// workspace's objects for `terraform query`.
+func NewLabelListResource() list.ListResource {
+	return newListResource(&labelResource{}, listLabels)
 }
 
 // labelResource manages one Multica label.
@@ -251,4 +258,19 @@ func applyLabel(model *labelModel, label *client.Label) {
 	model.Name = types.StringValue(label.Name)
 	model.Description = types.StringValue(label.Description)
 	model.Color = types.StringValue(label.Color)
+}
+
+// listLabels is the lister of multica_label.
+func listLabels(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	var objects []listedObject
+	for _, resourceType := range []client.LabelResourceType{client.LabelResourceIssue, client.LabelResourceAgent, client.LabelResourceSkill} {
+		labels, err := c.Labels.List(ctx, resourceType)
+		if err != nil {
+			return nil, err
+		}
+		for _, label := range labels {
+			objects = append(objects, idObject(string(label.ID), label.Name))
+		}
+	}
+	return objects, nil
 }
