@@ -32,7 +32,7 @@ resource "multica_squad" "dev" {
 
 ### Required
 
-- `leader_id` (String) UUID of the agent leading the squad. The leader is always a member and is not listed in `members`.
+- `leader_id` (String) UUID of the agent leading the squad. The leader is always a member and is not listed in `members`. With `members` unset, a previous leader stays a member and then appears in `members`.
 - `name` (String) Name of the squad.
 
 ### Optional
@@ -42,7 +42,7 @@ resource "multica_squad" "dev" {
 - `description` (String) Free-text description.
 - `handoff_mode` (String) How members pass an issue to each other: `leader` (through the leader) or `direct`. Defaults to `leader`, the only mode before Multica 0.13.
 - `instructions` (String) Instructions given to the squad's agents.
-- `members` (Attributes Set) Every member of the squad except the leader. A member added elsewhere shows as drift. Left unset, it is empty: members added outside Terraform are removed. (see [below for nested schema](#nestedatt--members))
+- `members` (Attributes Set) Every member of the squad except the leader. Set, it is the whole set: a member added elsewhere shows as drift. Left unset, the members on the server are not managed; `[]` removes every member except the leader. (see [below for nested schema](#nestedatt--members))
 
 ### Read-Only
 
