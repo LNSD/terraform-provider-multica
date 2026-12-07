@@ -120,6 +120,21 @@ func propertyPath(id PropertyID) string {
 	return "/api/properties/" + url.PathEscape(string(id))
 }
 
+// List returns the workspace's properties, archived properties excluded.
+//
+// GET /api/properties?include_usage=false
+//
+//upstream:handler ListProperties
+func (s *PropertiesService) List(ctx context.Context) ([]Property, error) {
+	var response struct {
+		Properties []Property `json:"properties"`
+	}
+	if err := s.client.do(ctx, http.MethodGet, "/api/properties?include_usage=false", nil, &response); err != nil {
+		return nil, fmt.Errorf("list properties: %w", err)
+	}
+	return response.Properties, nil
+}
+
 // Get returns one property by UUID, archived or not. An unknown ID is a 404
 // (IsNotFound).
 //

@@ -25,7 +25,8 @@ type agentDataSource struct {
 	client *client.Client
 }
 
-// agentModel maps the multica_agent data source schema.
+// agentModel maps the multica_agent data source schema, and each element
+// of multica_agents.agents.
 type agentModel struct {
 	ID          types.String `tfsdk:"id"`
 	Name        types.String `tfsdk:"name"`
@@ -44,17 +45,10 @@ func (d *agentDataSource) Metadata(_ context.Context, req datasource.MetadataReq
 func (d *agentDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Looks up one active (not archived) agent in the workspace by name.",
-		Attributes: map[string]schema.Attribute{
-			"id":          schema.StringAttribute{Description: "UUID of the agent.", Computed: true},
-			"name":        schema.StringAttribute{Description: "Name of the agent, unique within the workspace.", Required: true},
-			"description": schema.StringAttribute{Description: "Short free-text summary.", Computed: true},
-			"avatar_url":  schema.StringAttribute{Description: "URL of the agent's picture, or an `emoji:` marker. Empty when the agent has no avatar. Sensitive because a URL to a private upload carries its download signature.", Computed: true, Sensitive: true},
-			"runtime_id":  schema.StringAttribute{Description: "UUID of the runtime the agent runs on. Empty when the agent has no runtime.", Computed: true},
-			"model":       schema.StringAttribute{Description: "Model ID the runtime uses. Empty means the runtime default.", Computed: true},
-			"status":      schema.StringAttribute{Description: "Live state when the data source was read: `idle`, `working`, `blocked`, `error` or `offline`.", Computed: true},
-			"owner_id":    schema.StringAttribute{Description: "UUID of the member who owns the agent.", Computed: true},
-		},
+		Attributes:  agentAttributes(),
 	}
+	// The lookup key is an input here; every other attribute is computed.
+	resp.Schema.Attributes["name"] = schema.StringAttribute{Description: "Name of the agent, unique within the workspace.", Required: true}
 }
 
 func (d *agentDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -81,29 +75,10 @@ func (d *agentDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	// Agent names are unique within a workspace, so the first match is the
 	// only one.
 	for _, agent := range agents {
-		if agent.Name != name {
-			continue
+		if agent.Name == name {
+			resp.Diagnostics.Append(resp.State.Set(ctx, newAgentModel(agent))...)
+			return
 		}
-		ownerID := ""
-		if agent.OwnerID != nil {
-			ownerID = string(*agent.OwnerID)
-		}
-		avatarURL := ""
-		if agent.AvatarURL != nil {
-			avatarURL = *agent.AvatarURL
-		}
-		state := agentModel{
-			ID:          types.StringValue(string(agent.ID)),
-			Name:        types.StringValue(agent.Name),
-			Description: types.StringValue(agent.Description),
-			AvatarURL:   types.StringValue(avatarURL),
-			RuntimeID:   types.StringValue(string(agent.RuntimeID)),
-			Model:       types.StringValue(agent.Model),
-			Status:      types.StringValue(string(agent.Status)),
-			OwnerID:     types.StringValue(ownerID),
-		}
-		resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
-		return
 	}
 
 	resp.Diagnostics.AddAttributeError(

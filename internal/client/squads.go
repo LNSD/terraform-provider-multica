@@ -113,6 +113,21 @@ func squadPath(id SquadID) string {
 	return "/api/squads/" + url.PathEscape(string(id))
 }
 
+// List returns the workspace's squads, archived squads excluded.
+//
+// The response is a JSON array.
+//
+// GET /api/squads
+//
+//upstream:handler ListSquads
+func (s *SquadsService) List(ctx context.Context) ([]Squad, error) {
+	var squads []Squad
+	if err := s.client.do(ctx, http.MethodGet, "/api/squads", nil, &squads); err != nil {
+		return nil, fmt.Errorf("list squads: %w", err)
+	}
+	return squads, nil
+}
+
 // Get returns one squad by UUID, archived or not. An unknown ID is a 404
 // (IsNotFound).
 //

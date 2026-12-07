@@ -1,0 +1,72 @@
+package datasources_test
+
+import (
+	"fmt"
+	"regexp"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+)
+
+func TestAccLabel_LookupByNameAndType_FindsTheLabel(t *testing.T) {
+	//* Given
+	// The same name on an issue label and an agent label: the resource type
+	// picks one.
+	config := fmt.Sprintf(`
+resource "multica_label" "issue" {
+  name  = %[1]q
+  color = "#ef4444"
+}
+
+resource "multica_label" "agent" {
+  resource_type = "agent"
+  name          = %[1]q
+  color         = "#3b82f6"
+}
+
+data "multica_label" "issue" {
+  name       = %[1]q
+  depends_on = [multica_label.issue, multica_label.agent]
+}
+
+data "multica_label" "agent" {
+  name          = %[1]q
+  resource_type = "agent"
+  depends_on    = [multica_label.issue, multica_label.agent]
+}
+`, testName("label"))
+
+	//* When
+	applyAndCheck(t, config,
+		//* Then
+		sameID("data.multica_label.issue", "multica_label.issue"),
+		statecheck.ExpectKnownValue("data.multica_label.issue", tfjsonpath.New("resource_type"), knownvalue.StringExact("issue")),
+		sameID("data.multica_label.agent", "multica_label.agent"),
+		statecheck.ExpectKnownValue("data.multica_label.agent", tfjsonpath.New("color"), knownvalue.StringExact("#3b82f6")),
+	)
+}
+
+func TestAccLabel_EmptyResourceType_Fails(t *testing.T) {
+	//* Given
+	// The server would read "" as issue, which state would not record.
+	config := `
+data "multica_label" "test" {
+  name          = "bug"
+  resource_type = ""
+}
+`
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: a data source creates nothing.
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps: []resource.TestStep{{
+			Config: config,
+			//* Then
+			ExpectError: regexp.MustCompile("Invalid resource_type"),
+		}},
+	})
+}
