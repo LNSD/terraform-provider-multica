@@ -73,7 +73,7 @@ variable "github_token" {
 - `mcp_config_wo_version` (Number) Version of `mcp_config_wo`. Terraform never stores the write-only value, so it cannot see when it changes: change this number to send the value again. Required with `mcp_config_wo`.
 - `model` (String) Model ID the runtime uses. Empty means the runtime default.
 - `permission_mode` (String) Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. Only the agent's owner may change it; applying a change as anyone else fails.
-- `skill_ids` (Set of String) UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. Left unset, it is empty: skills bound outside Terraform are unbound.
+- `skill_ids` (Set of String) UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. Left unset, the bindings on the server are not managed; `[]` unbinds every skill.
 - `thinking_level` (String) Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime.
 - `visibility` (String, Deprecated) Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.
 

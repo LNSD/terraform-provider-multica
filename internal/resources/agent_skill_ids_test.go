@@ -132,3 +132,32 @@ func TestAgentUpdate_WithSkillIDUpperCasedAtApply_WritesNothing(t *testing.T) {
 		t.Errorf("agent writes during update = %d, want 0", fake.agentWrites-writesBeforeUpdate)
 	}
 }
+
+func TestAgentPlan_WithSkillIDsUnsetAndSkillBoundOutsideTerraform_PlansNoChange(t *testing.T) {
+	//* Given
+	fake := newAgentAndSkillServer(t)
+	unset := `
+resource "multica_agent" "test" {
+  name       = "a"
+  runtime_id = "r0000000-0000-4000-8000-000000000001"
+}
+`
+
+	//* When
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: unset},
+			{
+				// A skill bound in the UI after the agent was created.
+				PreConfig: func() {
+					fake.mutex.Lock()
+					defer fake.mutex.Unlock()
+					fake.agent["skills"] = []any{map[string]any{"id": skillID, "name": "s"}}
+				},
+				Config:   unset,
+				PlanOnly: true,
+			},
+		},
+	})
+}
