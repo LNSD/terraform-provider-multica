@@ -69,6 +69,22 @@ func labelPath(id LabelID) string {
 	return "/api/labels/" + url.PathEscape(string(id))
 }
 
+// List returns the workspace's labels of one resource type.
+//
+// GET /api/labels?resource_type={type}
+//
+//upstream:handler ListLabels
+func (s *LabelsService) List(ctx context.Context, resourceType LabelResourceType) ([]Label, error) {
+	var response struct {
+		Labels []Label `json:"labels"`
+	}
+	path := "/api/labels?resource_type=" + url.QueryEscape(string(resourceType))
+	if err := s.client.do(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return nil, fmt.Errorf("list %s labels: %w", resourceType, err)
+	}
+	return response.Labels, nil
+}
+
 // Get returns one label by UUID. An unknown ID is a 404 (IsNotFound).
 //
 // GET /api/labels/{id}

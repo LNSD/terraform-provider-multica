@@ -108,3 +108,110 @@ func newRuntimeModel(runtime client.Runtime) runtimeModel {
 		DaemonID:        daemonID,
 	}
 }
+
+// lookup names what a singular data source looks for, for its error
+// messages.
+type lookup struct {
+	// Attribute is the lookup attribute, for example "name".
+	Attribute string
+	// Kind names the object, for example "skill".
+	Kind string
+	// Value is the configured lookup value.
+	Value string
+}
+
+// findOne returns the only item that matches. When none or several match it
+// reports an error on the lookup attribute instead, so a lookup never picks
+// one of several objects silently.
+func findOne[T any](items []T, matches func(T) bool, key lookup, diagnostics *diag.Diagnostics) (T, bool) {
+	var found []T
+	for _, item := range items {
+		if matches(item) {
+			found = append(found, item)
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0], true
+	case 0:
+		diagnostics.AddAttributeError(
+			path.Root(key.Attribute),
+			"No "+key.Kind+" found",
+			fmt.Sprintf("No %s with %s %q is in the configured workspace. Check the exact value in Multica.", key.Kind, key.Attribute, key.Value),
+		)
+	default:
+		diagnostics.AddAttributeError(
+			path.Root(key.Attribute),
+			"Several "+key.Kind+"s found",
+			fmt.Sprintf("%d %ss have %s %q in the configured workspace. Rename one of them in Multica so the lookup names exactly one.", len(found), key.Kind, key.Attribute, key.Value),
+		)
+	}
+	var zero T
+	return zero, false
+}
+
+// listError reports a failed list call the same way in every data source.
+func listError(kind string, err error, diagnostics *diag.Diagnostics) {
+	diagnostics.AddError(
+		"Unable to list "+kind,
+		fmt.Sprintf("Listing %s from Multica failed: %s. Check that the token can access the workspace.", kind, err),
+	)
+}
+
+// stringOrEmpty returns *value, or "" when value is nil.
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+// agentAttributes is the schema of agentModel with every attribute computed:
+// the elements of multica_agents.agents, and the base of multica_agent.
+func agentAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		"id":          schema.StringAttribute{Description: "UUID of the agent.", Computed: true},
+		"name":        schema.StringAttribute{Description: "Name of the agent, unique within the workspace.", Computed: true},
+		"description": schema.StringAttribute{Description: "Short free-text summary.", Computed: true},
+		"avatar_url":  schema.StringAttribute{Description: "URL of the agent's picture, or an `emoji:` marker. Empty when the agent has no avatar. Sensitive because a URL to a private upload carries its download signature.", Computed: true, Sensitive: true},
+		"runtime_id":  schema.StringAttribute{Description: "UUID of the runtime the agent runs on. Empty when the agent has no runtime.", Computed: true},
+		"model":       schema.StringAttribute{Description: "Model ID the runtime uses. Empty means the runtime default.", Computed: true},
+		"status":      schema.StringAttribute{Description: "Live state when the data source was read: `idle`, `working`, `blocked`, `error` or `offline`.", Computed: true},
+		"owner_id":    schema.StringAttribute{Description: "UUID of the member who owns the agent.", Computed: true},
+	}
+}
+
+func newAgentModel(agent client.Agent) agentModel {
+	ownerID := ""
+	if agent.OwnerID != nil {
+		ownerID = string(*agent.OwnerID)
+	}
+	return agentModel{
+		ID:          types.StringValue(string(agent.ID)),
+		Name:        types.StringValue(agent.Name),
+		Description: types.StringValue(agent.Description),
+		AvatarURL:   types.StringValue(stringOrEmpty(agent.AvatarURL)),
+		RuntimeID:   types.StringValue(string(agent.RuntimeID)),
+		Model:       types.StringValue(agent.Model),
+		Status:      types.StringValue(string(agent.Status)),
+		OwnerID:     types.StringValue(ownerID),
+	}
+}
+
+func newSkillModel(skill client.Skill) skillModel {
+	return skillModel{
+		Name:        types.StringValue(skill.Name),
+		ID:          types.StringValue(string(skill.ID)),
+		Description: types.StringValue(skill.Description),
+	}
+}
+
+// skillAttributes is the schema of skillModel with every attribute computed:
+// the elements of multica_skills.skills, and the base of multica_skill.
+func skillAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		"id":          schema.StringAttribute{Description: "UUID of the skill. Pass it to `multica_agent.skill_ids`.", Computed: true},
+		"name":        schema.StringAttribute{Description: "Name of the skill, unique within the workspace.", Computed: true},
+		"description": schema.StringAttribute{Description: "Short free-text summary.", Computed: true},
+	}
+}

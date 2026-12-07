@@ -33,6 +33,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `AutopilotsService.Create` (autopilots.go) | handler | [`CreateAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L838) |
 | `AutopilotsService.Delete` (autopilots.go) | handler | [`DeleteAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L1405) |
 | `AutopilotsService.Get` (autopilots.go) | handler | [`GetAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L547) |
+| `AutopilotsService.List` (autopilots.go) | handler | [`ListAutopilots`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L448) |
 | `AutopilotsService.Update` (autopilots.go) | handler | [`UpdateAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L1076) |
 | `CreateAutopilotRequest` (autopilots.go) | type | [`CreateAutopilotRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L368) |
 | `UpdateAutopilotRequest` (autopilots.go) | type | [`UpdateAutopilotRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L381) |
@@ -73,6 +74,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `LabelsService.Create` (labels.go) | handler | [`CreateLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L192) |
 | `LabelsService.Delete` (labels.go) | handler | [`DeleteLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L309) |
 | `LabelsService.Get` (labels.go) | handler | [`GetLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L166) |
+| `LabelsService.List` (labels.go) | handler | [`ListLabels`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L140) |
 | `LabelsService.Update` (labels.go) | handler | [`UpdateLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L240) |
 | `UpdateLabelRequest` (labels.go) | type | [`UpdateLabelRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L77) |
 | `MCPServer` (mcp_servers.go) | type | [`WorkspaceMcpServerResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace_mcp_api.go#L24) |
@@ -94,11 +96,13 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `ProjectsService.Create` (projects.go) | handler | [`CreateProject`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L415) |
 | `ProjectsService.Delete` (projects.go) | handler | [`DeleteProject`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L880) |
 | `ProjectsService.Get` (projects.go) | handler | [`GetProject`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L353) |
+| `ProjectsService.List` (projects.go) | handler | [`ListProjects`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L283) |
 | `ProjectsService.Update` (projects.go) | handler | [`UpdateProject`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L719) |
 | `UpdateProjectRequest` (projects.go) | type | [`UpdateProjectRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L266) |
 | `CreatePropertyRequest` (properties.go) | type | [`CreatePropertyRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L149) |
 | `PropertiesService.Create` (properties.go) | handler | [`CreateProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L536) |
 | `PropertiesService.Get` (properties.go) | handler | [`GetProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L513) |
+| `PropertiesService.List` (properties.go) | handler | [`ListProperties`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L390) |
 | `PropertiesService.Update` (properties.go) | handler | [`UpdateProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L613) |
 | `Property` (properties.go) | type | [`PropertyResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L100) |
 | `PropertyConfig` (properties.go) | type | [`PropertyConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L96) |
@@ -122,6 +126,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `SkillsService.Create` (skills.go) | handler | [`CreateSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L542) |
 | `SkillsService.Delete` (skills.go) | handler | [`DeleteSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L806) |
 | `SkillsService.Get` (skills.go) | handler | [`GetSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L481) |
+| `SkillsService.List` (skills.go) | handler | [`ListSkills`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L362) |
 | `SkillsService.Update` (skills.go) | handler | [`UpdateSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L661) |
 | `UpdateSkillRequest` (skills.go) | type | [`UpdateSkillRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L305) |
 | `Squad` (squads.go) | type | [`SquadResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L27) |
@@ -131,6 +136,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `SquadsService.Create` (squads.go) | handler | [`CreateSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L269) |
 | `SquadsService.Delete` (squads.go) | handler | [`DeleteSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L537) |
 | `SquadsService.Get` (squads.go) | handler | [`GetSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L368) |
+| `SquadsService.List` (squads.go) | handler | [`ListSquads`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L206) |
 | `SquadsService.ListMembers` (squads.go) | handler | [`ListSquadMembers`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L612) |
 | `SquadsService.RemoveMember` (squads.go) | handler | [`RemoveSquadMember`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L976) |
 | `SquadsService.Update` (squads.go) | handler | [`UpdateSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L381) |

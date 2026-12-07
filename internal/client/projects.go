@@ -129,6 +129,22 @@ func projectPath(id ProjectID) string {
 	return "/api/projects/" + url.PathEscape(string(id))
 }
 
+// List returns the projects the token's member can see, archived projects
+// excluded. Without a limit the server returns every match in one page.
+//
+// GET /api/projects
+//
+//upstream:handler ListProjects
+func (s *ProjectsService) List(ctx context.Context) ([]Project, error) {
+	var response struct {
+		Projects []Project `json:"projects"`
+	}
+	if err := s.client.do(ctx, http.MethodGet, "/api/projects", nil, &response); err != nil {
+		return nil, fmt.Errorf("list projects: %w", err)
+	}
+	return response.Projects, nil
+}
+
 // Get returns one project by UUID. An unknown ID, or a private project the
 // token's member cannot see, is a 404 (IsNotFound).
 //

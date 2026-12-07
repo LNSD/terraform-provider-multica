@@ -116,6 +116,21 @@ func autopilotPath(id AutopilotID) string {
 	return "/api/autopilots/" + url.PathEscape(string(id))
 }
 
+// List returns the workspace's autopilots.
+//
+// GET /api/autopilots
+//
+//upstream:handler ListAutopilots
+func (s *AutopilotsService) List(ctx context.Context) ([]Autopilot, error) {
+	var response struct {
+		Autopilots []Autopilot `json:"autopilots"`
+	}
+	if err := s.client.do(ctx, http.MethodGet, "/api/autopilots", nil, &response); err != nil {
+		return nil, fmt.Errorf("list autopilots: %w", err)
+	}
+	return response.Autopilots, nil
+}
+
 // Get returns one autopilot by UUID, archived or not. An unknown ID, or one
 // in a private project the token's member cannot see, is a 404
 // (IsNotFound).

@@ -87,6 +87,22 @@ func skillPath(id SkillID) string {
 	return "/api/skills/" + url.PathEscape(string(id))
 }
 
+// List returns every skill in the workspace. The list carries no SKILL.md
+// body, so Content is "".
+//
+// The response is a JSON array.
+//
+// GET /api/skills
+//
+//upstream:handler ListSkills
+func (s *SkillsService) List(ctx context.Context) ([]Skill, error) {
+	var skills []Skill
+	if err := s.client.do(ctx, http.MethodGet, "/api/skills", nil, &skills); err != nil {
+		return nil, fmt.Errorf("list skills: %w", err)
+	}
+	return skills, nil
+}
+
 // Get returns one skill with its files. An unknown ID is a 404 (IsNotFound).
 //
 // GET /api/skills/{id}

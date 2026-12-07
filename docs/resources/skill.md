@@ -13,6 +13,10 @@ A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it t
 ## Example Usage
 
 ```terraform
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
 resource "multica_skill" "release_notes" {
   name        = "release-notes"
   description = "Write release notes from merged pull requests."
@@ -25,7 +29,7 @@ resource "multica_skill" "release_notes" {
 
 resource "multica_agent" "writer" {
   name       = "writer"
-  runtime_id = "00000000-0000-0000-0000-000000000000"
+  runtime_id = data.multica_runtime.laptop.id
   skill_ids  = [multica_skill.release_notes.id]
 }
 ```

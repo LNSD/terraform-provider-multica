@@ -144,6 +144,16 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 func (p *multicaProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		datasources.NewAgentDataSource,
+		datasources.NewAgentsDataSource,
+		datasources.NewAutopilotDataSource,
+		datasources.NewIssueStatusDataSource,
+		datasources.NewLabelDataSource,
+		datasources.NewMCPServerDataSource,
+		datasources.NewProjectDataSource,
+		datasources.NewPropertyDataSource,
+		datasources.NewSkillDataSource,
+		datasources.NewSkillsDataSource,
+		datasources.NewSquadDataSource,
 		datasources.NewRuntimeDataSource,
 		datasources.NewRuntimesDataSource,
 		datasources.NewMemberDataSource,
