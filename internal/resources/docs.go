@@ -22,6 +22,7 @@ const docTitleMaxLength = 300
 var (
 	_ resource.ResourceWithConfigure      = &docResource{}
 	_ resource.ResourceWithImportState    = &docResource{}
+	_ resource.ResourceWithModifyPlan     = &docResource{}
 	_ resource.ResourceWithValidateConfig = &docResource{}
 )
 
@@ -121,6 +122,22 @@ func (r *docResource) ValidateConfig(ctx context.Context, req resource.ValidateC
 			fmt.Sprintf("The title is %d characters long. Multica accepts at most %d.", length, docTitleMaxLength),
 		)
 	}
+}
+
+// ModifyPlan keeps revision while title and content are unchanged: a move
+// keeps the revision, so moving the doc does not plan it as known after apply.
+func (r *docResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// A null state is a create, a null plan a destroy.
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state docModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !plan.Title.Equal(state.Title) || !plan.Content.Equal(state.Content) {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("revision"), state.Revision)...)
 }
 
 func (r *docResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

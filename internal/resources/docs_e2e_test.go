@@ -75,6 +75,12 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 		},
 		{
 			Config: docConfig(prefix, prefix+"-renamed", "# Second", true),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				// A move keeps the revision, so it stays known.
+				PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("revision"), knownvalue.NotNull()),
+				},
+			},
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.CompareValuePairs(
 					"multica_doc.test", tfjsonpath.New("folder_id"),
