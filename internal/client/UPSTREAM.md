@@ -70,6 +70,14 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `IssueStatusesService.List` (issue_statuses.go) | handler | [`ListIssueStatuses`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L99) |
 | `IssueStatusesService.Update` (issue_statuses.go) | handler | [`UpdateIssueStatus`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L301) |
 | `UpdateIssueStatusRequest` (issue_statuses.go) | type | [`UpdateIssueStatusRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_status.go#L89) |
+| `CreateIssueViewRequest` (issue_views.go) | type | [`CreateIssueViewRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L139) |
+| `IssueView` (issue_views.go) | type | [`IssueViewResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L66) |
+| `IssueViewsService.Create` (issue_views.go) | handler | [`CreateIssueView`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L150) |
+| `IssueViewsService.Delete` (issue_views.go) | handler | [`DeleteIssueView`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L499) |
+| `IssueViewsService.Get` (issue_views.go) | handler | [`GetIssueViewByID`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L354) |
+| `IssueViewsService.List` (issue_views.go) | handler | [`ListIssueViews`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L265) |
+| `IssueViewsService.Update` (issue_views.go) | handler | [`UpdateIssueView`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L397) |
+| `UpdateIssueViewRequest` (issue_views.go) | type | [`UpdateIssueViewRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L383) |
 | `CreateLabelRequest` (labels.go) | type | [`CreateLabelRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L70) |
 | `Label` (labels.go) | type | [`LabelResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L23) |
 | `LabelsService.Create` (labels.go) | handler | [`CreateLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L192) |

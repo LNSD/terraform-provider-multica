@@ -87,6 +87,25 @@ func (c *CLI) SquadGet(ctx context.Context, id string) (Squad, error) {
 	return squad, err
 }
 
+// IssueView is the JSON the CLI prints for `multica view get`. ScopeID and
+// ScopeVariant are nil when the server has no value.
+type IssueView struct {
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	ScopeType    string         `json:"scope_type"`
+	ScopeID      *string        `json:"scope_id"`
+	ScopeVariant *string        `json:"scope_variant"`
+	Visibility   string         `json:"visibility"`
+	Query        map[string]any `json:"query"`
+}
+
+// IssueViewGet runs `multica view get <id>`.
+func (c *CLI) IssueViewGet(ctx context.Context, id string) (IssueView, error) {
+	var view IssueView
+	err := c.runJSON(ctx, &view, "view", "get", id, "--output", "json")
+	return view, err
+}
+
 // runJSON runs the CLI with args and decodes its stdout into out. A failure
 // names the command and carries the CLI's stderr, so a test log shows what
 // was run and what the CLI said.

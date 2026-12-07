@@ -1,0 +1,146 @@
+package resources_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"regexp"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// issueViewConfig is a project view. query lists its keys out of the order
+// the server stores them in, so a second plan is empty only when the
+// provider compares the documents by value.
+func issueViewConfig(name, scopeVariant, query string) string {
+	return fmt.Sprintf(`
+resource "multica_project" "test" {
+  title = %[1]q
+}
+
+resource "multica_issue_view" "test" {
+  name          = %[1]q
+  scope_type    = "project"
+  scope_id      = multica_project.test.id
+  scope_variant = %[2]s
+  query         = %[3]s
+  display       = jsonencode({ viewMode = "board" })
+}
+`, name, scopeVariant, query)
+}
+
+func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-view-%d", os.Getpid())
+	steps := []resource.TestStep{
+		{
+			Config: issueViewConfig(name, `"agents"`, `jsonencode({ statusFilters = ["todo"], includeNoAssignee = true })`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("definition_version"), knownvalue.Int64Exact(1)),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.StringExact("agents")),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(1)),
+			},
+		},
+		{
+			// Clearing scope_variant and changing the query is an update in
+			// place that names the revision it was planned against.
+			Config: issueViewConfig(name+"-2", "null", `jsonencode({ statusFilters = ["todo", "in_progress"], includeNoAssignee = true })`),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate),
+				},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(2)),
+			},
+		},
+		{
+			ResourceName:      "multica_issue_view.test",
+			ImportState:       true,
+			ImportStateVerify: true,
+		},
+		{
+			ResourceName:    "multica_issue_view.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_issue_view", getIssueView),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's checks, and the empty plan after each
+	// apply, and failed t on a mismatch.
+}
+
+// getIssueView is the lookup checkDestroyed runs for multica_issue_view.
+func getIssueView(ctx context.Context, c *client.Client, id string) error {
+	_, err := c.IssueViews.Get(ctx, client.IssueViewID(id))
+	return err
+}
+
+func TestAccIssueView_ScopeIDOnWorkspaceView_FailsThePlan(t *testing.T) {
+	//* Given
+	// Multica would drop the scope_id of a workspace view.
+	config := `
+resource "multica_issue_view" "test" {
+  name       = "unused scope"
+  scope_type = "workspace"
+  scope_id   = "00000000-0000-0000-0000-000000000000"
+  query      = jsonencode({})
+}
+`
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:   config,
+			PlanOnly: true,
+			//* Then
+			ExpectError: regexp.MustCompile("Unused scope_id"),
+		}},
+	})
+}
+
+func TestAccIssueView_Query_FindsView(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-view-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: issueViewConfig(name, "null", `jsonencode({})`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_issue_view", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkDestroyed(t, "multica_issue_view", getIssueView),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}
