@@ -6,6 +6,8 @@ name: test
 # - acceptance: the acceptance tests (TF_ACC=1) under OpenTofu against a
 #   disposable Multica server (the backend release in
 #   internal/client/UPSTREAM_VERSION, with its PostgreSQL), fresh every run.
+#   A second run, against internal/client/MINIMUM_SERVER_VERSION, runs only
+#   the MinimumServer tests: attributes that release is too old for.
 # - e2e: the e2e suite (e2e/). Testcontainers starts a disposable Multica
 #   server on the runner's Docker, and the tests check its state through the
 #   upstream `multica` CLI.
@@ -70,11 +72,20 @@ jobs:
     # The weekly run checks only the upstream contract.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - server: UPSTREAM_VERSION
+            tests: ""
+          - server: MINIMUM_SERVER_VERSION
+            tests: "-run MinimumServer"
+    name: acceptance (${{ matrix.server }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start the Multica server
         run: |
-          version="$(tr -d '[:space:]' < internal/client/UPSTREAM_VERSION)"
+          version="$(tr -d '[:space:]' < "internal/client/${{ matrix.server }}")"
           docker network create multica
           docker run -d --name postgres --network multica \
             -e POSTGRES_DB=multica -e POSTGRES_USER=multica -e POSTGRES_PASSWORD=multica \
@@ -110,7 +121,7 @@ jobs:
           nix develop --command just test-acceptance-workspace http://localhost:8080 \
             | grep '^MULTICA_' >> "$GITHUB_ENV"
       - name: Run the acceptance tests
-        run: nix develop --command just test-acceptance -count=1
+        run: nix develop --command just test-acceptance -count=1 ${{ matrix.tests }}
       - name: Show the server log
         if: failure()
         run: docker logs backend

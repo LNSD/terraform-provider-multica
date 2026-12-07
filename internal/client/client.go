@@ -26,6 +26,9 @@ type Client struct {
 	workspaceID WorkspaceID
 	httpClient  *http.Client
 	userAgent   string
+	// serverVersion is what the server reported to LoadServerVersion, or ""
+	// when unknown.
+	serverVersion string
 
 	// Agents is the /api/agents endpoints (agents.go).
 	Agents *AgentsService

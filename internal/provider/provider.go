@@ -116,6 +116,16 @@ func (p *multicaProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
+	// Resources reject attributes the server is too old for (see
+	// client.Supports). Without a version they cannot, but everything
+	// else still works, so a failure here only warns.
+	if err := multicaClient.LoadServerVersion(ctx); err != nil {
+		resp.Diagnostics.AddWarning(
+			"Unable to read the Multica server version",
+			fmt.Sprintf("%s. Attributes the server is too old for are not caught at plan time.", err),
+		)
+	}
+
 	// Resources, list resources and data sources receive the client through their own Configure.
 	resp.DataSourceData = multicaClient
 	resp.ResourceData = multicaClient

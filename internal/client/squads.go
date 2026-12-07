@@ -11,6 +11,9 @@ import (
 // other.
 type SquadHandoffMode string
 
+// SquadHandoffModeSince is the release that added Squad.HandoffMode.
+const SquadHandoffModeSince = "v0.13.0"
+
 const (
 	// SquadHandoffLeader routes every handoff through the squad leader.
 	SquadHandoffLeader SquadHandoffMode = "leader"
