@@ -17,7 +17,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -229,11 +228,13 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"skill_ids": schema.SetAttribute{
 				Description: "UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. " +
-					"Left unset, it is empty: skills bound outside Terraform are unbound.",
+					"Left unset, the bindings on the server are not managed; `[]` unbinds every skill.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Default:     setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
+				PlanModifiers: []planmodifier.Set{
+					setplanmodifier.UseStateForUnknown(),
+				},
 			},
 		},
 	}
@@ -336,7 +337,8 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	var customEnv map[string]string
 	resp.Diagnostics.Append(customEnvToSend(plan, config).ElementsAs(ctx, &customEnv, false)...)
 	var skillIDs []client.SkillID
-	resp.Diagnostics.Append(plan.SkillIDs.ElementsAs(ctx, &skillIDs, false)...)
+	// Left unset, no bindings are sent: the skills are not managed.
+	resp.Diagnostics.Append(config.SkillIDs.ElementsAs(ctx, &skillIDs, false)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -510,7 +512,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	// runtime without skill support (Qoder Cloud) refuses an agent that has
 	// bindings, and refuses new bindings while the agent is on it. So an
 	// empty set is applied before the update and any other set after it.
-	skillsChanged := !plan.SkillIDs.Equal(state.SkillIDs)
+	// Left unset, the bindings are not managed and never written.
+	skillsChanged := !config.SkillIDs.IsNull() && !plan.SkillIDs.Equal(state.SkillIDs)
 	clearingSkills := skillsChanged && len(plan.SkillIDs.Elements()) == 0
 	if clearingSkills {
 		resp.Diagnostics.Append(r.setSkills(ctx, id, plan.SkillIDs)...)
@@ -656,8 +659,8 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	model.Visibility = visibilityFor(model.PermissionMode, model.InvocationTargets)
 	model.MaxConcurrentTasks = types.Int64Value(int64(agent.MaxConcurrentTasks))
 
-	// Empty, not nil: a nil slice would make a null set, and the attribute
-	// defaults to an empty one.
+	// Empty, not nil: a nil slice would make a null set, and state holds
+	// the server's bindings even when the configuration leaves them unset.
 	skillIDs := []string{}
 	for _, skill := range agent.Skills {
 		skillIDs = append(skillIDs, string(skill.ID))
