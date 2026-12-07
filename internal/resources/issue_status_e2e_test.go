@@ -231,3 +231,107 @@ func builtInIssueStatusID(t *testing.T, key string) string {
 	t.Fatalf("no built-in issue status with key %q", key)
 	return ""
 }
+
+func TestAccIssueStatus_Query_ListsLiveAndOmitsArchived(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-status-query-%d", os.Getpid())
+	kept := fmt.Sprintf(`
+resource "multica_issue_status" "kept" {
+  name     = "%[1]s-kept"
+  category = "started"
+}
+`, name)
+	archived := fmt.Sprintf(`
+resource "multica_issue_status" "archived" {
+  name     = "%[1]s-archived"
+  category = "started"
+}
+`, name)
+	var keptID, archivedID string
+	steps := []resource.TestStep{
+		{
+			Config: kept + archived,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_issue_status.kept", tfjsonpath.New("id"), captureString{into: &keptID}),
+				statecheck.ExpectKnownValue("multica_issue_status.archived", tfjsonpath.New("id"), captureString{into: &archivedID}),
+			},
+		},
+		{
+			// Destroying archived archives it on the server.
+			Config: kept,
+		},
+		queryFinds("multica_issue_status", idOf(&keptID), idOf(&archivedID)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks: queryVersionChecks,
+		// No CheckDestroy: the API archives an issue status and never deletes it.
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}
+
+func TestAccIssueStatus_Query_OmitsBuiltInStatuses(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	builtIn := builtInIssueStatuses(t)
+	name := fmt.Sprintf("tf-acc-status-builtin-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: fmt.Sprintf(`
+resource "multica_issue_status" "test" {
+  name     = %q
+  category = "started"
+}
+`, name),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_issue_status", idOf(&id), builtIn...),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks: queryVersionChecks,
+		// No CheckDestroy: the API archives an issue status and never deletes it.
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}
+
+// builtInIssueStatuses returns the identities of the workspace's built-in
+// issue statuses, failing t when there are none to check.
+func builtInIssueStatuses(t *testing.T) []map[string]knownvalue.Check {
+	t.Helper()
+	// This runs before resource.Test can skip, so skip the server call here.
+	if os.Getenv("TF_ACC") == "" {
+		return nil
+	}
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		t.Fatalf("acceptanceClient() error = %v", err)
+	}
+	statuses, err := multicaClient.IssueStatuses.List(t.Context())
+	if err != nil {
+		t.Fatalf("IssueStatuses.List() error = %v", err)
+	}
+	var identities []map[string]knownvalue.Check
+	for _, status := range statuses {
+		if status.IsSystem {
+			identities = append(identities, map[string]knownvalue.Check{"id": knownvalue.StringExact(string(status.ID))})
+		}
+	}
+	if len(identities) == 0 {
+		t.Fatalf("IssueStatuses.List() has no built-in status, want at least one")
+	}
+	return identities
+}

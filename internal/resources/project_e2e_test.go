@@ -113,3 +113,33 @@ func getProject(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Projects.Get(ctx, client.ProjectID(id))
 	return err
 }
+
+func TestAccProject_Query_FindsProject(t *testing.T) {
+	//* Given
+	title := fmt.Sprintf("tf-acc-project-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: fmt.Sprintf(`
+resource "multica_project" "test" {
+  title = %q
+}
+`, title),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_project", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

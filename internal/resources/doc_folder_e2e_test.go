@@ -98,3 +98,33 @@ func getDocFolder(ctx context.Context, c *client.Client, id string) error {
 	}
 	return err
 }
+
+func TestAccDocFolder_Query_FindsDocFolder(t *testing.T) {
+	//* Given
+	title := fmt.Sprintf("tf-acc-folder-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: fmt.Sprintf(`
+resource "multica_doc_folder" "test" {
+  title = %q
+}
+`, title),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_doc_folder", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkLeftInPlace(t, "multica_doc_folder", getDocFolder),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

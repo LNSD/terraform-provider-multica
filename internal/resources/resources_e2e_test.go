@@ -8,7 +8,10 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/querycheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -99,3 +102,58 @@ func checkNotInState(address, secret string) resource.TestCheckFunc {
 		return nil
 	}
 }
+
+// queryVersionChecks skips a query test on a CLI without list resources:
+// Terraform before 1.14, and OpenTofu, which reports itself below 1.14 and
+// has no `query` command.
+var queryVersionChecks = []tfversion.TerraformVersionCheck{
+	tfversion.SkipBelow(tfversion.Version1_14_0),
+}
+
+// queryConfig is a query step's configuration: one list block named test
+// for listType, with include_resource as given.
+func queryConfig(listType string, includeResource bool) string {
+	return fmt.Sprintf(`
+provider "multica" {}
+
+list %q "test" {
+  provider         = multica
+  include_resource = %t
+}
+`, listType, includeResource)
+}
+
+// queryFinds is a query step that runs the list block for listType and
+// expects the found identity among its results, and none of the hidden ones.
+func queryFinds(listType string, found map[string]knownvalue.Check, hidden ...map[string]knownvalue.Check) resource.TestStep {
+	checks := []querycheck.QueryResultCheck{querycheck.ExpectIdentity(listType+".test", found)}
+	for _, identity := range hidden {
+		checks = append(checks, querycheck.ExpectNoIdentity(listType+".test", identity))
+	}
+	return resource.TestStep{
+		Query:             true,
+		Config:            queryConfig(listType, false),
+		QueryResultChecks: checks,
+	}
+}
+
+// idOf is the identity of an object whose ID an earlier step captured.
+func idOf(id *string) map[string]knownvalue.Check {
+	return map[string]knownvalue.Check{"id": expectCaptured{from: id}}
+}
+
+// expectCaptured is a knownvalue.Check that expects the string an earlier
+// step captured into from. It reads from when it checks, not when it is
+// built, so a query step can name an ID a config step has not created yet.
+type expectCaptured struct{ from *string }
+
+// CheckValue fails unless value is the captured string.
+func (c expectCaptured) CheckValue(value any) error {
+	if value != *c.from {
+		return fmt.Errorf("value = %v, want %q", value, *c.from)
+	}
+	return nil
+}
+
+// String names the check in failure messages.
+func (c expectCaptured) String() string { return *c.from }

@@ -205,3 +205,34 @@ func (expectUnassigned) CheckState(ctx context.Context, req statecheck.CheckStat
 		resp.Error = fmt.Errorf("assignment %s/%s after removal: err = %v, want 404", agentID, serverID, err) //nolint:errorlint // err may be nil, and the message only reports it
 	}
 }
+
+func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-agent-mcp-query-%d", os.Getpid())
+	var agentID, serverID string
+	steps := []resource.TestStep{
+		{
+			Config: agentMCPServerConfig(runtimeID, name, "true"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("agent_id"), captureString{into: &agentID}),
+				statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("server_id"), captureString{into: &serverID}),
+			},
+		},
+		queryFinds("multica_agent_mcp_server", map[string]knownvalue.Check{
+			"agent_id":      expectCaptured{from: &agentID},
+			"mcp_server_id": expectCaptured{from: &serverID},
+		}),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkAgentMCPServerUnassigned,
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

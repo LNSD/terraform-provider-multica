@@ -210,3 +210,52 @@ resource "multica_squad" "test" {
 	//* Then
 	// resource.Test has failed t unless the first plan failed and the second converged.
 }
+
+func TestAccSquad_Query_ListsLiveAndOmitsArchived(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-squad-query-%d", os.Getpid())
+	kept := fmt.Sprintf(`
+resource "multica_agent" "leader" {
+  name       = "%[2]s-leader"
+  runtime_id = %[1]q
+}
+
+resource "multica_squad" "kept" {
+  name      = "%[2]s-kept"
+  leader_id = multica_agent.leader.id
+}
+`, runtimeID, name)
+	archived := fmt.Sprintf(`
+resource "multica_squad" "archived" {
+  name      = "%[2]s-archived"
+  leader_id = multica_agent.leader.id
+}
+`, runtimeID, name)
+	var keptID, archivedID string
+	steps := []resource.TestStep{
+		{
+			Config: kept + archived,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_squad.kept", tfjsonpath.New("id"), captureString{into: &keptID}),
+				statecheck.ExpectKnownValue("multica_squad.archived", tfjsonpath.New("id"), captureString{into: &archivedID}),
+			},
+		},
+		{
+			// Destroying archived archives it on the server.
+			Config: kept,
+		},
+		queryFinds("multica_squad", idOf(&keptID), idOf(&archivedID)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks: queryVersionChecks,
+		// No CheckDestroy: the API archives a squad and never deletes it.
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

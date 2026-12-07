@@ -209,3 +209,37 @@ func getRuntimeProfile(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.RuntimeProfiles.Get(ctx, client.RuntimeProfileID(id))
 	return err
 }
+
+func TestAccRuntimeProfile_Query_FindsRuntimeProfile(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := fmt.Sprintf("tf-acc-profile-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: runtimeProfileMachine + fmt.Sprintf(`
+resource "multica_runtime_profile" "test" {
+  display_name = %q
+  runtime_type = "claude"
+  command_name = "claude"
+  daemon_id    = data.multica_runtime.machine.daemon_id
+}
+`, name),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_runtime_profile", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

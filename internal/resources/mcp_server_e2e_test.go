@@ -115,3 +115,29 @@ resource "multica_mcp_server" "test" {
 	//* Then
 	// resource.Test has run every step's checks and failed t on a mismatch.
 }
+
+func TestAccMCPServer_Query_FindsMCPServer(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-mcp-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: mcpServerConfig(name, `{ url = "https://example.com/mcp" }`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_mcp_server", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkDestroyed(t, "multica_mcp_server", getMCPServer),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

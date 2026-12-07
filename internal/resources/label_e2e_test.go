@@ -8,6 +8,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/querycheck"
+	"github.com/hashicorp/terraform-plugin-testing/querycheck/queryfilter"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -71,4 +73,66 @@ func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 func getLabel(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Labels.Get(ctx, client.LabelID(id))
 	return err
+}
+
+func TestAccLabel_Query_FindsLabel(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-label-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: labelConfig(name, "#3b82f6"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_label.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_label", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkDestroyed(t, "multica_label", getLabel),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}
+
+func TestAccLabel_QueryWithIncludeResource_ReturnsState(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-label-state-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: labelConfig(name, "#3b82f6"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_label.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		{
+			Query:  true,
+			Config: queryConfig("multica_label", true),
+			QueryResultChecks: []querycheck.QueryResultCheck{
+				querycheck.ExpectResourceKnownValues("multica_label.test", queryfilter.ByResourceIdentity(idOf(&id)), []querycheck.KnownValueCheck{
+					{Path: tfjsonpath.New("name"), KnownValue: knownvalue.StringExact(name)},
+					{Path: tfjsonpath.New("resource_type"), KnownValue: knownvalue.StringExact("agent")},
+					{Path: tfjsonpath.New("color"), KnownValue: knownvalue.StringExact("#3b82f6")},
+				}),
+			},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_label", getLabel),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
 }
