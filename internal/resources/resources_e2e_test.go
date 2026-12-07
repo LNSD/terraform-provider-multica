@@ -43,6 +43,28 @@ func checkDestroyed(t *testing.T, resourceType string, get func(context.Context,
 	}
 }
 
+// checkLeftInPlace is a CheckDestroy for a resource whose destroy only
+// forgets the object: it fails unless get still finds every resource of
+// resourceType from the final state.
+func checkLeftInPlace(t *testing.T, resourceType string, get func(context.Context, *client.Client, string) error) resource.TestCheckFunc {
+	t.Helper()
+	return func(s *terraform.State) error {
+		multicaClient, err := acceptanceClient()
+		if err != nil {
+			return err
+		}
+		for _, rs := range s.RootModule().Resources {
+			if rs.Type != resourceType {
+				continue
+			}
+			if err := get(t.Context(), multicaClient, rs.Primary.ID); err != nil {
+				return fmt.Errorf("%s %s after destroy: %w, want it left in place", resourceType, rs.Primary.ID, err)
+			}
+		}
+		return nil
+	}
+}
+
 // captureString is a knownvalue.Check that stores the string it checks, for
 // a later step to use.
 type captureString struct{ into *string }

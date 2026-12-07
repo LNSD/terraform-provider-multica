@@ -127,6 +127,8 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewFileResource,
 		resources.NewIssueStatusResource,
 		resources.NewRuntimeProfileResource,
+		resources.NewDocResource,
+		resources.NewDocFolderResource,
 		resources.NewLabelResource,
 		resources.NewPropertyResource,
 		resources.NewProjectResource,
