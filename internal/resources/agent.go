@@ -146,10 +146,11 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"custom_env": schema.MapAttribute{
 				Description: "Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. " +
-					"Left unset, it is empty: variables added outside Terraform are removed. " +
-					"Reading them is recorded in the workspace audit log.",
+					"Left unset, the variables on the server are not managed and not read; `{}` removes every variable. " +
+					"While the attribute is managed, reading the variables is recorded in the workspace audit log.",
 				ElementType: types.StringType,
 				Optional:    true,
+				Computed:    true,
 				Sensitive:   true,
 			},
 			"custom_env_wo": schema.MapAttribute{
@@ -323,6 +324,15 @@ func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// Left unset, custom_env keeps what state holds: null when it was never
+	// managed, so Read never fetches the variables. It is null too when the
+	// write-only variables are set, which keeps them out of state.
+	if config.CustomEnv.IsNull() {
+		plan.CustomEnv = types.MapNull(types.StringType)
+		if !req.State.Raw.IsNull() && config.CustomEnvWO.IsNull() {
+			resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("custom_env"), &plan.CustomEnv)...)
+		}
+	}
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 
@@ -419,12 +429,13 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 
 	resp.Diagnostics.Append(applyAgent(ctx, &state, agent)...)
 
-	// Reading the env is audited by the server, so it is skipped when there is
-	// nothing to compare: the variables are write-only, or there are none on
-	// the agent and none in the state.
+	// Reading the env is audited by the server and needs more permission than
+	// reading the agent, so it is skipped when there is nothing to compare:
+	// the variables are write-only, not managed, or none on the agent.
 	switch {
 	// The version is set exactly when custom_env_wo is (validateWriteOnly).
 	case !state.CustomEnvWOVersion.IsNull(): // write-only: never read back
+	case state.CustomEnv.IsNull(): // never managed: not read
 	case agent.HasCustomEnv:
 		env, err := r.client.Agents.GetEnv(ctx, id)
 		if err != nil {
@@ -437,7 +448,7 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		envValue, diags := types.MapValueFrom(ctx, types.StringType, env)
 		resp.Diagnostics.Append(diags...)
 		state.CustomEnv = envValue
-	case !state.CustomEnv.IsNull():
+	default:
 		state.CustomEnv = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	}
 
@@ -553,7 +564,9 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	// The env has its own endpoint, which replaces every variable at once.
 	// Write-only variables are sent again only when their version changes.
-	if !plan.CustomEnv.Equal(state.CustomEnv) || !plan.CustomEnvWOVersion.Equal(state.CustomEnvWOVersion) {
+	// Left unset, custom_env is not managed and never written.
+	envChanged := !config.CustomEnv.IsNull() && !plan.CustomEnv.Equal(state.CustomEnv)
+	if envChanged || !plan.CustomEnvWOVersion.Equal(state.CustomEnvWOVersion) {
 		// Each write is judged by its own diagnostics: a permission the
 		// server ignored is already reported, and must not stop the rest.
 		var customEnv map[string]string

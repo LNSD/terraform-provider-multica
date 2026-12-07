@@ -126,13 +126,17 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportState:       true,
 			ImportStateVerify: true,
 			// The imported mcp_config is the server's re-encoding of the
-			// same document, so it is not compared byte for byte.
-			ImportStateVerifyIgnore: []string{"mcp_config"},
+			// same document, so it is not compared byte for byte. An import
+			// does not read custom_env: it is unmanaged until configured.
+			ImportStateVerifyIgnore: []string{"mcp_config", "custom_env"},
 		},
 		{
 			ResourceName:    "multica_agent.test",
 			ImportState:     true,
 			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+			// An import leaves custom_env unread, so the configured
+			// variables plan as new and replace the server's set.
+			ExpectNonEmptyPlan: true,
 		},
 		{
 			// Removing avatar_url restores the default avatar.
