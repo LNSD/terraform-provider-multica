@@ -45,10 +45,12 @@ type mcpServerResource struct {
 
 // mcpServerModel maps the multica_mcp_server schema.
 type mcpServerModel struct {
-	ID        types.String `tfsdk:"id"`
-	Name      types.String `tfsdk:"name"`
-	Config    types.String `tfsdk:"config"`
-	Transport types.String `tfsdk:"transport"`
+	ID              types.String `tfsdk:"id"`
+	Name            types.String `tfsdk:"name"`
+	Config          types.String `tfsdk:"config"`
+	ConfigWO        types.String `tfsdk:"config_wo"`
+	ConfigWOVersion types.Int64  `tfsdk:"config_wo_version"`
+	Transport       types.String `tfsdk:"transport"`
 }
 
 func (r *mcpServerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -78,10 +80,18 @@ func (r *mcpServerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"config": schema.StringAttribute{
 				Description: "The server's entry, as a JSON object: what sits under its name in `mcpServers`, for example " +
 					"`jsonencode({ url = \"https://example.com/mcp\" })`. Write-only on the server: a change made outside Terraform " +
-					"is not detected, and import leaves it empty until the next apply.",
-				Required:  true,
+					"is not detected, and import leaves it empty until the next apply. Set this or `config_wo`.",
+				Optional:  true,
 				Sensitive: true,
 			},
+			"config_wo": schema.StringAttribute{
+				Description: "The same entry as `config`, but write-only: Terraform sends it and never stores it in state or plan. " +
+					"Needs Terraform 1.11 or OpenTofu 1.11, and `config_wo_version`. Conflicts with `config`.",
+				Optional:  true,
+				Sensitive: true,
+				WriteOnly: true,
+			},
+			"config_wo_version": writeOnlyVersionAttribute("config_wo"),
 			"transport": schema.StringAttribute{
 				Description: "How Multica classifies `config`, for example `stdio` or `http`.",
 				Computed:    true,
@@ -113,27 +123,41 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 		)
 	}
 
+	validateWriteOnly(config.Config, config.ConfigWO, config.ConfigWOVersion, "config", &resp.Diagnostics)
+	if config.Config.IsNull() && config.ConfigWO.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("config"),
+			"Missing MCP server configuration",
+			"Set config, or config_wo to keep the configuration out of state.",
+		)
+	}
+
 	// The value is a secret, so the diagnostic does not quote it.
-	if isKnown(config.Config) {
+	entryPath, entryValue := path.Root("config"), config.Config
+	if !config.ConfigWO.IsNull() {
+		entryPath, entryValue = path.Root("config_wo"), config.ConfigWO
+	}
+	if isKnown(entryValue) {
 		var entry map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(config.Config.ValueString()), &entry); err != nil || len(entry) == 0 {
+		if err := json.Unmarshal([]byte(entryValue.ValueString()), &entry); err != nil || len(entry) == 0 {
 			resp.Diagnostics.AddAttributeError(
-				path.Root("config"),
+				entryPath,
 				"Invalid MCP server configuration",
-				"The config attribute is not a non-empty JSON object. Write it with jsonencode.",
+				"The configuration is not a non-empty JSON object. Write it with jsonencode.",
 			)
 		}
 	}
 }
 
 func (r *mcpServerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan mcpServerModel
+	var plan, config mcpServerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	server, err := r.client.MCPServers.Create(ctx, mcpServerRequest(plan))
+	server, err := r.client.MCPServers.Create(ctx, mcpServerRequest(plan, config))
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to create MCP server",
@@ -175,15 +199,16 @@ func (r *mcpServerResource) Read(ctx context.Context, req resource.ReadRequest, 
 }
 
 func (r *mcpServerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state mcpServerModel
+	var plan, state, config mcpServerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	id := client.MCPServerID(state.ID.ValueString())
-	server, err := r.client.MCPServers.Update(ctx, id, mcpServerRequest(plan))
+	server, err := r.client.MCPServers.Update(ctx, id, mcpServerRequest(plan, config))
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to update MCP server",
@@ -223,11 +248,15 @@ func (r *mcpServerResource) ImportState(ctx context.Context, req resource.Import
 }
 
 // mcpServerRequest is the create or update body for plan. Both send the
-// whole server.
-func mcpServerRequest(plan mcpServerModel) client.MCPServerRequest {
+// whole server. A write-only config_wo is only in config, never in plan.
+func mcpServerRequest(plan, config mcpServerModel) client.MCPServerRequest {
+	entry := plan.Config
+	if entry.IsNull() {
+		entry = config.ConfigWO
+	}
 	return client.MCPServerRequest{
 		Name:   plan.Name.ValueString(),
-		Config: json.RawMessage(plan.Config.ValueString()),
+		Config: json.RawMessage(entry.ValueString()),
 	}
 }
 

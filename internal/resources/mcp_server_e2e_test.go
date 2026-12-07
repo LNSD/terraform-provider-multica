@@ -83,3 +83,35 @@ func getMCPServer(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.MCPServers.Get(ctx, client.MCPServerID(id))
 	return err
 }
+
+func TestAccMCPServer_WriteOnlyConfig_StaysOutOfState(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := fmt.Sprintf("tf-acc-mcp-wo-%d", os.Getpid())
+	steps := []resource.TestStep{}
+	for version, secret := range []string{"wo-secret-one", "wo-secret-two"} {
+		steps = append(steps, resource.TestStep{
+			Config: fmt.Sprintf(`
+resource "multica_mcp_server" "test" {
+  name              = %q
+  config_wo         = jsonencode({ url = "https://example.com/mcp", headers = { Authorization = %q } })
+  config_wo_version = %d
+}
+`, name, secret, version+1),
+			Check: checkNotInState("multica_mcp_server.test", secret),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
+			},
+		})
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_mcp_server", getMCPServer),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's checks and failed t on a mismatch.
+}

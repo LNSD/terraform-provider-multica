@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -81,3 +82,20 @@ func (c captureString) CheckValue(value any) error {
 
 // String names the check in failure messages.
 func (c captureString) String() string { return "any string" }
+
+// checkNotInState fails when any attribute of the resource at address holds
+// secret, so a write-only value has not leaked into state.
+func checkNotInState(address, secret string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[address]
+		if !ok {
+			return fmt.Errorf("%s not in state", address)
+		}
+		for name, value := range rs.Primary.Attributes {
+			if strings.Contains(value, secret) {
+				return fmt.Errorf("%s.%s holds the write-only secret", address, name)
+			}
+		}
+		return nil
+	}
+}

@@ -286,3 +286,43 @@ func (l *listResource) read(ctx context.Context, req list.ListRequest, result *l
 func idObject(id, displayName string) listedObject {
 	return listedObject{identity: idIdentity{ID: types.StringValue(id)}, displayName: displayName}
 }
+
+// writeOnlyVersionAttribute is the version attribute that goes with the
+// write-only attribute name: only a change to it makes Terraform send the
+// write-only value again.
+func writeOnlyVersionAttribute(name string) schema.Int64Attribute {
+	return schema.Int64Attribute{
+		Description: fmt.Sprintf("Version of `%s`. Terraform never stores the write-only value, so it cannot see when it changes: "+
+			"change this number to send the value again. Required with `%s`.", name, name),
+		Optional: true,
+	}
+}
+
+// validateWriteOnly checks a stored attribute and its write-only variant
+// with the variant's version, all named after stored: at most one of the
+// two is set, and the version is set exactly when the write-only value is.
+func validateWriteOnly(stored, writeOnly attr.Value, version types.Int64, name string, diags *diag.Diagnostics) {
+	writeOnlyName := name + "_wo"
+	versionName := writeOnlyName + "_version"
+	if !stored.IsNull() && !writeOnly.IsNull() {
+		diags.AddAttributeError(
+			path.Root(writeOnlyName),
+			"Conflicting attributes",
+			fmt.Sprintf("Set %s or %s, not both. %s keeps the value out of state.", name, writeOnlyName, writeOnlyName),
+		)
+	}
+	if !writeOnly.IsNull() && version.IsNull() {
+		diags.AddAttributeError(
+			path.Root(versionName),
+			"Missing attribute",
+			fmt.Sprintf("%s needs %s. Change the version whenever the value changes, so the provider sends it again.", writeOnlyName, versionName),
+		)
+	}
+	if writeOnly.IsNull() && !version.IsNull() {
+		diags.AddAttributeError(
+			path.Root(versionName),
+			"Unused attribute",
+			fmt.Sprintf("%s versions %s, which is not set. Set %s or remove %s.", versionName, writeOnlyName, writeOnlyName, versionName),
+		)
+	}
+}

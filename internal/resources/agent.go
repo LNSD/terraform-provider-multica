@@ -67,7 +67,11 @@ type agentModel struct {
 	ThinkingLevel      types.String `tfsdk:"thinking_level"`
 	CustomArgs         types.List   `tfsdk:"custom_args"`
 	CustomEnv          types.Map    `tfsdk:"custom_env"`
+	CustomEnvWO        types.Map    `tfsdk:"custom_env_wo"`
+	CustomEnvWOVersion types.Int64  `tfsdk:"custom_env_wo_version"`
 	McpConfig          types.String `tfsdk:"mcp_config"`
+	McpConfigWO        types.String `tfsdk:"mcp_config_wo"`
+	McpConfigWOVersion types.Int64  `tfsdk:"mcp_config_wo_version"`
 	Visibility         types.String `tfsdk:"visibility"`
 	PermissionMode     types.String `tfsdk:"permission_mode"`
 	InvocationTargets  types.Set    `tfsdk:"invocation_targets"`
@@ -147,11 +151,30 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Optional:    true,
 				Sensitive:   true,
 			},
+			"custom_env_wo": schema.MapAttribute{
+				Description: "The same variables as `custom_env`, but write-only: Terraform sends them and never stores them in state or plan. " +
+					"The provider does not read them back, so a change made outside Terraform is not detected. " +
+					"Needs Terraform 1.11 or OpenTofu 1.11, and `custom_env_wo_version`. Conflicts with `custom_env`.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Sensitive:   true,
+				WriteOnly:   true,
+			},
+			"custom_env_wo_version": writeOnlyVersionAttribute("custom_env_wo"),
 			"mcp_config": schema.StringAttribute{
 				Description: "MCP server configuration, as a JSON document. Use `jsonencode` to write it.",
 				Optional:    true,
 				Sensitive:   true,
 			},
+			"mcp_config_wo": schema.StringAttribute{
+				Description: "The same document as `mcp_config`, but write-only: Terraform sends it and never stores it in state or plan. " +
+					"The provider does not read it back, so a change made outside Terraform is not detected. " +
+					"Any update to the agent sends it again. Needs Terraform 1.11 or OpenTofu 1.11, and `mcp_config_wo_version`. Conflicts with `mcp_config`.",
+				Optional:  true,
+				Sensitive: true,
+				WriteOnly: true,
+			},
+			"mcp_config_wo_version": writeOnlyVersionAttribute("mcp_config_wo"),
 			"visibility": schema.StringAttribute{
 				Description: "Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). " +
 					"Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. " +
@@ -265,12 +288,19 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 
 	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
 
+	validateWriteOnly(config.CustomEnv, config.CustomEnvWO, config.CustomEnvWOVersion, "custom_env", &resp.Diagnostics)
+	validateWriteOnly(config.McpConfig, config.McpConfigWO, config.McpConfigWOVersion, "mcp_config", &resp.Diagnostics)
+
 	// The value is a secret, so the diagnostic does not quote it.
-	if isKnown(config.McpConfig) && !json.Valid([]byte(config.McpConfig.ValueString())) {
+	mcpConfigPath, mcpConfig := path.Root("mcp_config"), config.McpConfig
+	if !config.McpConfigWO.IsNull() {
+		mcpConfigPath, mcpConfig = path.Root("mcp_config_wo"), config.McpConfigWO
+	}
+	if isKnown(mcpConfig) && !json.Valid([]byte(mcpConfig.ValueString())) {
 		resp.Diagnostics.AddAttributeError(
-			path.Root("mcp_config"),
+			mcpConfigPath,
 			"Invalid MCP configuration",
-			"The mcp_config attribute is not a valid JSON document. Write it with jsonencode.",
+			"The MCP configuration is not a valid JSON document. Write it with jsonencode.",
 		)
 	}
 }
@@ -304,7 +334,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	var customArgs []string
 	resp.Diagnostics.Append(plan.CustomArgs.ElementsAs(ctx, &customArgs, false)...)
 	var customEnv map[string]string
-	resp.Diagnostics.Append(plan.CustomEnv.ElementsAs(ctx, &customEnv, false)...)
+	resp.Diagnostics.Append(customEnvToSend(plan, config).ElementsAs(ctx, &customEnv, false)...)
 	var skillIDs []client.SkillID
 	resp.Diagnostics.Append(plan.SkillIDs.ElementsAs(ctx, &skillIDs, false)...)
 	if resp.Diagnostics.HasError() {
@@ -332,8 +362,8 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		}
 		request.Permission = &permission
 	}
-	if !plan.McpConfig.IsNull() {
-		request.McpConfig = json.RawMessage(plan.McpConfig.ValueString())
+	if mcpConfig := mcpConfigValueToSend(plan, config); !mcpConfig.IsNull() {
+		request.McpConfig = json.RawMessage(mcpConfig.ValueString())
 	}
 	// Unknown means the user did not set it; the server then uses its default.
 	if isKnown(plan.MaxConcurrentTasks) {
@@ -385,8 +415,11 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	resp.Diagnostics.Append(applyAgent(ctx, &state, agent)...)
 
 	// Reading the env is audited by the server, so it is skipped when there is
-	// nothing to compare: no variables on the agent and none in the state.
+	// nothing to compare: the variables are write-only, or there are none on
+	// the agent and none in the state.
 	switch {
+	// The version is set exactly when custom_env_wo is (validateWriteOnly).
+	case !state.CustomEnvWOVersion.IsNull(): // write-only: never read back
 	case agent.HasCustomEnv:
 		env, err := r.client.Agents.GetEnv(ctx, id)
 		if err != nil {
@@ -432,8 +465,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	thinkingLevel := plan.ThinkingLevel.ValueString()
 	// A JSON null clears the MCP configuration.
 	mcpConfig := json.RawMessage("null")
-	if !plan.McpConfig.IsNull() {
-		mcpConfig = json.RawMessage(plan.McpConfig.ValueString())
+	if value := mcpConfigValueToSend(plan, config); !value.IsNull() {
+		mcpConfig = json.RawMessage(value.ValueString())
 	}
 	request := client.UpdateAgentRequest{
 		Name:          &name,
@@ -502,17 +535,21 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	written.AvatarURL = plan.AvatarURL
 	written.CustomArgs = plan.CustomArgs
 	written.McpConfig = plan.McpConfig
+	// McpConfigWOVersion must be set before applyAgent: it is what keeps the
+	// server's mcp_config, secret included, out of state.
+	written.McpConfigWOVersion = plan.McpConfigWOVersion
 	resp.Diagnostics.Append(applyAgent(ctx, &written, agent)...)
 	if request.Permission != nil {
 		checkPermissionApplied(plan, written, id, &resp.Diagnostics)
 	}
 
 	// The env has its own endpoint, which replaces every variable at once.
-	if !plan.CustomEnv.Equal(state.CustomEnv) {
+	// Write-only variables are sent again only when their version changes.
+	if !plan.CustomEnv.Equal(state.CustomEnv) || !plan.CustomEnvWOVersion.Equal(state.CustomEnvWOVersion) {
 		// Each write is judged by its own diagnostics: a permission the
 		// server ignored is already reported, and must not stop the rest.
 		var customEnv map[string]string
-		envDiags := plan.CustomEnv.ElementsAs(ctx, &customEnv, false)
+		envDiags := customEnvToSend(plan, config).ElementsAs(ctx, &customEnv, false)
 		resp.Diagnostics.Append(envDiags...)
 		if envDiags.HasError() {
 			saveWritten()
@@ -527,6 +564,7 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 			return
 		}
 		written.CustomEnv = plan.CustomEnv
+		written.CustomEnvWOVersion = plan.CustomEnvWOVersion
 	}
 
 	if skillsChanged && !clearingSkills {
@@ -598,7 +636,8 @@ func (r *agentResource) setSkills(ctx context.Context, id client.AgentID, skillI
 // custom_env alone: the agent response does not carry it.
 //
 // A value the server hides from this caller (redacted custom_args or
-// mcp_config) keeps what model already holds.
+// mcp_config) keeps what model already holds, and so does a write-only
+// mcp_config_wo, which state never holds.
 func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -636,11 +675,30 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 		model.CustomArgs = customArgsValue
 	}
 
-	if !agent.McpConfigRedacted {
+	// The version is set exactly when mcp_config_wo is (validateWriteOnly).
+	if !agent.McpConfigRedacted && model.McpConfigWOVersion.IsNull() {
 		model.McpConfig = mcpConfigValue(model.McpConfig, agent.McpConfig)
 	}
 
 	return diags
+}
+
+// customEnvToSend is the env to send: custom_env from plan, or the write-only
+// custom_env_wo, which only config holds.
+func customEnvToSend(plan, config agentModel) types.Map {
+	if plan.CustomEnv.IsNull() {
+		return config.CustomEnvWO
+	}
+	return plan.CustomEnv
+}
+
+// mcpConfigValueToSend is the MCP configuration to send: mcp_config from
+// plan, or the write-only mcp_config_wo, which only config holds.
+func mcpConfigValueToSend(plan, config agentModel) types.String {
+	if plan.McpConfig.IsNull() {
+		return config.McpConfigWO
+	}
+	return plan.McpConfig
 }
 
 // mcpConfigValue returns the mcp_config attribute for the JSON the server
