@@ -122,7 +122,8 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Default:     stringdefault.StaticString(""),
 			},
 			"custom_args": schema.ListAttribute{
-				Description: "Extra command-line arguments passed to the agent CLI.",
+				Description: "Extra command-line arguments passed to the agent CLI, as a whole list. Left unset, it is empty: arguments added outside Terraform are removed, " +
+					"and any update to the agent sends the empty list. When the server redacts the arguments, a refresh may not show them as drift.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
@@ -130,6 +131,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"custom_env": schema.MapAttribute{
 				Description: "Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. " +
+					"Left unset, it is empty: variables added outside Terraform are removed. " +
 					"Reading them is recorded in the workspace audit log.",
 				ElementType: types.StringType,
 				Optional:    true,
@@ -162,9 +164,12 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"invocation_targets": schema.SetNestedAttribute{
-				Description: "The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = \"private\"`.",
-				Optional:    true,
-				Computed:    true,
+				Description: "The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = \"private\"`. " +
+					"Left unset, it follows the permission settings: with no `permission_mode` or `visibility` the allow-list on the server is not managed, " +
+					"`permission_mode = \"private\"` or `visibility = \"private\"` clears it, `visibility = \"workspace\"` sets a single `workspace` target, " +
+					"and `permission_mode = \"public_to\"` is rejected, since it needs at least one target. An empty set is rejected.",
+				Optional: true,
+				Computed: true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"type": schema.StringAttribute{
@@ -190,7 +195,8 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"skill_ids": schema.SetAttribute{
-				Description: "UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent.",
+				Description: "UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. " +
+					"Left unset, it is empty: skills bound outside Terraform are unbound.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,

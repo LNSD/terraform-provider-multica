@@ -75,7 +75,8 @@ func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"files": schema.MapAttribute{
 				Description: "Supporting files, keyed by their path relative to the skill directory, for example `scripts/run.sh`. " +
-					"This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`.",
+					"This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`. " +
+					"Left unset, it is empty: files added outside Terraform are deleted.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
