@@ -53,7 +53,7 @@ resource "multica_agent" "writer" {
 ### Optional
 
 - `description` (String) Free-text summary.
-- `files` (Map of String) Supporting files, keyed by their path relative to the skill directory, for example `scripts/run.sh`. This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`. Left unset and without `source_dir`, it is empty: files added outside Terraform are deleted.
+- `files` (Map of String) Supporting files, keyed by their path relative to the skill directory, for example `scripts/run.sh`. This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`. Left unset and without `source_dir`, the files on the server are not managed; `{}` deletes every file.
 - `source_dir` (String) Directory to read the supporting files from, instead of `files`. Every file under it is uploaded, keyed by its path relative to the directory, except a top-level `SKILL.md`, which belongs in `content`. The files are read at plan time and the plan shows their `files_sha256`, not their text.
 
 ### Read-Only
