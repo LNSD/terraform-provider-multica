@@ -17,6 +17,24 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The release notes are the CHANGELOG.md section of the tag, from its
+      # "## X.Y.Z (date)" heading to the next one.
+      - name: Extract the release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            /^## / {
+              if (found) exit
+              found = ($2 == v)
+              if (found && /\(Unreleased\)/) { print "::error::CHANGELOG.md section " v " is not dated" > "/dev/stderr"; exit 1 }
+              next
+            }
+            found
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
       - name: Import GPG key
         id: import_gpg
         uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
@@ -25,7 +43,7 @@ jobs:
           passphrase: ${{ secrets.PASSPHRASE }}
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          args: release --clean
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

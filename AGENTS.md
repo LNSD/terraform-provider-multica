@@ -102,7 +102,9 @@ may break the API.
   release, and weekly against the newest Multica release.
 - To move to a new Multica release: bump `UPSTREAM_VERSION`, fix what the
   contract test reports, then set `MINIMUM_SERVER_VERSION` to what the script
-  asks for (support for the oldest line drops).
+  asks for (support for the oldest line drops). Then update the Supported
+  versions section of `templates/index.md.tmpl` and run `go generate ./...`;
+  do the same when CI moves to a new Terraform or OpenTofu version.
 - Traceability to upstream is recorded with `//upstream:` directives in the
   client source (see `internal/client/doc.go`), checked by the contract test,
   and listed in the generated `internal/client/UPSTREAM.md`. A field that only
@@ -122,6 +124,30 @@ may break the API.
   server's state through the upstream `multica` CLI, wrapped in
   `e2e/multicacli`. CI runs it in the `test` workflow, `e2e` job.
 - Regenerate docs with `go generate ./...` after you change a schema.
+
+## Releasing
+
+`CHANGELOG.md` is written by hand. Add every user-visible change under the
+`## X.Y.Z (Unreleased)` section at the top, in the `FEATURES:`,
+`ENHANCEMENTS:`, `BUG FIXES:` or `NOTES:` group.
+
+1. Replace `Unreleased` with the date (`## 0.1.0 (December 8, 2026)`) in a
+   pull request to `main`, and merge it.
+2. Check that the `test` and `docs` workflows are green on that commit of `main`.
+3. Tag the commit and push the tag: `git tag v0.1.0 <sha>` then
+   `git push origin v0.1.0`.
+4. The `release` workflow takes the tag's section of `CHANGELOG.md` as the
+   release notes (and fails when there is none, or it is still
+   `Unreleased`), then GoReleaser builds the archives for every platform,
+   writes the `SHA256SUMS` file and the registry manifest, signs the checksums
+   with the GPG key, and publishes a GitHub Release.
+5. Afterwards: check the GitHub Release has every archive, the `SHA256SUMS`
+   file and its `.sig`; check the version appears on the Terraform Registry
+   and the OpenTofu Registry, and that their docs render; open a new
+   `## X.Y.Z (Unreleased)` section in `CHANGELOG.md`.
+
+Check the GoReleaser configuration locally with `goreleaser check` and
+`goreleaser release --snapshot --clean --skip=sign,publish`.
 
 ## Work tracking
 
