@@ -3,6 +3,7 @@ package resources_test
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -10,8 +11,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/provider"
 )
 
@@ -187,4 +190,73 @@ resource "multica_agent" "test" {
 
 	//* Then
 	// resource.Test has failed t on an inconsistent result or a state mismatch.
+}
+
+func agentWriteOnlyConfig(runtimeID, name, secret string, version int) string {
+	return fmt.Sprintf(`
+resource "multica_agent" "test" {
+  name       = %[1]q
+  runtime_id = %[2]q
+
+  custom_env_wo         = { TEST_VALUE = %[3]q }
+  custom_env_wo_version = %[4]d
+
+  mcp_config_wo         = jsonencode({ mcpServers = { example = { url = "https://example.com/mcp", headers = { Authorization = %[3]q } } } })
+  mcp_config_wo_version = %[4]d
+}
+`, name, runtimeID, secret, version)
+}
+
+func TestAccAgent_WriteOnlySecrets_ReachServerNotState(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-agent-wo-%d", os.Getpid())
+	steps := []resource.TestStep{}
+	for version, secret := range []string{"wo-secret-one", "wo-secret-two"} {
+		steps = append(steps, resource.TestStep{
+			Config: agentWriteOnlyConfig(runtimeID, name, secret, version+1),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				checkNotInState("multica_agent.test", secret),
+				checkAgentSecrets(t, secret),
+			),
+		})
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's checks, and its post-apply plan was
+	// empty, so reading the agent back shows no drift.
+}
+
+// checkAgentSecrets fails unless the agent on the server holds secret in its
+// env and its MCP configuration.
+func checkAgentSecrets(t *testing.T, secret string) resource.TestCheckFunc {
+	t.Helper()
+	return func(s *terraform.State) error {
+		multicaClient, err := acceptanceClient()
+		if err != nil {
+			return err
+		}
+		id := client.AgentID(s.RootModule().Resources["multica_agent.test"].Primary.ID)
+		env, err := multicaClient.Agents.GetEnv(t.Context(), id)
+		if err != nil {
+			return err
+		}
+		if env["TEST_VALUE"] != secret {
+			return fmt.Errorf("server env TEST_VALUE does not hold the configured secret")
+		}
+		agent, err := multicaClient.Agents.Get(t.Context(), id)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(string(agent.McpConfig), secret) {
+			return fmt.Errorf("server mcp_config does not hold the configured secret")
+		}
+		return nil
+	}
 }

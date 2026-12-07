@@ -76,6 +76,7 @@ func agentUpdateModel(name, envValue string, skillIDs ...string) agentModel {
 		ThinkingLevel:      types.StringValue(""),
 		CustomArgs:         types.ListValueMust(types.StringType, []attr.Value{}),
 		CustomEnv:          types.MapValueMust(types.StringType, map[string]attr.Value{"A": types.StringValue(envValue)}),
+		CustomEnvWO:        types.MapNull(types.StringType),
 		McpConfig:          types.StringNull(),
 		Visibility:         types.StringValue(visibilityPrivate),
 		PermissionMode:     types.StringValue(permissionModePrivate),

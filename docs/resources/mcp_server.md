@@ -32,8 +32,15 @@ resource "multica_mcp_server" "docs" {
 
 ### Required
 
-- `config` (String, Sensitive) The server's entry, as a JSON object: what sits under its name in `mcpServers`, for example `jsonencode({ url = "https://example.com/mcp" })`. Write-only on the server: a change made outside Terraform is not detected, and import leaves it empty until the next apply.
 - `name` (String) Name, unique in the workspace: letters, digits, `-` and `_`. The agent's runtime mounts the server under it. Renaming keeps the server's assignments.
+
+### Optional
+
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
+- `config` (String, Sensitive) The server's entry, as a JSON object: what sits under its name in `mcpServers`, for example `jsonencode({ url = "https://example.com/mcp" })`. Write-only on the server: a change made outside Terraform is not detected, and import leaves it empty until the next apply. Set this or `config_wo`.
+- `config_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The same entry as `config`, but write-only: Terraform sends it and never stores it in state or plan. Needs Terraform 1.11 or OpenTofu 1.11, and `config_wo_version`. Conflicts with `config`.
+- `config_wo_version` (Number) Version of `config_wo`. Terraform never stores the write-only value, so it cannot see when it changes: change this number to send the value again. Required with `config_wo`.
 
 ### Read-Only
 
