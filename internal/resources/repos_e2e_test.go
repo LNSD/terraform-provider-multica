@@ -49,6 +49,11 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportState:       true,
 			ImportStateVerify: true,
 		},
+		{
+			ResourceName:    "multica_repos.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
 	}
 
 	//* When

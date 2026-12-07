@@ -50,6 +50,11 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportStateVerify: true,
 		},
 		{
+			ResourceName:    "multica_autopilot.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
 			// Removing the optional attributes clears them on the server.
 			Config: autopilotConfig(runtimeID, title, ""),
 			ConfigStateChecks: []statecheck.StateCheck{

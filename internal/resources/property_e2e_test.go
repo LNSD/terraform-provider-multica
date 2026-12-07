@@ -62,6 +62,11 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportState:       true,
 			ImportStateVerify: true,
 		},
+		{
+			ResourceName:    "multica_property.text",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
 	}
 
 	//* When

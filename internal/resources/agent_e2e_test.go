@@ -127,6 +127,11 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportStateVerifyIgnore: []string{"mcp_config"},
 		},
 		{
+			ResourceName:    "multica_agent.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
 			// Removing avatar_url restores the default avatar.
 			Config: agentConfig(agentFixture{
 				runtimeID:  runtimeID,

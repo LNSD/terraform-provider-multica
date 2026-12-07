@@ -18,6 +18,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure      = &labelResource{}
 	_ resource.ResourceWithImportState    = &labelResource{}
+	_ resource.ResourceWithIdentity       = &labelResource{}
 	_ resource.ResourceWithValidateConfig = &labelResource{}
 )
 
@@ -80,6 +81,10 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 	}
+}
+
+func (r *labelResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
 }
 
 func (r *labelResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -153,6 +158,7 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	applyLabel(&plan, label)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -178,6 +184,7 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 
 	applyLabel(&state, label)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -209,6 +216,7 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	applyLabel(&plan, label)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *labelResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -233,7 +241,7 @@ func (r *labelResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 func (r *labelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // applyLabel copies what the server returned into model.

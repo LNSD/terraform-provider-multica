@@ -22,6 +22,7 @@ var mcpServerNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 var (
 	_ resource.ResourceWithConfigure      = &mcpServerResource{}
 	_ resource.ResourceWithImportState    = &mcpServerResource{}
+	_ resource.ResourceWithIdentity       = &mcpServerResource{}
 	_ resource.ResourceWithValidateConfig = &mcpServerResource{}
 )
 
@@ -82,6 +83,10 @@ func (r *mcpServerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 	}
 }
 
+func (r *mcpServerResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}
+
 func (r *mcpServerResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -132,6 +137,7 @@ func (r *mcpServerResource) Create(ctx context.Context, req resource.CreateReque
 
 	applyMCPServer(&plan, server)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *mcpServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -158,6 +164,7 @@ func (r *mcpServerResource) Read(ctx context.Context, req resource.ReadRequest, 
 	// config is write-only, so state keeps what was last applied.
 	applyMCPServer(&state, server)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *mcpServerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -180,6 +187,7 @@ func (r *mcpServerResource) Update(ctx context.Context, req resource.UpdateReque
 
 	applyMCPServer(&plan, server)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *mcpServerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -204,7 +212,7 @@ func (r *mcpServerResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 func (r *mcpServerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // mcpServerRequest is the create or update body for plan. Both send the

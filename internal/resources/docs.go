@@ -22,6 +22,7 @@ const docTitleMaxLength = 300
 var (
 	_ resource.ResourceWithConfigure      = &docResource{}
 	_ resource.ResourceWithImportState    = &docResource{}
+	_ resource.ResourceWithIdentity       = &docResource{}
 	_ resource.ResourceWithModifyPlan     = &docResource{}
 	_ resource.ResourceWithValidateConfig = &docResource{}
 )
@@ -83,6 +84,10 @@ func (r *docResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 			},
 		},
 	}
+}
+
+func (r *docResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
 }
 
 func (r *docResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -163,6 +168,7 @@ func (r *docResource) Create(ctx context.Context, req resource.CreateRequest, re
 
 	applyDoc(&plan, &doc.DocSummary)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *docResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -191,6 +197,7 @@ func (r *docResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	}
 	applyDoc(&state, &doc.DocSummary)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *docResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -229,6 +236,7 @@ func (r *docResource) Update(ctx context.Context, req resource.UpdateRequest, re
 			plan.Content = types.StringValue(written.Content)
 			applyDoc(&plan, &written.DocSummary)
 			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 			resp.Diagnostics.AddError(
 				"Doc changed since the plan",
 				fmt.Sprintf("The doc %q (%s) was edited in Multica after the plan, and Multica merged that edit with this change instead of overwriting it. Run the plan again to see the merged content.", written.Title, id),
@@ -256,6 +264,7 @@ func (r *docResource) Update(ctx context.Context, req resource.UpdateRequest, re
 
 	applyDoc(&plan, &summary)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 // Delete only forgets the doc: Multica refuses to delete a doc for a
@@ -275,7 +284,7 @@ func (r *docResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 }
 
 func (r *docResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // applyDoc copies what the server returned into model, except the content.

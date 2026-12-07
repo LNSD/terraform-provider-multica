@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -143,5 +144,23 @@ func checkDeletionProtection(protected types.Bool, kind, id string, diags *diag.
 func defaultDeletionProtectionIfNull(value *types.Bool) {
 	if value.IsNull() {
 		*value = types.BoolValue(false)
+	}
+}
+
+// idIdentity is the identity of a resource named by the one ID Multica
+// returns for it. It is the same value as the id attribute.
+type idIdentity struct {
+	ID types.String `tfsdk:"id"`
+}
+
+// idIdentitySchema is the identity schema of idIdentity.
+func idIdentitySchema() identityschema.Schema {
+	return identityschema.Schema{
+		Attributes: map[string]identityschema.Attribute{
+			"id": identityschema.StringAttribute{
+				RequiredForImport: true,
+				Description:       "The UUID Multica returns for the object.",
+			},
+		},
 	}
 }

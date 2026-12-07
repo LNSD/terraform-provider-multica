@@ -22,6 +22,7 @@ const docFolderTitleMaxLength = 200
 var (
 	_ resource.ResourceWithConfigure      = &docFolderResource{}
 	_ resource.ResourceWithImportState    = &docFolderResource{}
+	_ resource.ResourceWithIdentity       = &docFolderResource{}
 	_ resource.ResourceWithValidateConfig = &docFolderResource{}
 )
 
@@ -68,6 +69,10 @@ func (r *docFolderResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 		},
 	}
+}
+
+func (r *docFolderResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
 }
 
 func (r *docFolderResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -131,6 +136,7 @@ func (r *docFolderResource) Create(ctx context.Context, req resource.CreateReque
 
 	applyDocFolder(&plan, folder)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *docFolderResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -156,6 +162,7 @@ func (r *docFolderResource) Read(ctx context.Context, req resource.ReadRequest, 
 
 	applyDocFolder(&state, folder)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *docFolderResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -192,6 +199,7 @@ func (r *docFolderResource) Update(ctx context.Context, req resource.UpdateReque
 
 	applyDocFolder(&plan, folder)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 // Delete only forgets the folder: Multica refuses to delete a folder for a
@@ -211,7 +219,7 @@ func (r *docFolderResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 func (r *docFolderResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // applyDocFolder copies what the server returned into model.

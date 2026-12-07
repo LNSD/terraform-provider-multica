@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -19,6 +20,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure   = &agentMCPServerResource{}
 	_ resource.ResourceWithImportState = &agentMCPServerResource{}
+	_ resource.ResourceWithIdentity    = &agentMCPServerResource{}
 )
 
 // NewAgentMCPServerResource returns the multica_agent_mcp_server resource.
@@ -37,6 +39,13 @@ type agentMCPServerModel struct {
 	AgentID  types.String `tfsdk:"agent_id"`
 	ServerID types.String `tfsdk:"server_id"`
 	Enabled  types.Bool   `tfsdk:"enabled"`
+}
+
+// agentMCPServerIdentity is the identity of an assignment: the agent and the
+// MCP server it joins.
+type agentMCPServerIdentity struct {
+	AgentID     types.String `tfsdk:"agent_id"`
+	MCPServerID types.String `tfsdk:"mcp_server_id"`
 }
 
 func (r *agentMCPServerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -75,6 +84,21 @@ func (r *agentMCPServerResource) Schema(_ context.Context, _ resource.SchemaRequ
 	}
 }
 
+func (r *agentMCPServerResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = identityschema.Schema{
+		Attributes: map[string]identityschema.Attribute{
+			"agent_id": identityschema.StringAttribute{
+				RequiredForImport: true,
+				Description:       "The UUID of the agent.",
+			},
+			"mcp_server_id": identityschema.StringAttribute{
+				RequiredForImport: true,
+				Description:       "The UUID of the MCP server.",
+			},
+		},
+	}
+}
+
 func (r *agentMCPServerResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -100,6 +124,7 @@ func (r *agentMCPServerResource) Create(ctx context.Context, req resource.Create
 	want := plan.Enabled
 	plan.Enabled = types.BoolValue(enabled)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, agentMCPServerIdentityOf(plan))...)
 	if resp.Diagnostics.HasError() || enabled == want.ValueBool() {
 		return
 	}
@@ -113,6 +138,7 @@ func (r *agentMCPServerResource) Create(ctx context.Context, req resource.Create
 
 	plan.Enabled = want
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, agentMCPServerIdentityOf(plan))...)
 }
 
 func (r *agentMCPServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -138,6 +164,7 @@ func (r *agentMCPServerResource) Read(ctx context.Context, req resource.ReadRequ
 
 	state.Enabled = types.BoolValue(enabled)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, agentMCPServerIdentityOf(state))...)
 }
 
 func (r *agentMCPServerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -158,6 +185,7 @@ func (r *agentMCPServerResource) Update(ctx context.Context, req resource.Update
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, agentMCPServerIdentityOf(plan))...)
 }
 
 func (r *agentMCPServerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -182,20 +210,36 @@ func (r *agentMCPServerResource) Delete(ctx context.Context, req resource.Delete
 	}
 }
 
+// ImportState takes either the identity or the ID <agent_id>/<server_id>.
 func (r *agentMCPServerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	agentID, serverID, ok := strings.Cut(req.ID, "/")
-	if !ok || agentID == "" || serverID == "" {
-		resp.Diagnostics.AddError(
-			"Invalid import ID",
-			fmt.Sprintf("The import ID %q is not <agent_id>/<server_id>.", req.ID),
-		)
-		return
+	var identity agentMCPServerIdentity
+	if req.ID != "" {
+		agentID, serverID, ok := strings.Cut(req.ID, "/")
+		if !ok || agentID == "" || serverID == "" {
+			resp.Diagnostics.AddError(
+				"Invalid import ID",
+				fmt.Sprintf("The import ID %q is not <agent_id>/<server_id>.", req.ID),
+			)
+			return
+		}
+		identity = agentMCPServerIdentity{AgentID: types.StringValue(agentID), MCPServerID: types.StringValue(serverID)}
+	} else {
+		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent_id"), agentID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("server_id"), serverID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent_id"), identity.AgentID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("server_id"), identity.MCPServerID)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
 }
 
 // agentMCPServerIDs returns the typed IDs of model.
 func agentMCPServerIDs(model agentMCPServerModel) (client.AgentID, client.MCPServerID) {
 	return client.AgentID(model.AgentID.ValueString()), client.MCPServerID(model.ServerID.ValueString())
+}
+
+// agentMCPServerIdentityOf returns the identity of the assignment model names.
+func agentMCPServerIdentityOf(model agentMCPServerModel) agentMCPServerIdentity {
+	return agentMCPServerIdentity{AgentID: model.AgentID, MCPServerID: model.ServerID}
 }
