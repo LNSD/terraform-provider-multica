@@ -38,6 +38,7 @@ resource "multica_squad" "dev" {
 ### Optional
 
 - `avatar_url` (String, Sensitive) URL of the squad's picture, for example the `url` of a `multica_file`. Unset means the default avatar; removing a configured URL clears it. Sensitive because a URL to a private upload carries its download signature.
+- `deletion_protection` (Boolean) While `true`, destroying the squad fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. To refactor without destroying, use a `moved` block; to stop managing the squad and keep it in Multica, use `removed { lifecycle { destroy = false } }`.
 - `description` (String) Free-text description.
 - `handoff_mode` (String) How members pass an issue to each other: `leader` (through the leader) or `direct`. Defaults to `leader`, the only mode before Multica 0.13.
 - `instructions` (String) Instructions given to the squad's agents.

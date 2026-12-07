@@ -49,16 +49,17 @@ type projectResource struct {
 
 // projectModel maps the multica_project schema.
 type projectModel struct {
-	ID          types.String `tfsdk:"id"`
-	Title       types.String `tfsdk:"title"`
-	Description types.String `tfsdk:"description"`
-	Icon        types.String `tfsdk:"icon"`
-	Status      types.String `tfsdk:"status"`
-	Priority    types.String `tfsdk:"priority"`
-	LeadType    types.String `tfsdk:"lead_type"`
-	LeadID      types.String `tfsdk:"lead_id"`
-	StartDate   types.String `tfsdk:"start_date"`
-	DueDate     types.String `tfsdk:"due_date"`
+	ID                 types.String `tfsdk:"id"`
+	Title              types.String `tfsdk:"title"`
+	Description        types.String `tfsdk:"description"`
+	Icon               types.String `tfsdk:"icon"`
+	Status             types.String `tfsdk:"status"`
+	Priority           types.String `tfsdk:"priority"`
+	LeadType           types.String `tfsdk:"lead_type"`
+	LeadID             types.String `tfsdk:"lead_id"`
+	StartDate          types.String `tfsdk:"start_date"`
+	DueDate            types.String `tfsdk:"due_date"`
+	DeletionProtection types.Bool   `tfsdk:"deletion_protection"`
 }
 
 func (r *projectResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -69,6 +70,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	resp.Schema = schema.Schema{
 		Description: "A project in the Multica workspace. Destroying the resource deletes the project.",
 		Attributes: map[string]schema.Attribute{
+			"deletion_protection": deletionProtectionAttribute("project"),
 			"id": schema.StringAttribute{
 				Description: "UUID of the project. Also the import ID.",
 				Computed:    true,
@@ -199,6 +201,7 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defaultDeletionProtectionIfNull(&state.DeletionProtection)
 
 	id := client.ProjectID(state.ID.ValueString())
 	project, err := r.client.Projects.Get(ctx, id)
@@ -257,6 +260,10 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state projectModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	checkDeletionProtection(state.DeletionProtection, "project", state.ID.ValueString(), &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}

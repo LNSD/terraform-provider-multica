@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -66,6 +67,40 @@ resource "multica_project" "test" {
 
 	//* Then
 	// resource.Test has run every step's state checks and failed t on a mismatch.
+}
+
+func TestAccProject_RemovedBlock_RefusesDestroy(t *testing.T) {
+	//* Given
+	title := fmt.Sprintf("tf-acc-protected-%d", os.Getpid())
+	config := func(protected bool) string {
+		return fmt.Sprintf(`
+resource "multica_project" "test" {
+  title               = %q
+  deletion_protection = %t
+}
+`, title, protected)
+	}
+	steps := []resource.TestStep{
+		{Config: config(true)},
+		{
+			// Removing the block, as a refactor without a moved block does,
+			// plans a destroy that deletion_protection refuses.
+			Config:      `# multica_project.test removed`,
+			ExpectError: regexp.MustCompile(`Deletion protection is enabled`),
+		},
+		{Config: config(false)},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has failed t unless the destroy was refused, and the
+	// final destroy, with protection off, succeeded.
 }
 
 // getProject is the lookup checkDestroyed runs for multica_project.

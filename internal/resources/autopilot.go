@@ -53,6 +53,7 @@ type autopilotModel struct {
 	Status             types.String `tfsdk:"status"`
 	ExecutionMode      types.String `tfsdk:"execution_mode"`
 	IssueTitleTemplate types.String `tfsdk:"issue_title_template"`
+	DeletionProtection types.Bool   `tfsdk:"deletion_protection"`
 }
 
 func (r *autopilotResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -64,6 +65,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		Description: "An autopilot in the Multica workspace: work an agent or squad does on its triggers. " +
 			"Triggers are not managed by this resource. Destroying the resource archives the autopilot, which keeps its run history.",
 		Attributes: map[string]schema.Attribute{
+			"deletion_protection": deletionProtectionAttribute("autopilot"),
 			"id": schema.StringAttribute{
 				Description: "UUID of the autopilot. Also the import ID.",
 				Computed:    true,
@@ -199,6 +201,7 @@ func (r *autopilotResource) Read(ctx context.Context, req resource.ReadRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defaultDeletionProtectionIfNull(&state.DeletionProtection)
 
 	id := client.AutopilotID(state.ID.ValueString())
 	autopilot, err := r.client.Autopilots.Get(ctx, id)
@@ -249,6 +252,10 @@ func (r *autopilotResource) Update(ctx context.Context, req resource.UpdateReque
 func (r *autopilotResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state autopilotModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	checkDeletionProtection(state.DeletionProtection, "autopilot", state.ID.ValueString(), &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
