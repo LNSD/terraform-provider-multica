@@ -76,6 +76,11 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 			ImportStateVerify: true,
 		},
 		{
+			ResourceName:    "multica_workspace_avatar.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
 			// An upload in private storage is served under a signed URL,
 			// which must not show as a change.
 			Config: workspaceUploadedAvatarConfig(blackPixelPNG),

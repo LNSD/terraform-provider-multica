@@ -20,6 +20,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure      = &reposResource{}
 	_ resource.ResourceWithImportState    = &reposResource{}
+	_ resource.ResourceWithIdentity       = &reposResource{}
 	_ resource.ResourceWithValidateConfig = &reposResource{}
 )
 
@@ -85,6 +86,10 @@ func (r *reposResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 	}
+}
+
+func (r *reposResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
 }
 
 func (r *reposResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -163,6 +168,7 @@ func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	plan.ID = types.StringValue(string(workspaceID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *reposResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -200,6 +206,7 @@ func (r *reposResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		})
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -221,6 +228,7 @@ func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	plan.ID = state.ID
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -238,7 +246,7 @@ func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 func (r *reposResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // checkWorkspace reports an error when the state belongs to another workspace

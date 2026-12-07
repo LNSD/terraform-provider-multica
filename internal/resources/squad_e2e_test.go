@@ -69,6 +69,11 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportStateVerify: true,
 		},
 		{
+			ResourceName:    "multica_squad.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
 			// Dropping the member removes it from the squad.
 			Config:            squadConfig(runtimeID, name, "two", false),
 			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(0))},

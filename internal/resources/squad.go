@@ -30,6 +30,7 @@ var (
 var (
 	_ resource.ResourceWithConfigure      = &squadResource{}
 	_ resource.ResourceWithImportState    = &squadResource{}
+	_ resource.ResourceWithIdentity       = &squadResource{}
 	_ resource.ResourceWithValidateConfig = &squadResource{}
 )
 
@@ -151,6 +152,10 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
+func (r *squadResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}
+
 func (r *squadResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -234,11 +239,13 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() {
 		plan.ID = types.StringValue(string(id))
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 		return
 	}
 
 	resp.Diagnostics.Append(r.readSquad(ctx, squad, &plan)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -271,6 +278,7 @@ func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp
 
 	resp.Diagnostics.Append(r.readSquad(ctx, squad, &state)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -316,6 +324,7 @@ func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	resp.Diagnostics.Append(r.readSquad(ctx, squad, &plan)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *squadResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -344,7 +353,7 @@ func (r *squadResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 func (r *squadResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // applyAfterCreate sets what the create request cannot: instructions, the

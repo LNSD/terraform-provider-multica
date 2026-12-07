@@ -19,6 +19,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure      = &fileResource{}
 	_ resource.ResourceWithImportState    = &fileResource{}
+	_ resource.ResourceWithIdentity       = &fileResource{}
 	_ resource.ResourceWithValidateConfig = &fileResource{}
 )
 
@@ -101,6 +102,10 @@ func (r *fileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	}
 }
 
+func (r *fileResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}
+
 func (r *fileResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -168,6 +173,7 @@ func (r *fileResource) Create(ctx context.Context, req resource.CreateRequest, r
 
 	applyFile(&plan, file)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *fileResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -193,6 +199,7 @@ func (r *fileResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 
 	applyFile(&state, file)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 // Update only runs after an import, when the file takes the configured
@@ -208,6 +215,7 @@ func (r *fileResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 	state.ContentBase64 = plan.ContentBase64
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *fileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -232,7 +240,7 @@ func (r *fileResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 }
 
 func (r *fileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // contentChangeReplaces decides whether a change of content_base64 replaces

@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure      = &skillResource{}
 	_ resource.ResourceWithImportState    = &skillResource{}
+	_ resource.ResourceWithIdentity       = &skillResource{}
 	_ resource.ResourceWithValidateConfig = &skillResource{}
 	_ resource.ResourceWithModifyPlan     = &skillResource{}
 )
@@ -102,6 +103,10 @@ func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 	}
+}
+
+func (r *skillResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
 }
 
 func (r *skillResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -215,6 +220,7 @@ func (r *skillResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	resp.Diagnostics.Append(applySkill(ctx, &plan, skill)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *skillResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -240,6 +246,7 @@ func (r *skillResource) Read(ctx context.Context, req resource.ReadRequest, resp
 
 	resp.Diagnostics.Append(applySkill(ctx, &state, skill)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *skillResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -285,6 +292,7 @@ func (r *skillResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	resp.Diagnostics.Append(applySkill(ctx, &plan, skill)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *skillResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -309,7 +317,7 @@ func (r *skillResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 func (r *skillResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // skillFiles turns the files attribute into the request's file list. It is

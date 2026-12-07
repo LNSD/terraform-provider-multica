@@ -23,6 +23,7 @@ const issueStatusDefaultColor = "#3b82f6"
 var (
 	_ resource.ResourceWithConfigure      = &issueStatusResource{}
 	_ resource.ResourceWithImportState    = &issueStatusResource{}
+	_ resource.ResourceWithIdentity       = &issueStatusResource{}
 	_ resource.ResourceWithValidateConfig = &issueStatusResource{}
 )
 
@@ -101,6 +102,10 @@ func (r *issueStatusResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 		},
 	}
+}
+
+func (r *issueStatusResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
 }
 
 func (r *issueStatusResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -198,6 +203,7 @@ func (r *issueStatusResource) Create(ctx context.Context, req resource.CreateReq
 
 	applyIssueStatus(&plan, status)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *issueStatusResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -232,6 +238,7 @@ func (r *issueStatusResource) Read(ctx context.Context, req resource.ReadRequest
 
 	applyIssueStatus(&state, status)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *issueStatusResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -265,6 +272,7 @@ func (r *issueStatusResource) Update(ctx context.Context, req resource.UpdateReq
 
 	applyIssueStatus(&plan, status)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *issueStatusResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -289,7 +297,7 @@ func (r *issueStatusResource) Delete(ctx context.Context, req resource.DeleteReq
 }
 
 func (r *issueStatusResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // applyIssueStatus copies what the server returned into model.

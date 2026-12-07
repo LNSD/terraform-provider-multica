@@ -71,6 +71,11 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 			ImportState:       true,
 			ImportStateVerify: true,
 		},
+		{
+			ResourceName:    "multica_doc_folder.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
 	}
 
 	//* When

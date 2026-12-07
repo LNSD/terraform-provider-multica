@@ -67,6 +67,11 @@ resource "multica_issue_status" "test" {
 			ImportState:       true,
 			ImportStateVerify: true,
 		},
+		{
+			ResourceName:    "multica_issue_status.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
 	}
 
 	//* When

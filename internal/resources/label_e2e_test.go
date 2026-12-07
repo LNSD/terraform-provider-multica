@@ -49,6 +49,11 @@ func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportState:       true,
 			ImportStateVerify: true,
 		},
+		{
+			ResourceName:    "multica_label.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
 	}
 
 	//* When

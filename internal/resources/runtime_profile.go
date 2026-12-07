@@ -22,6 +22,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure      = &runtimeProfileResource{}
 	_ resource.ResourceWithImportState    = &runtimeProfileResource{}
+	_ resource.ResourceWithIdentity       = &runtimeProfileResource{}
 	_ resource.ResourceWithValidateConfig = &runtimeProfileResource{}
 )
 
@@ -116,6 +117,10 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 	}
 }
 
+func (r *runtimeProfileResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}
+
 func (r *runtimeProfileResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -168,6 +173,7 @@ func (r *runtimeProfileResource) Create(ctx context.Context, req resource.Create
 
 	resp.Diagnostics.Append(applyRuntimeProfile(ctx, &plan, profile)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *runtimeProfileResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -193,6 +199,7 @@ func (r *runtimeProfileResource) Read(ctx context.Context, req resource.ReadRequ
 
 	resp.Diagnostics.Append(applyRuntimeProfile(ctx, &state, profile)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *runtimeProfileResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -232,6 +239,7 @@ func (r *runtimeProfileResource) Update(ctx context.Context, req resource.Update
 
 	resp.Diagnostics.Append(applyRuntimeProfile(ctx, &plan, profile)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *runtimeProfileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -256,7 +264,7 @@ func (r *runtimeProfileResource) Delete(ctx context.Context, req resource.Delete
 }
 
 func (r *runtimeProfileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // validateRuntimeProfileStrings rejects the required strings Multica would

@@ -18,6 +18,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure      = &workspaceAvatarResource{}
 	_ resource.ResourceWithImportState    = &workspaceAvatarResource{}
+	_ resource.ResourceWithIdentity       = &workspaceAvatarResource{}
 	_ resource.ResourceWithValidateConfig = &workspaceAvatarResource{}
 )
 
@@ -65,6 +66,10 @@ func (r *workspaceAvatarResource) Schema(_ context.Context, _ resource.SchemaReq
 	}
 }
 
+func (r *workspaceAvatarResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}
+
 func (r *workspaceAvatarResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -101,6 +106,7 @@ func (r *workspaceAvatarResource) Create(ctx context.Context, req resource.Creat
 
 	plan.ID = types.StringValue(string(r.client.WorkspaceID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *workspaceAvatarResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -141,6 +147,7 @@ func (r *workspaceAvatarResource) Read(ctx context.Context, req resource.ReadReq
 		state.AvatarURL = types.StringValue(*served)
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *workspaceAvatarResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -162,6 +169,7 @@ func (r *workspaceAvatarResource) Update(ctx context.Context, req resource.Updat
 
 	plan.ID = state.ID
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *workspaceAvatarResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -179,7 +187,7 @@ func (r *workspaceAvatarResource) Delete(ctx context.Context, req resource.Delet
 }
 
 func (r *workspaceAvatarResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // checkWorkspace reports an error when the state belongs to another workspace

@@ -83,6 +83,13 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 			ImportStateVerify:       true,
 			ImportStateVerifyIgnore: []string{"content_base64"},
 		},
+		{
+			// The import has no content, so the plan writes the configured one.
+			ResourceName:       "multica_file.avatar",
+			ImportState:        true,
+			ImportStateKind:    resource.ImportBlockWithResourceIdentity,
+			ExpectNonEmptyPlan: true,
+		},
 	}
 
 	//* When

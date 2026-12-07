@@ -27,7 +27,7 @@ Declarations follow this order, top to bottom:
 2. Interface assertions (`var _ resource.ResourceWithConfigure = ...`).
 3. The constructor (`NewAgentResource`).
 4. The type, then its model, then each nested element model followed by its object type variable.
-5. Framework methods in lifecycle order: `Metadata`, `Schema`, `Configure`, `ValidateConfig`, `ModifyPlan`,
+5. Framework methods in lifecycle order: `Metadata`, `Schema`, `IdentitySchema`, `Configure`, `ValidateConfig`, `ModifyPlan`,
    `Create`, `Read`, `Update`, `Delete`, `ImportState`, or `Read` alone in a data source.
 6. Helpers.
 

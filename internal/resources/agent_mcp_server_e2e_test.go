@@ -75,6 +75,11 @@ func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) 
 			ImportStateVerifyIdentifierAttribute: "agent_id",
 		},
 		{
+			ResourceName:    "multica_agent_mcp_server.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
 			// Destroying only the assignment unassigns the server, which stays.
 			Config:            agentMCPServerParents(runtimeID, name),
 			ConfigStateChecks: []statecheck.StateCheck{expectUnassigned{}},

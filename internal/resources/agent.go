@@ -33,6 +33,7 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 var (
 	_ resource.ResourceWithConfigure      = &agentResource{}
 	_ resource.ResourceWithImportState    = &agentResource{}
+	_ resource.ResourceWithIdentity       = &agentResource{}
 	_ resource.ResourceWithValidateConfig = &agentResource{}
 	_ resource.ResourceWithModifyPlan     = &agentResource{}
 )
@@ -208,6 +209,10 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
+func (r *agentResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}
+
 func (r *agentResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -340,6 +345,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// custom_env stays as planned: it was just sent in the create request.
 	resp.Diagnostics.Append(applyAgent(ctx, &plan, agent)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -391,6 +397,7 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -455,6 +462,7 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	written := state
 	saveWritten := func() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 	}
 
 	// The skill bindings have their own endpoint, which replaces them all.
@@ -559,7 +567,7 @@ func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 func (r *agentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // setSkills replaces the agent's skill bindings with skillIDs.

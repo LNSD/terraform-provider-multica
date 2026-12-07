@@ -31,6 +31,7 @@ var propertyTypes = []string{
 var (
 	_ resource.ResourceWithConfigure      = &propertyResource{}
 	_ resource.ResourceWithImportState    = &propertyResource{}
+	_ resource.ResourceWithIdentity       = &propertyResource{}
 	_ resource.ResourceWithValidateConfig = &propertyResource{}
 	_ resource.ResourceWithModifyPlan     = &propertyResource{}
 )
@@ -136,6 +137,10 @@ func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 		},
 	}
+}
+
+func (r *propertyResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
 }
 
 func (r *propertyResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -326,6 +331,7 @@ func (r *propertyResource) Create(ctx context.Context, req resource.CreateReques
 
 	resp.Diagnostics.Append(applyProperty(ctx, &plan, property)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *propertyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -357,6 +363,7 @@ func (r *propertyResource) Read(ctx context.Context, req resource.ReadRequest, r
 
 	resp.Diagnostics.Append(applyProperty(ctx, &state, property)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *propertyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -394,6 +401,7 @@ func (r *propertyResource) Update(ctx context.Context, req resource.UpdateReques
 
 	resp.Diagnostics.Append(applyProperty(ctx, &plan, property)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *propertyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -419,7 +427,7 @@ func (r *propertyResource) Delete(ctx context.Context, req resource.DeleteReques
 }
 
 func (r *propertyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // plannedPropertyConfig is the config to send for plan: nil when the plan

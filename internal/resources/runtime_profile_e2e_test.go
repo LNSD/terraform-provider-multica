@@ -79,6 +79,11 @@ resource "multica_runtime_profile" "test" {
 			ImportStateVerify: true,
 		},
 		{
+			ResourceName:    "multica_runtime_profile.test",
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
 			// Removing the optional attributes resets them.
 			Config: runtimeProfileMachine + fmt.Sprintf(`
 resource "multica_runtime_profile" "test" {

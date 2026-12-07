@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -111,8 +112,13 @@ func updateAgent(t *testing.T, c *client.Client, prior, planned agentModel) (age
 	if diags.HasError() {
 		t.Fatalf("building the request: %v", diags)
 	}
-	// As the framework does, the response starts from the prior state.
-	resp := resource.UpdateResponse{State: tfsdk.State{Schema: s, Raw: req.State.Raw}}
+	// As the framework does, the response starts from the prior state and
+	// the planned identity, null here as in a state written before identity.
+	identitySchema := idIdentitySchema()
+	resp := resource.UpdateResponse{
+		State:    tfsdk.State{Schema: s, Raw: req.State.Raw},
+		Identity: &tfsdk.ResourceIdentity{Schema: identitySchema, Raw: tftypes.NewValue(identitySchema.Type().TerraformType(ctx), nil)},
+	}
 
 	r.Update(ctx, req, &resp)
 

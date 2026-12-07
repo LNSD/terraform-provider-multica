@@ -29,6 +29,7 @@ var (
 var (
 	_ resource.ResourceWithConfigure      = &autopilotResource{}
 	_ resource.ResourceWithImportState    = &autopilotResource{}
+	_ resource.ResourceWithIdentity       = &autopilotResource{}
 	_ resource.ResourceWithValidateConfig = &autopilotResource{}
 )
 
@@ -115,6 +116,10 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 	}
 }
 
+func (r *autopilotResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}
+
 func (r *autopilotResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
 }
@@ -187,12 +192,14 @@ func (r *autopilotResource) Create(ctx context.Context, req resource.CreateReque
 			)
 			plan.ID = types.StringValue(string(id))
 			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 			return
 		}
 	}
 
 	applyAutopilot(&plan, autopilot)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *autopilotResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -225,6 +232,7 @@ func (r *autopilotResource) Read(ctx context.Context, req resource.ReadRequest, 
 
 	applyAutopilot(&state, autopilot)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *autopilotResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -247,6 +255,7 @@ func (r *autopilotResource) Update(ctx context.Context, req resource.UpdateReque
 
 	applyAutopilot(&plan, autopilot)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *autopilotResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -275,7 +284,7 @@ func (r *autopilotResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 func (r *autopilotResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
 // autopilotUpdateRequest is the whole planned autopilot as an update

@@ -58,6 +58,13 @@ func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testi
 			// Multica never returns config, so an import leaves it empty.
 			ImportStateVerifyIgnore: []string{"config"},
 		},
+		{
+			// The import has no config, so the plan writes the configured one.
+			ResourceName:       "multica_mcp_server.test",
+			ImportState:        true,
+			ImportStateKind:    resource.ImportBlockWithResourceIdentity,
+			ExpectNonEmptyPlan: true,
+		},
 	}
 
 	//* When
