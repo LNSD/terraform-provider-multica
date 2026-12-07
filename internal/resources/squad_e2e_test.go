@@ -3,6 +3,7 @@ package resources_test
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -10,6 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
 // squadConfig declares two agents and a squad led by leader, the other
@@ -149,4 +152,61 @@ func TestAccSquad_SetChangeClearAvatar_ConvergesWithConfig(t *testing.T) {
 	//* Then
 	// resource.Test has run every step's state checks and failed t on a mismatch,
 	// and a plan after each step that was not empty.
+}
+
+// TestAccSquad_HandoffModeOnMinimumServer_FailsPlan runs only against a
+// server older than handoff_mode (the acceptance job's minimum-server run):
+// setting it fails the plan, and leaving it unset applies with no drift.
+// The acceptance job selects the tests for that run with -run MinimumServer,
+// so the name must contain MinimumServer.
+func TestAccSquad_HandoffModeOnMinimumServer_FailsPlan(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	if os.Getenv("TF_ACC") != "" {
+		multicaClient, err := acceptanceClient()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := multicaClient.LoadServerVersion(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if multicaClient.Supports(client.SquadHandoffModeSince) {
+			t.Skipf("the server (%q) has handoff_mode", multicaClient.ServerVersion())
+		}
+	}
+	name := fmt.Sprintf("tf-acc-squad-old-%d", os.Getpid())
+	withMode := fmt.Sprintf(`
+resource "multica_agent" "leader" {
+  name       = "%[2]s-leader"
+  runtime_id = %[1]q
+}
+
+resource "multica_squad" "test" {
+  name         = %[2]q
+  leader_id    = multica_agent.leader.id
+  handoff_mode = "leader"
+}
+`, runtimeID, name)
+	steps := []resource.TestStep{
+		{
+			Config:      withMode,
+			ExpectError: regexp.MustCompile(`handoff_mode needs Multica v0\.13\.0 or later`),
+		},
+		{
+			// Unset, it reads back as leader, with no drift.
+			Config: squadWithAvatar(runtimeID, name, ""),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("handoff_mode"), knownvalue.StringExact("leader")),
+			},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has failed t unless the first plan failed and the second converged.
 }

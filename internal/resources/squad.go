@@ -33,6 +33,7 @@ var (
 	_ resource.ResourceWithImportState    = &squadResource{}
 	_ resource.ResourceWithIdentity       = &squadResource{}
 	_ resource.ResourceWithValidateConfig = &squadResource{}
+	_ resource.ResourceWithModifyPlan     = &squadResource{}
 )
 
 // NewSquadResource returns the multica_squad resource.
@@ -212,6 +213,26 @@ func (r *squadResource) ValidateConfig(ctx context.Context, req resource.Validat
 			)
 		}
 	}
+}
+
+// ModifyPlan rejects a handoff_mode the server is too old for. Unset, it
+// defaults to leader, which is how an older server behaves anyway.
+func (r *squadResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// A null plan is a destroy; a nil client is an unconfigured provider.
+	if req.Plan.Raw.IsNull() || r.client == nil || r.client.Supports(client.SquadHandoffModeSince) {
+		return
+	}
+	var handoffMode types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("handoff_mode"), &handoffMode)...)
+	if handoffMode.IsNull() {
+		return
+	}
+	resp.Diagnostics.AddAttributeError(
+		path.Root("handoff_mode"),
+		"Attribute needs a newer Multica server",
+		fmt.Sprintf("handoff_mode needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
+			client.SquadHandoffModeSince, r.client.ServerVersion()),
+	)
 }
 
 func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

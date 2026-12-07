@@ -21,3 +21,19 @@ func (c *Client) GetServerVersion(ctx context.Context) (string, error) {
 	}
 	return response.ServerVersion, nil
 }
+
+// LoadServerVersion asks the server for its version and keeps it for
+// Supports.
+func (c *Client) LoadServerVersion(ctx context.Context) error {
+	serverVersion, err := c.GetServerVersion(ctx)
+	if err != nil {
+		return err
+	}
+	c.serverVersion = serverVersion
+	return nil
+}
+
+// ServerVersion returns the version LoadServerVersion recorded, or "".
+func (c *Client) ServerVersion() string {
+	return c.serverVersion
+}
