@@ -1,0 +1,201 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+var (
+	_ resource.ResourceWithConfigure   = &agentMCPServerResource{}
+	_ resource.ResourceWithImportState = &agentMCPServerResource{}
+)
+
+// NewAgentMCPServerResource returns the multica_agent_mcp_server resource.
+func NewAgentMCPServerResource() resource.Resource {
+	return &agentMCPServerResource{}
+}
+
+// agentMCPServerResource manages the assignment of one library MCP server to
+// one agent.
+type agentMCPServerResource struct {
+	client *client.Client
+}
+
+// agentMCPServerModel maps the multica_agent_mcp_server schema.
+type agentMCPServerModel struct {
+	AgentID  types.String `tfsdk:"agent_id"`
+	ServerID types.String `tfsdk:"server_id"`
+	Enabled  types.Bool   `tfsdk:"enabled"`
+}
+
+func (r *agentMCPServerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_agent_mcp_server"
+}
+
+func (r *agentMCPServerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "Assigns an MCP server of the workspace library (`multica_mcp_server`) to an agent. " +
+			"Only the agent's owner or a workspace owner or admin may manage it.\n\n" +
+			"At run time Multica adds every enabled assigned server to the agent's own `mcp_config`, under the server's name. " +
+			"When the agent's `mcp_config` has a server of the same name, the agent's own entry wins. " +
+			"Destroying the library server removes this assignment too; the next plan creates it again.",
+		Attributes: map[string]schema.Attribute{
+			"agent_id": schema.StringAttribute{
+				Description: "UUID of the agent. Changing it replaces the assignment.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"server_id": schema.StringAttribute{
+				Description: "UUID of the library server. Changing it replaces the assignment.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"enabled": schema.BoolAttribute{
+				Description: "Whether the agent gets the server on its runs. A disabled assignment stays in place. Defaults to `true`.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(true),
+			},
+		},
+	}
+}
+
+func (r *agentMCPServerResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *agentMCPServerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan agentMCPServerModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	agentID, serverID := agentMCPServerIDs(plan)
+	enabled, err := r.client.MCPServers.Assign(ctx, agentID, serverID)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to assign MCP server",
+			fmt.Sprintf("Assigning MCP server %q to agent %q in Multica failed: %s. The server must be in the agent's workspace.", serverID, agentID, err),
+		)
+		return
+	}
+	// Save the assignment before changing its toggle, so a failed toggle
+	// leaves it in state rather than unmanaged on the agent.
+	want := plan.Enabled
+	plan.Enabled = types.BoolValue(enabled)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || enabled == want.ValueBool() {
+		return
+	}
+	if err := r.client.MCPServers.SetEnabled(ctx, agentID, serverID, want.ValueBool()); err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to set MCP server assignment",
+			fmt.Sprintf("Setting MCP server %q of agent %q enabled failed: %s.", serverID, agentID, err),
+		)
+		return
+	}
+
+	plan.Enabled = want
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *agentMCPServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state agentMCPServerModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	agentID, serverID := agentMCPServerIDs(state)
+	enabled, err := r.client.MCPServers.GetAssignmentEnabled(ctx, agentID, serverID)
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read MCP server assignment",
+			fmt.Sprintf("Reading the MCP servers of agent %q from Multica failed: %s. Check that the token can access the agent.", agentID, err),
+		)
+		return
+	}
+
+	state.Enabled = types.BoolValue(enabled)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *agentMCPServerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan agentMCPServerModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Only enabled changes in place.
+	agentID, serverID := agentMCPServerIDs(plan)
+	if err := r.client.MCPServers.SetEnabled(ctx, agentID, serverID, plan.Enabled.ValueBool()); err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to set MCP server assignment",
+			fmt.Sprintf("Setting MCP server %q of agent %q enabled failed: %s.", serverID, agentID, err),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *agentMCPServerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state agentMCPServerModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	agentID, serverID := agentMCPServerIDs(state)
+	err := r.client.MCPServers.Unassign(ctx, agentID, serverID)
+	// An assignment already gone, with its server or agent, is what Delete
+	// wants.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to unassign MCP server",
+			fmt.Sprintf("Removing MCP server %q from agent %q in Multica failed: %s.", serverID, agentID, err),
+		)
+	}
+}
+
+func (r *agentMCPServerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	agentID, serverID, ok := strings.Cut(req.ID, "/")
+	if !ok || agentID == "" || serverID == "" {
+		resp.Diagnostics.AddError(
+			"Invalid import ID",
+			fmt.Sprintf("The import ID %q is not <agent_id>/<server_id>.", req.ID),
+		)
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent_id"), agentID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("server_id"), serverID)...)
+}
+
+// agentMCPServerIDs returns the typed IDs of model.
+func agentMCPServerIDs(model agentMCPServerModel) (client.AgentID, client.MCPServerID) {
+	return client.AgentID(model.AgentID.ValueString()), client.MCPServerID(model.ServerID.ValueString())
+}

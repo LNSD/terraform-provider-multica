@@ -59,3 +59,6 @@ type DocID string
 
 // DocFolderID identifies a knowledge-base folder.
 type DocFolderID string
+
+// MCPServerID identifies an MCP server in the workspace library.
+type MCPServerID string
