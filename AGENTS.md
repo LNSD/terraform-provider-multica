@@ -75,7 +75,9 @@ by their frontmatter:
 grep -m 3 -E '^(description|type|scope):' docs/code/*.md
 ```
 
-- Run `/code-rules` before writing code, to load the rules that apply.
+- Run `/code-rules` before writing code, to load the rules that apply. When
+  adding or changing a resource, that includes `docs/code/tf-resources.md`
+  and `docs/code/tf-apply-safety.md`.
 - Run `/code-rules-check` before opening a PR, to check the change against them.
 - To add or change a rule, use `/docs-rules`; to change a spec in
   `docs/__meta__/`, use `/docs-rules-creator`. Run `/skills-check` when you

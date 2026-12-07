@@ -68,6 +68,7 @@ if err != nil {
 ## References
 
 - [tf-attrs](tf-attrs.md) - Related: Owns how the attributes `Read` fills in are modelled
+- [tf-apply-safety](tf-apply-safety.md) - Related: Owns what Create, Update and Delete may leave on the server
 - [principle-readability](principle-readability.md) - Foundation: Why each API call is its own checked step
 
 ## External References
