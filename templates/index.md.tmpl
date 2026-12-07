@@ -1,0 +1,23 @@
+---
+page_title: "{{.ProviderShortName}} Provider"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.ProviderShortName}} Provider
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Guides
+
+- [Adopting an existing workspace](guides/adopting-a-workspace.md)
+- [GitOps with Argo CD and Crossplane](guides/gitops-argocd.md)
+- [Managing several workspaces](guides/several-workspaces.md)
+- [Sharing a workspace with the UI](guides/sharing-with-the-ui.md)
+- [Keeping secrets out of state](guides/write-only-secrets.md)
+
+{{ .SchemaMarkdown | trimspace }}

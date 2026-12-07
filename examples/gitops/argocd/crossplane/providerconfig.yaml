@@ -1,0 +1,45 @@
+# Shared by every Workspace that manages the Multica workspace.
+# `configuration` is HCL written next to the module: provider, state backend
+# and state encryption. The kubernetes backend keeps one state Secret per
+# Workspace (named after it) in the provider's namespace.
+apiVersion: opentofu.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: multica
+spec:
+  configuration: |
+    terraform {
+      required_providers {
+        multica = {
+          source = "LNSD/multica"
+        }
+      }
+      backend "kubernetes" {
+        secret_suffix     = "multica"
+        namespace         = "crossplane-system"
+        in_cluster_config = true
+      }
+      # Key from TF_VAR_state_passphrase, set by the Workspace from a Secret.
+      encryption {
+        key_provider "pbkdf2" "main" {
+          passphrase = var.state_passphrase
+        }
+        method "aes_gcm" "main" {
+          keys = key_provider.pbkdf2.main
+        }
+        state {
+          method   = method.aes_gcm.main
+          enforced = true
+        }
+      }
+    }
+
+    variable "state_passphrase" {
+      type      = string
+      sensitive = true
+    }
+
+    provider "multica" {
+      server_url = "https://multica.example.com"
+      workspace  = "my-workspace"
+    }

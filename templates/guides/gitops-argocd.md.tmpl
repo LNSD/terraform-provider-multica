@@ -1,0 +1,73 @@
+---
+page_title: "GitOps with Argo CD and Crossplane"
+subcategory: ""
+description: |-
+  Reconcile a Multica workspace continuously from Git with Argo CD and a Crossplane OpenTofu Workspace.
+---
+
+# GitOps with Argo CD and Crossplane
+
+For teams that already run Kubernetes and Argo CD. Argo CD syncs Crossplane objects from Git, and Crossplane's
+[`provider-opentofu`](https://marketplace.upbound.io/providers/upbound/provider-opentofu) (or
+`provider-terraform`) runs the Multica module on every poll. A change made in Multica outside Git is reverted on
+the next reconcile, so drift is corrected rather than only reported.
+
+## Layout
+
+```
+modules/agents/          plain HCL module using multica_* resources
+crossplane/
+  providerconfig.yaml    provider, state backend, state encryption
+  workspace-agents.yaml  one Workspace per module
+argocd/argocd/application.yaml  Argo CD Application syncing crossplane/
+```
+
+Use one `Workspace` per module, not one per Multica object. A Crossplane provider with one custom resource per
+Multica object (generated with Upjet) is out of scope: it would be a second provider to maintain.
+
+## The module
+
+An ordinary module. Provider settings are not in it; the ProviderConfig adds them.
+
+{{ tffile "examples/gitops/argocd/modules/agents/main.tf" }}
+
+## Provider, state and encryption
+
+The `ProviderConfig` writes `configuration` next to the module. It holds the `multica` provider block, a
+`kubernetes` state backend (one state Secret per Workspace) and OpenTofu state encryption, so the state Secret is
+unreadable without the passphrase. Any other backend with locking works too.
+
+{{ codefile "yaml" "examples/gitops/argocd/crossplane/providerconfig.yaml" }}
+
+The provider is not published to a registry yet. Until it is, build a `provider-opentofu` runtime image that ships
+the provider in a `filesystem_mirror`.
+
+## The Workspace
+
+The Multica token and the state passphrase come from a Kubernetes Secret through `env`. Create that Secret out of
+band or with a secrets operator; never commit it.
+
+{{ codefile "yaml" "examples/gitops/argocd/crossplane/workspace-agents.yaml" }}
+
+## The Argo CD Application
+
+{{ codefile "yaml" "examples/gitops/argocd/argocd/application.yaml" }}
+
+A merged change to `modules/` reaches Multica on the Workspace's next poll; a change to `crossplane/` on Argo CD's
+next sync. Review happens on the pull request: there is no plan step, so check changes with `tofu plan` locally
+or in CI before merging.
+
+## Argo CD or a CI pipeline
+
+The [Terragrunt example](https://github.com/LNSD/terraform-provider-multica/tree/main/examples/terragrunt) runs
+`plan` on a pull request and `apply` on merge from GitHub Actions.
+
+| | Argo CD + Crossplane | CI pipeline |
+|---|---|---|
+| Needs | A Kubernetes cluster with Argo CD and Crossplane | A CI runner and a remote state backend |
+| Apply | Continuous, on every poll | Once, on merge |
+| Drift | Reverted automatically | Found only by the next run |
+| Plan review | Run separately before merging | Posted on the pull request |
+
+Pick Argo CD when you already run Kubernetes and want Multica kept in line with Git continuously. Pick a CI
+pipeline when you have no cluster, or want every apply gated on a reviewed plan.

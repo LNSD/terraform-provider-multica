@@ -1,0 +1,24 @@
+apiVersion: opentofu.upbound.io/v1beta1
+kind: Workspace
+metadata:
+  name: multica-agents
+spec:
+  providerConfigRef:
+    name: multica
+  forProvider:
+    source: Remote
+    module: git::https://github.com/example/multica-infra.git//modules/agents?ref=main
+    vars:
+      - key: runtime
+        value: my-runtime
+    env:
+      - name: MULTICA_TOKEN
+        secretKeyRef:
+          namespace: crossplane-system
+          name: multica-credentials
+          key: token
+      - name: TF_VAR_state_passphrase
+        secretKeyRef:
+          namespace: crossplane-system
+          name: multica-credentials
+          key: state-passphrase
