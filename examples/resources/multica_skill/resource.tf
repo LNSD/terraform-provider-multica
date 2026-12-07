@@ -12,6 +12,14 @@ resource "multica_skill" "release_notes" {
   }
 }
 
+# For a skill with scripts or reference documents, read them from its
+# directory: the plan then shows which file changed as a hash, not its text.
+resource "multica_skill" "triage" {
+  name       = "triage"
+  content    = file("${path.module}/skills/triage/SKILL.md")
+  source_dir = "${path.module}/skills/triage"
+}
+
 resource "multica_agent" "writer" {
   name       = "writer"
   runtime_id = data.multica_runtime.laptop.id
