@@ -16,10 +16,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -92,11 +93,13 @@ func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"files": schema.MapAttribute{
 				Description: "Supporting files, keyed by their path relative to the skill directory, for example `scripts/run.sh`. " +
 					"This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`. " +
-					"Left unset and without `source_dir`, it is empty: files added outside Terraform are deleted.",
+					"Left unset and without `source_dir`, the files on the server are not managed; `{}` deletes every file.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Default:     mapdefault.StaticValue(types.MapValueMust(types.StringType, map[string]attr.Value{})),
+				PlanModifiers: []planmodifier.Map{
+					mapplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"source_dir": schema.StringAttribute{
 				Description: "Directory to read the supporting files from, instead of `files`. Every file under it is uploaded, keyed by its path relative to the directory, " +
@@ -176,6 +179,24 @@ func (r *skillResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 		return
 	}
 
+	// With files unset, UseStateForUnknown plans the files in state, which
+	// is wrong when source_dir is set or was just removed.
+	var config skillModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if config.Files.IsNull() {
+		switch {
+		// State keeps {} while source_dir is set.
+		case isKnown(config.SourceDir):
+			plan.Files = types.MapValueMust(types.StringType, map[string]attr.Value{})
+		// source_dir unknown, or removed: state takes the server's files.
+		case config.SourceDir.IsUnknown() || sourceDirInState(ctx, req.State, &resp.Diagnostics):
+			plan.Files = types.MapUnknown(types.StringType)
+		}
+	}
+
 	if plan.SourceDir.IsUnknown() || (plan.SourceDir.IsNull() && !mapFullyKnown(plan.Files)) {
 		plan.FilesSHA256 = types.MapUnknown(types.StringType)
 		resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
@@ -193,28 +214,26 @@ func (r *skillResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 }
 
 func (r *skillResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan skillModel
+	var plan, config skillModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	files, diags := plannedSkillFiles(ctx, plan)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	plannedFiles, err := skillFiles(files)
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("files"), "Invalid skill file path", fmt.Sprintf("%s.", err))
-		return
-	}
 	request := client.CreateSkillRequest{
 		Name:        plan.Name.ValueString(),
 		Description: plan.Description.ValueString(),
 		Content:     plan.Content.ValueString(),
-		Files:       plannedFiles,
+	}
+	// Left unset, no files are sent: the server stores none.
+	if managesSkillFiles(config) {
+		plannedFiles, diags := plannedSkillFileRequests(ctx, plan)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		request.Files = plannedFiles
 	}
 	skill, err := r.client.Skills.Create(ctx, request)
 	if err != nil {
@@ -257,34 +276,32 @@ func (r *skillResource) Read(ctx context.Context, req resource.ReadRequest, resp
 }
 
 func (r *skillResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state skillModel
+	var plan, state, config skillModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	files, diags := plannedSkillFiles(ctx, plan)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// Every attribute is sent, so the request is the whole planned skill,
-	// files included: the server replaces them all.
+	// Every attribute is sent except the files, which are sent only when
+	// the configuration manages them; the server then replaces them all.
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 	content := plan.Content.ValueString()
-	plannedFiles, err := skillFiles(files)
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("files"), "Invalid skill file path", fmt.Sprintf("%s.", err))
-		return
-	}
 	request := client.UpdateSkillRequest{
 		Name:        &name,
 		Description: &description,
 		Content:     &content,
-		Files:       &plannedFiles,
+	}
+	// Left unset, files is not sent and the server keeps its files.
+	if managesSkillFiles(config) {
+		plannedFiles, diags := plannedSkillFileRequests(ctx, plan)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		request.Files = &plannedFiles
 	}
 
 	id := client.SkillID(state.ID.ValueString())
@@ -327,8 +344,38 @@ func (r *skillResource) ImportState(ctx context.Context, req resource.ImportStat
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
+// sourceDirInState reports whether the skill's state has source_dir set.
+func sourceDirInState(ctx context.Context, state tfsdk.State, diags *diag.Diagnostics) bool {
+	if state.Raw.IsNull() {
+		return false
+	}
+	var sourceDir types.String
+	diags.Append(state.GetAttribute(ctx, path.Root("source_dir"), &sourceDir)...)
+	return !sourceDir.IsNull()
+}
+
+// managesSkillFiles reports whether the configuration sets files or
+// source_dir, so Terraform owns the skill's supporting files.
+func managesSkillFiles(config skillModel) bool {
+	return !config.Files.IsNull() || !config.SourceDir.IsNull()
+}
+
+// plannedSkillFileRequests returns the request's file list for the planned
+// files. It is never nil, so a managed update with no files deletes them all.
+func plannedSkillFileRequests(ctx context.Context, plan skillModel) ([]client.SkillFileRequest, diag.Diagnostics) {
+	files, diags := plannedSkillFiles(ctx, plan)
+	if diags.HasError() {
+		return nil, diags
+	}
+	requests, err := skillFiles(files)
+	if err != nil {
+		diags.AddAttributeError(path.Root("files"), "Invalid skill file path", fmt.Sprintf("%s.", err))
+	}
+	return requests, diags
+}
+
 // skillFiles turns the files attribute into the request's file list. It is
-// never nil, so an update with no files deletes them all.
+// never nil.
 //
 // ValidateConfig has already checked every path, so an error here means a
 // path was unknown at validation time and turned out invalid.
