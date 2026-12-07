@@ -52,6 +52,8 @@ which in a sentence starting "Left unset":
   no write and no request field,
   because `UseStateForUnknown` fills the plan with the server's value. The agent's `permission_mode` write
   follows the same guard.
+  A collection whose read is audited or needs more permission than the resource is also read only while it
+  is managed: never set, it stays null in state and is not fetched, as with an agent's `custom_env`.
 
 A collection the schema requires or forbids depending on another attribute, such as a property's `options`
 by property type, has no unset case to choose; it states that condition in its description instead. So does
