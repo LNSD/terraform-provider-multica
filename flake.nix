@@ -36,7 +36,8 @@
             pkgs.goreleaser
             pkgs.gnupg
             # Acceptance tests (TF_ACC=1) need a Terraform-compatible CLI.
-            # Terraform itself is unfree (BSL) in nixpkgs, so use OpenTofu.
+            # Terraform itself is unfree (BSL) in nixpkgs, so use OpenTofu;
+            # CI installs Terraform from HashiCorp for its second run.
             pkgs.opentofu
             # `just test-e2e` downloads the multica CLI release with curl.
             pkgs.curl
@@ -54,8 +55,9 @@
           GOTOOLCHAIN = "local";
 
           shellHook = ''
-            # Point the acceptance test framework at OpenTofu.
-            export TF_ACC_TERRAFORM_PATH="${pkgs.opentofu}/bin/tofu"
+            # Point the acceptance test framework at OpenTofu, unless a CLI
+            # is already chosen (CI's Terraform run sets it).
+            export TF_ACC_TERRAFORM_PATH="''${TF_ACC_TERRAFORM_PATH:-${pkgs.opentofu}/bin/tofu}"
             # The framework's default provider namespace "-" is valid only on
             # registry.opentofu.org, so OpenTofu refuses to init without this.
             export TF_ACC_PROVIDER_NAMESPACE="lnsd"

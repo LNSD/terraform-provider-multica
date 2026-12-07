@@ -3,11 +3,13 @@ name: test
 # Every test suite, one job each:
 #
 # - unit: build, vet, lint, unit tests, and the generated docs being current.
-# - acceptance: the acceptance tests (TF_ACC=1) under OpenTofu against a
-#   disposable Multica server (the backend release in
-#   internal/client/UPSTREAM_VERSION, with its PostgreSQL), fresh every run.
-#   A second run, against internal/client/MINIMUM_SERVER_VERSION, runs only
-#   the MinimumServer tests: attributes that release is too old for.
+# - acceptance: the acceptance tests (TF_ACC=1) against a disposable Multica
+#   server (the backend release in internal/client/UPSTREAM_VERSION, with its
+#   PostgreSQL), fresh every run. Each run happens twice, under the OpenTofu
+#   the flake pins and under the Terraform pinned below; the query tests need
+#   Terraform and skip under OpenTofu. A second server, the release in
+#   internal/client/MINIMUM_SERVER_VERSION, runs only the MinimumServer tests:
+#   attributes that release is too old for.
 # - e2e: the e2e suite (e2e/). Testcontainers starts a disposable Multica
 #   server on the runner's Docker, and the tests check its state through the
 #   upstream `multica` CLI.
@@ -75,12 +77,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        cli: [opentofu, terraform]
+        server: [UPSTREAM_VERSION, MINIMUM_SERVER_VERSION]
         include:
           - server: UPSTREAM_VERSION
             tests: ""
           - server: MINIMUM_SERVER_VERSION
             tests: "-run MinimumServer"
-    name: acceptance (${{ matrix.server }})
+    name: acceptance (${{ matrix.cli }}, ${{ matrix.server }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start the Multica server
@@ -120,6 +124,17 @@ jobs:
         run: |
           nix develop --command just test-acceptance-workspace http://localhost:8080 \
             | grep '^MULTICA_' >> "$GITHUB_ENV"
+      # nixpkgs marks Terraform unfree, so it comes from HashiCorp instead of
+      # the flake. The dev shell keeps a TF_ACC_TERRAFORM_PATH already set.
+      - name: Install Terraform
+        if: matrix.cli == 'terraform'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.3
+          terraform_wrapper: false
+      - name: Point the acceptance tests at Terraform
+        if: matrix.cli == 'terraform'
+        run: echo "TF_ACC_TERRAFORM_PATH=$(command -v terraform)" >> "$GITHUB_ENV"
       - name: Run the acceptance tests
         run: nix develop --command just test-acceptance -count=1 ${{ matrix.tests }}
       - name: Show the server log

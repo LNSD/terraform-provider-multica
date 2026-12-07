@@ -103,3 +103,34 @@ func getSkill(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Skills.Get(ctx, client.SkillID(id))
 	return err
 }
+
+func TestAccSkill_Query_FindsSkill(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-skill-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: fmt.Sprintf(`
+resource "multica_skill" "test" {
+  name    = %q
+  content = "# Test skill"
+}
+`, name),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_skill", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkDestroyed(t, "multica_skill", getSkill),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

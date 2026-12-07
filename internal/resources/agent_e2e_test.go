@@ -264,3 +264,47 @@ func checkAgentSecrets(t *testing.T, secret string) resource.TestCheckFunc {
 		return nil
 	}
 }
+
+func TestAccAgent_Query_ListsLiveAndOmitsArchived(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-agent-query-%d", os.Getpid())
+	kept := fmt.Sprintf(`
+resource "multica_agent" "kept" {
+  name       = "%[2]s-kept"
+  runtime_id = %[1]q
+}
+`, runtimeID, name)
+	archived := fmt.Sprintf(`
+resource "multica_agent" "archived" {
+  name       = "%[2]s-archived"
+  runtime_id = %[1]q
+}
+`, runtimeID, name)
+	var keptID, archivedID string
+	steps := []resource.TestStep{
+		{
+			Config: kept + archived,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.kept", tfjsonpath.New("id"), captureString{into: &keptID}),
+				statecheck.ExpectKnownValue("multica_agent.archived", tfjsonpath.New("id"), captureString{into: &archivedID}),
+			},
+		},
+		{
+			// Destroying archived archives it on the server.
+			Config: kept,
+		},
+		queryFinds("multica_agent", idOf(&keptID), idOf(&archivedID)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks: queryVersionChecks,
+		// No CheckDestroy: the API archives an agent and never deletes it.
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

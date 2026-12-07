@@ -226,3 +226,29 @@ func getDoc(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Docs.Get(ctx, client.DocID(id))
 	return err
 }
+
+func TestAccDoc_Query_FindsDoc(t *testing.T) {
+	//* Given
+	prefix := fmt.Sprintf("tf-acc-doc-query-%d", os.Getpid())
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: docConfig(prefix, prefix, "terraform acceptance test", false),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryFinds("multica_doc", idOf(&id)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		CheckDestroy:             checkLeftInPlace(t, "multica_doc", getDoc),
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

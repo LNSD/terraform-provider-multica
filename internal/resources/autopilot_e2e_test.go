@@ -75,3 +75,52 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Then
 	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
+
+func TestAccAutopilot_Query_ListsLiveAndOmitsArchived(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-autopilot-query-%d", os.Getpid())
+	kept := fmt.Sprintf(`
+resource "multica_agent" "leader" {
+  name       = "%[2]s-leader"
+  runtime_id = %[1]q
+}
+
+resource "multica_autopilot" "kept" {
+  title       = "%[2]s-kept"
+  assignee_id = multica_agent.leader.id
+}
+`, runtimeID, name)
+	archived := fmt.Sprintf(`
+resource "multica_autopilot" "archived" {
+  title       = "%[2]s-archived"
+  assignee_id = multica_agent.leader.id
+}
+`, runtimeID, name)
+	var keptID, archivedID string
+	steps := []resource.TestStep{
+		{
+			Config: kept + archived,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_autopilot.kept", tfjsonpath.New("id"), captureString{into: &keptID}),
+				statecheck.ExpectKnownValue("multica_autopilot.archived", tfjsonpath.New("id"), captureString{into: &archivedID}),
+			},
+		},
+		{
+			// Destroying archived archives it on the server.
+			Config: kept,
+		},
+		queryFinds("multica_autopilot", idOf(&keptID), idOf(&archivedID)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks: queryVersionChecks,
+		// No CheckDestroy: the API archives an autopilot and never deletes it.
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}

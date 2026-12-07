@@ -1,6 +1,6 @@
 ---
 name: "tests-acc"
-description: "What an acceptance test of a resource must check: create, update and import steps, CheckDestroy wherever destroy has an outcome the API exposes, state asserted with ConfigStateChecks and statecheck instead of the legacy Check, and workspace names unique per run. Load when writing or reviewing a TestAcc test or adding a resource"
+description: "What an acceptance test of a resource must check: create, update and import steps, CheckDestroy wherever destroy has an outcome the API exposes, state asserted with ConfigStateChecks and statecheck instead of the legacy Check, workspace names unique per run, and which CLI the suite runs under, with query tests skipping on OpenTofu. Load when writing or reviewing a TestAcc test or adding a resource"
 type: "core"
 scope: "global"
 ---
@@ -92,6 +92,23 @@ against one server, or a run after a failed one left objects behind, never colli
 name := fmt.Sprintf("tf-acc-widget-%d", os.Getpid())
 ```
 
+## 5. Both CLIs, and Tests One CLI Lacks Skip
+
+CI runs the whole suite twice, under the OpenTofu the flake pins and under a pinned Terraform, and both
+runs must pass. A test that needs a feature only one CLI has skips on the other with `TerraformVersionChecks`,
+so the run reports it as skipped instead of failing or leaving it out. Query tests of list resources need
+`terraform query`, which Terraform has from 1.14 and OpenTofu lacks; they set `queryVersionChecks`, which
+skips below 1.14, the version OpenTofu reports.
+
+```go
+// ✅ Good — runs under Terraform, reported as skipped under OpenTofu
+resource.Test(t, resource.TestCase{
+	TerraformVersionChecks:   queryVersionChecks,
+	ProtoV6ProviderFactories: testProviderFactories,
+	Steps:                    steps,
+})
+```
+
 ## Checklist
 
 - [ ] Every resource has a test with create, update (or replace) and `ImportStateVerify` import steps
@@ -99,6 +116,7 @@ name := fmt.Sprintf("tf-acc-widget-%d", os.Getpid())
 - [ ] No `Check` field: state is asserted with `ConfigStateChecks`
 - [ ] Values shared between steps go through `statecheck.CompareValue` or a capturing `knownvalue.Check`
 - [ ] Every created name carries a per-run suffix
+- [ ] A test that needs one CLI skips on the other through `TerraformVersionChecks`
 
 ## References
 

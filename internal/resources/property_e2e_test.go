@@ -243,3 +243,46 @@ func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 	//* Then
 	// resource.Test has failed t unless the second create was refused.
 }
+
+func TestAccProperty_Query_ListsLiveAndOmitsArchived(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-propq-%d", os.Getpid())
+	kept := fmt.Sprintf(`
+resource "multica_property" "kept" {
+  name = "%[1]s-kept"
+  type = "text"
+}
+`, name)
+	archived := fmt.Sprintf(`
+resource "multica_property" "archived" {
+  name = "%[1]s-archived"
+  type = "text"
+}
+`, name)
+	var keptID, archivedID string
+	steps := []resource.TestStep{
+		{
+			Config: kept + archived,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_property.kept", tfjsonpath.New("id"), captureString{into: &keptID}),
+				statecheck.ExpectKnownValue("multica_property.archived", tfjsonpath.New("id"), captureString{into: &archivedID}),
+			},
+		},
+		{
+			// Destroying archived archives it on the server.
+			Config: kept,
+		},
+		queryFinds("multica_property", idOf(&keptID), idOf(&archivedID)),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks: queryVersionChecks,
+		// No CheckDestroy: the API archives a property and never deletes it.
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run the query checks and failed t on a mismatch.
+}
