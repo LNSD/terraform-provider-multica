@@ -43,7 +43,9 @@ A collection attribute left out of the configuration means one of two things, an
 which in a sentence starting "Left unset":
 
 - **Empty**: `Optional`, `Computed`, with an empty `Default`. Leaving it out removes every entry, including
-  ones added in the UI. Use it only where nothing outside Terraform is expected to add entries.
+  ones added in the UI. Use it only where nothing outside Terraform is expected to add entries. Every
+  collection the UI can change is unmanaged, so this meaning is kept for a future attribute where nothing
+  outside Terraform adds entries.
 - **Unmanaged**: `Optional`, `Computed`, no `Default`, `UseStateForUnknown`. Leaving it out keeps what the
   server holds and writes nothing; an explicit empty value (`[]`, `{}`) removes every entry. For a collection
   written on its own, Create and Update decide from the configuration, not the plan: a null config value means

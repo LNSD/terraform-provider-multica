@@ -4,14 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -101,11 +100,13 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 			},
 			"fixed_args": schema.ListAttribute{
 				Description: "Arguments every agent on the runtime inherits. Each must be non-empty, and Multica refuses ones that look like credentials. " +
-					"Left unset, it is empty: arguments added outside Terraform are removed.",
+					"Left unset, the arguments on the server are not managed; `[]` removes every argument.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Default:     listdefault.StaticValue(types.ListValueMust(types.StringType, []attr.Value{})),
+				PlanModifiers: []planmodifier.List{
+					listplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"enabled": schema.BoolAttribute{
 				Description: "Whether the daemon registers the runtime. Defaults to `true`.",
@@ -143,8 +144,9 @@ func (r *runtimeProfileResource) ValidateConfig(ctx context.Context, req resourc
 }
 
 func (r *runtimeProfileResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan runtimeProfileModel
+	var plan, config runtimeProfileModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -152,8 +154,9 @@ func (r *runtimeProfileResource) Create(ctx context.Context, req resource.Create
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	var fixedArgs []string
-	resp.Diagnostics.Append(plan.FixedArgs.ElementsAs(ctx, &fixedArgs, false)...)
+	// Left unset, no arguments are sent: the arguments are not managed.
+	fixedArgs := []string{}
+	resp.Diagnostics.Append(config.FixedArgs.ElementsAs(ctx, &fixedArgs, false)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -210,14 +213,10 @@ func (r *runtimeProfileResource) Read(ctx context.Context, req resource.ReadRequ
 }
 
 func (r *runtimeProfileResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state runtimeProfileModel
+	var plan, state, config runtimeProfileModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	var fixedArgs []string
-	resp.Diagnostics.Append(plan.FixedArgs.ElementsAs(ctx, &fixedArgs, false)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -230,8 +229,16 @@ func (r *runtimeProfileResource) Update(ctx context.Context, req resource.Update
 		DisplayName: &displayName,
 		CommandName: &commandName,
 		Description: &description,
-		FixedArgs:   &fixedArgs,
 		Enabled:     &enabled,
+	}
+	// Left unset, the field is not sent and the server keeps its arguments.
+	if !config.FixedArgs.IsNull() {
+		fixedArgs := []string{}
+		resp.Diagnostics.Append(config.FixedArgs.ElementsAs(ctx, &fixedArgs, false)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		request.FixedArgs = &fixedArgs
 	}
 
 	id := client.RuntimeProfileID(state.ID.ValueString())
