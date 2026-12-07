@@ -106,6 +106,30 @@ func (c *CLI) IssueViewGet(ctx context.Context, id string) (IssueView, error) {
 	return view, err
 }
 
+// QuickAction is the JSON the CLI prints for `multica quick-action get`.
+type QuickAction struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	AssigneeType string `json:"assignee_type"`
+	AssigneeID   string `json:"assignee_id"`
+	Prompt       string `json:"prompt"`
+	Visibility   string `json:"visibility"`
+	Status       string `json:"status"`
+}
+
+// QuickActionGet runs `multica quick-action get <id>`, which finds archived
+// actions too. That command exits 1, not 4, for a missing action, so its
+// message is what marks ErrNotFound.
+func (c *CLI) QuickActionGet(ctx context.Context, id string) (QuickAction, error) {
+	var action QuickAction
+	err := c.runJSON(ctx, &action, "quick-action", "get", id, "--output", "json")
+	if err != nil && !errors.Is(err, ErrNotFound) && strings.Contains(err.Error(), fmt.Sprintf("quick action %q not found", id)) {
+		err = fmt.Errorf("%w: %w", ErrNotFound, err)
+	}
+	return action, err
+}
+
 // runJSON runs the CLI with args and decodes its stdout into out. A failure
 // names the command and carries the CLI's stderr, so a test log shows what
 // was run and what the CLI said.

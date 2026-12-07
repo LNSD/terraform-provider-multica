@@ -50,6 +50,8 @@ type Client struct {
 	MCPServers *MCPServersService
 	// Properties is the /api/properties endpoints (properties.go).
 	Properties *PropertiesService
+	// QuickActions is the /api/quick-actions endpoints (quick_actions.go).
+	QuickActions *QuickActionsService
 	// Projects is the /api/projects endpoints (projects.go).
 	Projects *ProjectsService
 	// RuntimeProfiles is the /api/workspaces/{id}/runtime-profiles endpoints
@@ -121,6 +123,7 @@ func New(config Config) (*Client, error) {
 	client.Labels = &LabelsService{client: client}
 	client.MCPServers = &MCPServersService{client: client}
 	client.Properties = &PropertiesService{client: client}
+	client.QuickActions = &QuickActionsService{client: client}
 	client.Projects = &ProjectsService{client: client}
 	client.RuntimeProfiles = &RuntimeProfilesService{client: client}
 	client.Runtimes = &RuntimesService{client: client}

@@ -118,6 +118,13 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `PropertyConfig` (properties.go) | type | [`PropertyConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L96) |
 | `PropertyOption` (properties.go) | type | [`PropertyOption`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L90) |
 | `UpdatePropertyRequest` (properties.go) | type | [`UpdatePropertyRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L157) |
+| `CreateQuickActionRequest` (quick_actions.go) | type | [`CreateQuickActionRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/quick_action.go#L119) |
+| `QuickAction` (quick_actions.go) | type | [`QuickActionResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/quick_action.go#L89) |
+| `QuickActionsService.Create` (quick_actions.go) | handler | [`CreateQuickAction`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/quick_action.go#L530) |
+| `QuickActionsService.Delete` (quick_actions.go) | handler | [`DeleteQuickAction`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/quick_action.go#L731) |
+| `QuickActionsService.List` (quick_actions.go) | handler | [`ListQuickActions`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/quick_action.go#L496) |
+| `QuickActionsService.Update` (quick_actions.go) | handler | [`UpdateQuickAction`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/quick_action.go#L607) |
+| `UpdateQuickActionRequest` (quick_actions.go) | type | [`UpdateQuickActionRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/quick_action.go#L128) |
 | `CreateRuntimeProfileRequest` (runtime_profiles.go) | type | [`createRuntimeProfileRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L127) |
 | `RuntimeProfile` (runtime_profiles.go) | type | [`RuntimeProfileResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L35) |
 | `RuntimeProfilesService.Create` (runtime_profiles.go) | handler | [`CreateRuntimeProfile`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L140) |
