@@ -92,7 +92,8 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Default:     stringdefault.StaticString(""),
 			},
 			"fixed_args": schema.ListAttribute{
-				Description: "Arguments every agent on the runtime inherits. Each must be non-empty, and Multica refuses ones that look like credentials.",
+				Description: "Arguments every agent on the runtime inherits. Each must be non-empty, and Multica refuses ones that look like credentials. " +
+					"Left unset, it is empty: arguments added outside Terraform are removed.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,

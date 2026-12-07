@@ -121,10 +121,11 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Sensitive: true,
 			},
 			"members": schema.SetNestedAttribute{
-				Description: "Every member of the squad except the leader. A member added elsewhere shows as drift.",
-				Optional:    true,
-				Computed:    true,
-				Default:     setdefault.StaticValue(types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, nil)),
+				Description: "Every member of the squad except the leader. A member added elsewhere shows as drift. " +
+					"Left unset, it is empty: members added outside Terraform are removed.",
+				Optional: true,
+				Computed: true,
+				Default:  setdefault.StaticValue(types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, nil)),
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"type": schema.StringAttribute{

@@ -57,16 +57,16 @@ variable "github_token" {
 ### Optional
 
 - `avatar_url` (String, Sensitive) URL of the agent's picture, for example the `url` of a `multica_file`. Unset means the default avatar: Multica gives a new agent a random emoji, and removing a configured URL clears the avatar. Sensitive because a URL to a private upload carries its download signature.
-- `custom_args` (List of String) Extra command-line arguments passed to the agent CLI.
-- `custom_env` (Map of String, Sensitive) Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. Reading them is recorded in the workspace audit log.
+- `custom_args` (List of String) Extra command-line arguments passed to the agent CLI, as a whole list. Left unset, it is empty: arguments added outside Terraform are removed, and any update to the agent sends the empty list. When the server redacts the arguments, a refresh may not show them as drift.
+- `custom_env` (Map of String, Sensitive) Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. Left unset, it is empty: variables added outside Terraform are removed. Reading them is recorded in the workspace audit log.
 - `description` (String) Short free-text summary shown in the UI.
 - `instructions` (String) The agent's system prompt.
-- `invocation_targets` (Attributes Set) The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = "private"`. (see [below for nested schema](#nestedatt--invocation_targets))
+- `invocation_targets` (Attributes Set) The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = "private"`. Left unset, it follows the permission settings: with no `permission_mode` or `visibility` the allow-list on the server is not managed, `permission_mode = "private"` or `visibility = "private"` clears it, `visibility = "workspace"` sets a single `workspace` target, and `permission_mode = "public_to"` is rejected, since it needs at least one target. An empty set is rejected. (see [below for nested schema](#nestedatt--invocation_targets))
 - `max_concurrent_tasks` (Number) How many tasks the agent runs at once, from 1 to 50. The server picks a default when unset.
 - `mcp_config` (String, Sensitive) MCP server configuration, as a JSON document. Use `jsonencode` to write it.
 - `model` (String) Model ID the runtime uses. Empty means the runtime default.
 - `permission_mode` (String) Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. Only the agent's owner may change it; applying a change as anyone else fails.
-- `skill_ids` (Set of String) UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent.
+- `skill_ids` (Set of String) UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. Left unset, it is empty: skills bound outside Terraform are unbound.
 - `thinking_level` (String) Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime.
 - `visibility` (String, Deprecated) Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.
 

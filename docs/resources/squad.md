@@ -41,7 +41,7 @@ resource "multica_squad" "dev" {
 - `description` (String) Free-text description.
 - `handoff_mode` (String) How members pass an issue to each other: `leader` (through the leader) or `direct`. Defaults to `leader`, the only mode before Multica 0.13.
 - `instructions` (String) Instructions given to the squad's agents.
-- `members` (Attributes Set) Every member of the squad except the leader. A member added elsewhere shows as drift. (see [below for nested schema](#nestedatt--members))
+- `members` (Attributes Set) Every member of the squad except the leader. A member added elsewhere shows as drift. Left unset, it is empty: members added outside Terraform are removed. (see [below for nested schema](#nestedatt--members))
 
 ### Read-Only
 

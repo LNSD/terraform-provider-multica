@@ -1,19 +1,19 @@
 ---
 name: "tf-attrs"
-description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged. Load when adding an attribute backed by a set or replace endpoint"
+description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection attribute unset means, and one owner per relationship. Load when adding a collection attribute or a resource for a relationship"
 type: "core"
 scope: "global"
 ---
 
 # Full-State Attributes for Replace Endpoints
 
-**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection**
+**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §4 apply to every list, set or map attribute of a resource**
 
 ## 1. The Attribute Is the Whole Collection
 
 Some Multica endpoints replace everything they hold in one call: an agent's skill bindings, an env map.
-Model each as one attribute holding the whole collection. On create and update, send exactly what the plan
-holds; on read, store exactly what the API returns. Never merge the plan with what the server already has.
+Model each as one attribute holding the whole collection. When Terraform owns the write, send exactly what the
+plan holds; on read, store exactly what the API returns. Never merge the plan with what the server already has.
 
 ```go
 // ❌ Bad — merging keeps a binding the user removed from the configuration,
@@ -37,13 +37,67 @@ err := r.client.SetSkillBindings(ctx, id, planned)
 `Read` stores the collection the API returns, unfiltered, so an entry added outside Terraform shows up as
 drift in the next plan instead of being silently kept.
 
+## 3. Unset Means Empty or Unmanaged, and the Description Says Which
+
+A collection attribute left out of the configuration means one of two things, and its description says
+which in a sentence starting "Left unset":
+
+- **Empty**: `Optional`, `Computed`, with an empty `Default`. Leaving it out removes every entry, including
+  ones added in the UI. Use it only where nothing outside Terraform is expected to add entries.
+- **Unmanaged**: `Optional`, `Computed`, no `Default`, `UseStateForUnknown`. Leaving it out keeps what the
+  server holds and writes nothing; an explicit empty value (`[]`, `{}`) removes every entry. For a collection
+  written on its own, Create and Update decide from the configuration, not the plan: a null config value means
+  no write and no request field,
+  because `UseStateForUnknown` fills the plan with the server's value. The agent's `permission_mode` write
+  follows the same guard.
+
+A collection the schema requires or forbids depending on another attribute, such as a property's `options`
+by property type, has no unset case to choose; it states that condition in its description instead. So does
+one written together with other attributes, such as an agent's `invocation_targets` with `permission_mode`:
+its "Left unset" sentence names what each of those settings does to it.
+
+```go
+// ❌ Bad — the description does not say that leaving it out unbinds the skills the UI added
+"skill_ids": schema.SetAttribute{
+	Description: "UUIDs of the workspace skills bound to the agent.",
+	Optional:    true,
+	Computed:    true,
+	Default:     setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
+},
+```
+
+```go
+// ✅ Good — unset leaves the bindings alone, and the description says so
+"skill_ids": schema.SetAttribute{
+	Description: "UUIDs of the workspace skills bound to the agent, as a whole set. " +
+		"Left unset, the bindings on the server are not managed; `[]` unbinds every skill.",
+	Optional:      true,
+	Computed:      true,
+	PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+},
+```
+
+## 4. One Relationship, One Owner
+
+[tf-apply-safety §1](tf-apply-safety.md#1-one-resource-one-api-object) picks the owner by the API's write
+granularity: a collection replaced in one call is an attribute, entries added and removed one call at a time
+are a resource. Once picked, a relationship such as an agent's skills or a squad's members is managed by that
+owner, never by both. The one exception is an inline attribute that is
+unmanaged when unset ([§3](#3-unset-means-empty-or-unmanaged-and-the-description-says-which)): a
+configuration that uses the separate resource leaves it out, so the two never write the same entries. This
+is how an existing inline attribute stays while a separate resource is added for the same relationship.
+Otherwise each apply of one undoes the other.
+
 ## Checklist
 
 - [ ] An endpoint that replaces a whole collection is one attribute holding the whole collection
-- [ ] Create and Update send exactly the planned collection; nothing is merged with server state
+- [ ] Create and Update send exactly the planned collection when Terraform owns the write (an unmanaged one only when set in the configuration); nothing is merged with server state
 - [ ] Read stores the collection the API returns, unfiltered
+- [ ] Each collection attribute is empty or unmanaged when unset, and its description has a "Left unset" sentence saying which
+- [ ] A relationship has one owner: an inline attribute or a separate resource, both only when the inline attribute is unmanaged when unset
 
 ## References
 
 - [tf-resources](tf-resources.md) - Related: Owns the Read lifecycle this attribute is refreshed in
+- [tf-apply-safety](tf-apply-safety.md) - Related: Owns rule 7, a resource owns only what it declares
 - [principle-readability](principle-readability.md) - Foundation: One request per update keeps the handler plain
