@@ -1,0 +1,20 @@
+# Argo CD syncs the Crossplane objects (ProviderConfig and Workspaces) from Git.
+# The Secret multica-credentials is created out of band, or by a secrets
+# operator such as External Secrets; never commit it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: multica
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/example/multica-infra.git
+    targetRevision: main
+    path: crossplane
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
