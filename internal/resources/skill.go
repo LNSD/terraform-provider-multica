@@ -2,8 +2,13 @@ package resources
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -23,6 +28,7 @@ var (
 	_ resource.ResourceWithConfigure      = &skillResource{}
 	_ resource.ResourceWithImportState    = &skillResource{}
 	_ resource.ResourceWithValidateConfig = &skillResource{}
+	_ resource.ResourceWithModifyPlan     = &skillResource{}
 )
 
 // NewSkillResource returns the multica_skill resource.
@@ -42,6 +48,8 @@ type skillModel struct {
 	Description types.String `tfsdk:"description"`
 	Content     types.String `tfsdk:"content"`
 	Files       types.Map    `tfsdk:"files"`
+	SourceDir   types.String `tfsdk:"source_dir"`
+	FilesSHA256 types.Map    `tfsdk:"files_sha256"`
 }
 
 func (r *skillResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -76,11 +84,21 @@ func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"files": schema.MapAttribute{
 				Description: "Supporting files, keyed by their path relative to the skill directory, for example `scripts/run.sh`. " +
 					"This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`. " +
-					"Left unset, it is empty: files added outside Terraform are deleted.",
+					"Left unset and without `source_dir`, it is empty: files added outside Terraform are deleted.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
 				Default:     mapdefault.StaticValue(types.MapValueMust(types.StringType, map[string]attr.Value{})),
+			},
+			"source_dir": schema.StringAttribute{
+				Description: "Directory to read the supporting files from, instead of `files`. Every file under it is uploaded, keyed by its path relative to the directory, " +
+					"except a top-level `SKILL.md`, which belongs in `content`. The files are read at plan time and the plan shows their `files_sha256`, not their text.",
+				Optional: true,
+			},
+			"files_sha256": schema.MapAttribute{
+				Description: "SHA-256 of each supporting file, hex-encoded and keyed by its path. A changed file shows here as a changed hash.",
+				ElementType: types.StringType,
+				Computed:    true,
 			},
 		},
 	}
@@ -102,6 +120,14 @@ func (r *skillResource) ValidateConfig(ctx context.Context, req resource.Validat
 			path.Root("name"),
 			"Invalid skill name",
 			"The skill name is empty. Give the skill a name.",
+		)
+	}
+
+	if isKnown(config.SourceDir) && !config.Files.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("source_dir"),
+			"Conflicting skill files",
+			"Both source_dir and files are set. Keep one: source_dir reads the supporting files from a directory, files lists them inline.",
 		)
 	}
 
@@ -127,6 +153,33 @@ func (r *skillResource) ValidateConfig(ctx context.Context, req resource.Validat
 	}
 }
 
+func (r *skillResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// A null plan is a destroy.
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan skillModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if plan.SourceDir.IsUnknown() || (plan.SourceDir.IsNull() && !mapFullyKnown(plan.Files)) {
+		plan.FilesSHA256 = types.MapUnknown(types.StringType)
+		resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+		return
+	}
+	files, diags := plannedSkillFiles(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	hashes, diags := skillFileHashes(ctx, files)
+	resp.Diagnostics.Append(diags...)
+	plan.FilesSHA256 = hashes
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
 func (r *skillResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan skillModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -134,8 +187,8 @@ func (r *skillResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	var files map[string]string
-	resp.Diagnostics.Append(plan.Files.ElementsAs(ctx, &files, false)...)
+	files, diags := plannedSkillFiles(ctx, plan)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -197,8 +250,8 @@ func (r *skillResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	var files map[string]string
-	resp.Diagnostics.Append(plan.Files.ElementsAs(ctx, &files, false)...)
+	files, diags := plannedSkillFiles(ctx, plan)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -276,6 +329,84 @@ func skillFiles(files map[string]string) ([]client.SkillFileRequest, error) {
 	return result, nil
 }
 
+// plannedSkillFiles returns the supporting files to send: the files
+// attribute, or the files under source_dir. Terraform runs ModifyPlan again
+// at apply, so a file edited since the plan already fails the apply there.
+func plannedSkillFiles(ctx context.Context, plan skillModel) (map[string]string, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var files map[string]string
+	if plan.SourceDir.IsNull() {
+		diags.Append(plan.Files.ElementsAs(ctx, &files, false)...)
+		return files, diags
+	}
+
+	files, err := readSkillDir(plan.SourceDir.ValueString())
+	if err != nil {
+		diags.AddAttributeError(
+			path.Root("source_dir"),
+			"Unable to read skill files",
+			fmt.Sprintf("Reading the supporting files from %q failed: %s. Check that the directory exists and every path under it is a clean relative path, like \"scripts/run.sh\".", plan.SourceDir.ValueString(), err),
+		)
+	}
+	return files, diags
+}
+
+// readSkillDir reads every regular file under dir, keyed by its slash path
+// relative to dir. A top-level SKILL.md is skipped: it is the skill's content.
+func readSkillDir(dir string) (map[string]string, error) {
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(filePath string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		// WalkDir does not follow symlinks; refusing them, and FIFOs or
+		// devices, keeps every byte sent inside dir and every read finite.
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("%q is not a regular file", filePath)
+		}
+		rel, err := filepath.Rel(dir, filePath)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if _, err := client.NewSkillFilePath(rel); errors.Is(err, client.ErrReservedSkillFilePath) {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("file %q: %w", rel, err)
+		}
+		content, err := os.ReadFile(filePath)
+		if err != nil {
+			return err
+		}
+		files[rel] = string(content)
+		return nil
+	})
+	return files, err
+}
+
+// mapFullyKnown reports whether m and every value in it are known.
+func mapFullyKnown(m types.Map) bool {
+	if m.IsUnknown() {
+		return false
+	}
+	for _, value := range m.Elements() {
+		if value.IsUnknown() {
+			return false
+		}
+	}
+	return true
+}
+
+// skillFileHashes maps each file path to the hex SHA-256 of its content.
+func skillFileHashes(ctx context.Context, files map[string]string) (types.Map, diag.Diagnostics) {
+	hashes := make(map[string]string, len(files))
+	for filePath, content := range files {
+		sum := sha256.Sum256([]byte(content))
+		hashes[filePath] = hex.EncodeToString(sum[:])
+	}
+	return types.MapValueFrom(ctx, types.StringType, hashes)
+}
+
 // applySkill copies what the server returned into model.
 func applySkill(ctx context.Context, model *skillModel, skill *client.SkillWithFiles) diag.Diagnostics {
 	model.ID = types.StringValue(string(skill.ID))
@@ -287,7 +418,14 @@ func applySkill(ctx context.Context, model *skillModel, skill *client.SkillWithF
 	for _, file := range skill.Files {
 		files[file.Path] = file.Content
 	}
-	filesValue, diags := types.MapValueFrom(ctx, types.StringType, files)
+	hashes, diags := skillFileHashes(ctx, files)
+	model.FilesSHA256 = hashes
+	// With source_dir the content stays out of state; the hashes track it.
+	if !model.SourceDir.IsNull() {
+		model.Files = types.MapValueMust(types.StringType, map[string]attr.Value{})
+		return diags
+	}
+	filesValue, filesDiags := types.MapValueFrom(ctx, types.StringType, files)
 	model.Files = filesValue
-	return diags
+	return append(diags, filesDiags...)
 }

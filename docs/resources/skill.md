@@ -27,6 +27,14 @@ resource "multica_skill" "release_notes" {
   }
 }
 
+# For a skill with scripts or reference documents, read them from its
+# directory: the plan then shows which file changed as a hash, not its text.
+resource "multica_skill" "triage" {
+  name       = "triage"
+  content    = file("${path.module}/skills/triage/SKILL.md")
+  source_dir = "${path.module}/skills/triage"
+}
+
 resource "multica_agent" "writer" {
   name       = "writer"
   runtime_id = data.multica_runtime.laptop.id
@@ -45,10 +53,12 @@ resource "multica_agent" "writer" {
 ### Optional
 
 - `description` (String) Free-text summary.
-- `files` (Map of String) Supporting files, keyed by their path relative to the skill directory, for example `scripts/run.sh`. This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`. Left unset, it is empty: files added outside Terraform are deleted.
+- `files` (Map of String) Supporting files, keyed by their path relative to the skill directory, for example `scripts/run.sh`. This is the whole set: a file missing here is deleted from the skill. `SKILL.md` is reserved for `content`. Left unset and without `source_dir`, it is empty: files added outside Terraform are deleted.
+- `source_dir` (String) Directory to read the supporting files from, instead of `files`. Every file under it is uploaded, keyed by its path relative to the directory, except a top-level `SKILL.md`, which belongs in `content`. The files are read at plan time and the plan shows their `files_sha256`, not their text.
 
 ### Read-Only
 
+- `files_sha256` (Map of String) SHA-256 of each supporting file, hex-encoded and keyed by its path. A changed file shows here as a changed hash.
 - `id` (String) UUID of the skill. Also the import ID.
 
 ## Import
