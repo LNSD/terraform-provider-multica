@@ -15,7 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
@@ -135,12 +135,14 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Default:     stringdefault.StaticString(""),
 			},
 			"custom_args": schema.ListAttribute{
-				Description: "Extra command-line arguments passed to the agent CLI, as a whole list. Left unset, it is empty: arguments added outside Terraform are removed, " +
-					"and any update to the agent sends the empty list. When the server redacts the arguments, a refresh may not show them as drift.",
+				Description: "Extra command-line arguments passed to the agent CLI, as a whole list. Left unset, the arguments on the server are not managed; `[]` removes every argument. " +
+					"When the server redacts the arguments, a refresh may not show them as drift.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Default:     listdefault.StaticValue(types.ListValueMust(types.StringType, []attr.Value{})),
+				PlanModifiers: []planmodifier.List{
+					listplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"custom_env": schema.MapAttribute{
 				Description: "Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. " +
@@ -333,7 +335,8 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	var customArgs []string
-	resp.Diagnostics.Append(plan.CustomArgs.ElementsAs(ctx, &customArgs, false)...)
+	// Left unset, no arguments are sent: the server stores none.
+	resp.Diagnostics.Append(config.CustomArgs.ElementsAs(ctx, &customArgs, false)...)
 	var customEnv map[string]string
 	resp.Diagnostics.Append(customEnvToSend(plan, config).ElementsAs(ctx, &customEnv, false)...)
 	var skillIDs []client.SkillID
@@ -451,14 +454,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	var customArgs []string
-	resp.Diagnostics.Append(plan.CustomArgs.ElementsAs(ctx, &customArgs, false)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// Every attribute but the permission is sent, so the request is the
-	// whole planned agent.
+	// Every attribute is sent except the permission and custom_args, which
+	// are sent only when the configuration sets them.
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 	instructions := plan.Instructions.ValueString()
@@ -478,8 +475,16 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		RuntimeID:     &runtimeID,
 		Model:         &model,
 		ThinkingLevel: &thinkingLevel,
-		CustomArgs:    &customArgs,
 		McpConfig:     &mcpConfig,
+	}
+	// Left unset, custom_args is not sent and the server keeps its arguments.
+	if !config.CustomArgs.IsNull() {
+		var customArgs []string
+		resp.Diagnostics.Append(config.CustomArgs.ElementsAs(ctx, &customArgs, false)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		request.CustomArgs = &customArgs
 	}
 	// The permission is sent only when the configuration sets it, so an
 	// allow-list set outside Terraform survives an unrelated update.
@@ -669,8 +674,14 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	diags.Append(setDiags...)
 	model.SkillIDs = skillIDsValue
 
-	if !agent.CustomArgsRedacted {
-		// A nil slice would become a null list, and the attribute defaults to [].
+	if agent.CustomArgsRedacted {
+		// Unset custom_args is unknown on create; state never holds unknown.
+		if model.CustomArgs.IsUnknown() {
+			model.CustomArgs = types.ListNull(types.StringType)
+		}
+	} else {
+		// Empty, not nil: a nil slice would make a null list, and state holds
+		// the server's arguments even when the configuration leaves them unset.
 		customArgs := []string{}
 		customArgs = append(customArgs, agent.CustomArgs...)
 		customArgsValue, listDiags := types.ListValueFrom(ctx, types.StringType, customArgs)
