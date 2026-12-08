@@ -143,3 +143,97 @@ resource "multica_project" "test" {
 	//* Then
 	// resource.Test has run the query checks and failed t on a mismatch.
 }
+
+func TestAccProject_Private_NeverPlansToRemoveTokenUser(t *testing.T) {
+	//* Given
+	email := requireMemberEmail(t)
+	title := fmt.Sprintf("tf-acc-project-private-%d", os.Getpid())
+	config := func(lines string) string {
+		return fmt.Sprintf(`
+data "multica_member" "owner" {
+  email = %q
+}
+
+resource "multica_project" "test" {
+  title = %q
+  %s
+}
+`, email, title, lines)
+	}
+	steps := []resource.TestStep{
+		{
+			// The token's user is a member without being listed.
+			Config: config(`
+  visibility = "private"
+  member_ids = []`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("member_ids"), knownvalue.SetSizeExact(0)),
+			},
+		},
+		{
+			Config: config(`
+  visibility = "private"
+  member_ids = [data.multica_member.owner.user_id]`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("member_ids"), knownvalue.SetSizeExact(1)),
+			},
+		},
+		{
+			// Unlisting the token's user keeps it a member, and the plan
+			// converges.
+			Config: config(`
+  visibility = "private"
+  member_ids = []`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("member_ids"), knownvalue.SetSizeExact(0)),
+			},
+		},
+		{
+			Config: config(`visibility = "workspace"`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+			},
+		},
+		{
+			ResourceName:      "multica_project.test",
+			ImportState:       true,
+			ImportStateVerify: true,
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's state checks, and failed t on a
+	// mismatch or on a plan that did not converge.
+}
+
+func TestAccProject_MembersOnWorkspaceProject_FailsPlan(t *testing.T) {
+	//* Given
+	steps := []resource.TestStep{
+		{
+			Config: `
+resource "multica_project" "test" {
+  title      = "never created"
+  member_ids = []
+}
+`,
+			ExpectError: regexp.MustCompile(`Project members need a private project`),
+		},
+	}
+
+	//* When
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.UnitTest has failed t unless the plan was refused.
+}

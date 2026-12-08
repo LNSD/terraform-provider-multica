@@ -68,3 +68,7 @@ type IssueViewID string
 
 // QuickActionID identifies an issue quick action.
 type QuickActionID string
+
+// ProjectResourceID identifies a resource attached to a project, such as a
+// repository.
+type ProjectResourceID string

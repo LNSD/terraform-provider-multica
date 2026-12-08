@@ -4,15 +4,22 @@ page_title: "multica_project Resource - multica"
 subcategory: ""
 description: |-
   A project in the Multica workspace. Destroying the resource deletes the project.
+  A private project is seen only by its members. Multica makes the user of the provider's token a member of a project it creates or makes private, and makes a member lead a member too; the provider never removes either. A token whose user is not a member reads the project as deleted.
 ---
 
 # multica_project (Resource)
 
 A project in the Multica workspace. Destroying the resource deletes the project.
 
+A `private` project is seen only by its members. Multica makes the user of the provider's token a member of a project it creates or makes private, and makes a member lead a member too; the provider never removes either. A token whose user is not a member reads the project as deleted.
+
 ## Example Usage
 
 ```terraform
+data "multica_member" "reviewer" {
+  email = "reviewer@example.com"
+}
+
 resource "multica_project" "example" {
   title       = "Provider"
   description = "Manage the workspace as code."
@@ -21,6 +28,11 @@ resource "multica_project" "example" {
   priority    = "high"
   start_date  = "2026-12-01"
   due_date    = "2027-01-31"
+
+  # Only its members see a private project. The token's user is a member
+  # without being listed.
+  visibility = "private"
+  member_ids = [data.multica_member.reviewer.user_id]
 }
 ```
 
@@ -39,9 +51,11 @@ resource "multica_project" "example" {
 - `icon` (String) Emoji or short text shown next to the title.
 - `lead_id` (String) UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`.
 - `lead_type` (String) What `lead_id` names: `member` or `agent`. Set together with `lead_id`.
+- `member_ids` (Set of String) User IDs of the members of a `private` project, as a whole set; use `multica_member.user_id`. Needs `visibility = "private"`. The user of the provider's token and a member lead are members without being listed, and are only reported here when listed. Left unset, the members on the server are not managed; `[]` removes every member the provider may remove.
 - `priority` (String) One of `urgent`, `high`, `medium`, `low`, `none`. Defaults to `none`.
 - `start_date` (String) Start day, as `YYYY-MM-DD`.
 - `status` (String) One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`. Defaults to `planned`.
+- `visibility` (String) Who can see the project: `workspace` (every member) or `private` (its members only). Left unset, the visibility on the server is not managed; a new project is `workspace`. Only a workspace owner or admin, or the member who manages the project's access, may change it.
 
 ### Read-Only
 
