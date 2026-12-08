@@ -22,3 +22,29 @@ output "pull_requests_webhook_url" {
   value     = multica_autopilot_trigger.pull_requests.webhook_url
   sensitive = true
 }
+
+# Sign GitHub's deliveries: one generated secret, given to both sides.
+resource "random_password" "webhook_secret" {
+  length  = 32
+  special = false
+}
+
+resource "multica_autopilot_trigger" "pushes" {
+  autopilot_id  = multica_autopilot.example.id
+  kind          = "webhook"
+  provider_name = "github"
+
+  signing_secret_wo         = random_password.webhook_secret.result
+  signing_secret_wo_version = 1 # bump when the secret changes
+}
+
+resource "github_repository_webhook" "pushes" {
+  repository = "example"
+  events     = ["push"]
+
+  configuration {
+    url          = multica_autopilot_trigger.pushes.webhook_url
+    content_type = "json"
+    secret       = random_password.webhook_secret.result
+  }
+}

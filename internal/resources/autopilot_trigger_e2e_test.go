@@ -150,6 +150,66 @@ func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 	// resource.Test has run every step's state checks and failed t on a mismatch.
 }
 
+func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	title := fmt.Sprintf("tf-acc-autopilot-secret-%d", os.Getpid())
+	address := "multica_autopilot_trigger.test"
+	webhook := func(secret string, version int) string {
+		return autopilotTriggerConfig(runtimeID, title, fmt.Sprintf(`
+  kind                      = "webhook"
+  provider_name             = "github"
+  signing_secret_wo         = %q
+  signing_secret_wo_version = %d`, secret, version))
+	}
+	steps := []resource.TestStep{
+		// A schedule trigger has no signing secret.
+		{
+			Config: autopilotTriggerConfig(runtimeID, title, `
+  kind                      = "schedule"
+  cron_expression           = "0 9 * * *"
+  signing_secret_wo         = "acc-signing-secret-0000"
+  signing_secret_wo_version = 1`),
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(`only applies to a webhook trigger`),
+		},
+		// The server would refuse a short one.
+		{
+			Config:      webhook("too-short", 1),
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(`at least 16 characters`),
+		},
+		// Set on create.
+		{
+			Config: webhook("acc-signing-secret-1111", 1),
+			Check:  checkNotInState(address, "acc-signing-secret-1111"),
+		},
+		// A version bump sends it again, in place.
+		{
+			Config: webhook("acc-signing-secret-2222", 2),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
+			},
+			Check: checkNotInState(address, "acc-signing-secret-2222"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(address, tfjsonpath.New("signing_secret_wo_version"), knownvalue.Int64Exact(2)),
+			},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_autopilot_trigger", getAutopilotTrigger),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's checks, and its post-apply plan was
+	// empty, so reading the trigger back shows no drift. The e2e suite checks
+	// the secret on the server.
+}
+
 // autopilotTriggerImportID returns the <autopilot_id>/<id> import ID of the
 // trigger at address.
 func autopilotTriggerImportID(address string) resource.ImportStateIdFunc {

@@ -89,6 +89,15 @@ type UpdateAutopilotTriggerRequest struct {
 	EventFilters   *[]WebhookEventFilter `json:"event_filters,omitempty"`
 }
 
+// setSigningSecretRequest is the body of PUT
+// /api/autopilots/{id}/triggers/{triggerId}/signing-secret. An empty secret
+// clears it.
+//
+//upstream:type SetSigningSecretRequest
+type setSigningSecretRequest struct {
+	SigningSecret string `json:"signing_secret"`
+}
+
 func autopilotTriggersPath(autopilotID AutopilotID) string {
 	return autopilotPath(autopilotID) + "/triggers"
 }
@@ -137,6 +146,20 @@ func (s *AutopilotsService) UpdateTrigger(ctx context.Context, autopilotID Autop
 		return nil, fmt.Errorf("update trigger %q of autopilot %q: %w", id, autopilotID, err)
 	}
 	return &trigger, nil
+}
+
+// SetTriggerSigningSecret sets the HMAC secret a webhook trigger checks
+// deliveries against. The server never returns the secret.
+//
+// PUT /api/autopilots/{id}/triggers/{triggerId}/signing-secret
+//
+//upstream:handler SetAutopilotTriggerSigningSecret
+func (s *AutopilotsService) SetTriggerSigningSecret(ctx context.Context, autopilotID AutopilotID, id AutopilotTriggerID, secret string) error {
+	request := setSigningSecretRequest{SigningSecret: secret}
+	if err := s.client.do(ctx, http.MethodPut, autopilotTriggerPath(autopilotID, id)+"/signing-secret", request, nil); err != nil {
+		return fmt.Errorf("set signing secret of trigger %q of autopilot %q: %w", id, autopilotID, err)
+	}
+	return nil
 }
 
 // DeleteTrigger removes a trigger. An unknown trigger or autopilot is a 404

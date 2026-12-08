@@ -243,6 +243,9 @@ type AutopilotTrigger struct {
 	Timezone       *string `json:"timezone"`
 	Label          *string `json:"label"`
 	Provider       *string `json:"provider"`
+	// SigningSecretHint is the last 4 characters of the signing secret, or
+	// nil when none is set.
+	SigningSecretHint *string `json:"signing_secret_hint"`
 }
 
 // AutopilotTriggerList runs `multica autopilot trigger-list <autopilot-id>`.
