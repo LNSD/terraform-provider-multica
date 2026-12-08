@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -100,4 +101,58 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 	//* Then
 	// resource.Test has run every step's state checks and CheckDestroy, and failed t
 	// on a mismatch.
+}
+
+// setWorkspaceAvatar sets the workspace's picture outside Terraform.
+func setWorkspaceAvatar(t *testing.T, avatarURL string) {
+	t.Helper()
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := multicaClient.Workspaces.SetAvatarURL(t.Context(), avatarURL); err != nil {
+		t.Fatalf("SetAvatarURL() error = %v", err)
+	}
+}
+
+func workspaceAvatarImportExistingConfig(workspaceID, avatarURL string) string {
+	return fmt.Sprintf(`
+import {
+  to = multica_workspace_avatar.test
+  id = %q
+}
+`, workspaceID) + workspaceAvatarConfig(avatarURL)
+}
+
+// The test changes the workspace's picture, so run it only against a
+// disposable workspace.
+func TestAccWorkspaceAvatar_CreateOverExistingAvatar_RefusesThenImportKeepsIt(t *testing.T) {
+	//* Given
+	existingURL := "https://example.com/tf-acc/existing.png"
+	steps := []resource.TestStep{
+		{
+			PreConfig:   func() { setWorkspaceAvatar(t, existingURL) },
+			Config:      workspaceAvatarConfig("https://example.com/tf-acc/configured.png"),
+			ExpectError: regexp.MustCompile(`terraform import multica_workspace_avatar\.<name>`),
+		},
+		// An import block, not an ImportState step: after an ExpectError step
+		// the ImportState step fails in the harness with an inconsistent
+		// dependency lock file.
+		{
+			Config: workspaceAvatarImportExistingConfig(os.Getenv("MULTICA_WORKSPACE"), existingURL),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact(existingURL)),
+			},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkWorkspaceAvatarCleared,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's state checks and failed t on a mismatch.
 }

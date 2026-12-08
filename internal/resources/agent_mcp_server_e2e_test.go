@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -125,6 +126,103 @@ func TestAccAgentMCPServer_ServerDestroyedUnderIt_Reassigns(t *testing.T) {
 
 	//* Then
 	// resource.Test has run every step's checks and failed t on a mismatch.
+}
+
+func TestAccAgentMCPServer_CreateOverExistingAssignment_Refuses(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-agent-mcp-existing-%d", os.Getpid())
+	steps := []resource.TestStep{
+		{Config: agentMCPServerParents(runtimeID, name)},
+		{
+			// Assigned and turned off outside Terraform, as in the UI.
+			PreConfig:   func() { assignDisabledOutsideTerraform(t, name) },
+			Config:      agentMCPServerConfig(runtimeID, name, "null"),
+			ExpectError: regexp.MustCompile(`terraform import multica_agent_mcp_server\.<name>`),
+		},
+		{
+			// The refused create left the assignment as it was.
+			Config:            agentMCPServerParents(runtimeID, name),
+			ConfigStateChecks: []statecheck.StateCheck{expectAssignedDisabled{}},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's state checks and failed t on a mismatch.
+}
+
+// assignDisabledOutsideTerraform assigns the library server called name to
+// the agent called name and turns the assignment off.
+func assignDisabledOutsideTerraform(t *testing.T, name string) {
+	t.Helper()
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents, err := multicaClient.Agents.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var agentID client.AgentID
+	for _, agent := range agents {
+		if agent.Name == name {
+			agentID = agent.ID
+		}
+	}
+	servers, err := multicaClient.MCPServers.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var serverID client.MCPServerID
+	for _, server := range servers {
+		if server.Name == name {
+			serverID = server.ID
+		}
+	}
+	if agentID == "" || serverID == "" {
+		t.Fatalf("no agent or MCP server named %q", name)
+	}
+	if _, err := multicaClient.MCPServers.Assign(t.Context(), agentID, serverID); err != nil {
+		t.Fatal(err)
+	}
+	if err := multicaClient.MCPServers.SetEnabled(t.Context(), agentID, serverID, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// expectAssignedDisabled is a statecheck.StateCheck that fails unless
+// multica_mcp_server.test is assigned to multica_agent.test and turned off.
+type expectAssignedDisabled struct{}
+
+// CheckState looks the assignment up in Multica.
+func (expectAssignedDisabled) CheckState(ctx context.Context, req statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
+	ids := map[string]string{}
+	for _, r := range req.State.Values.RootModule.Resources {
+		if id, ok := r.AttributeValues["id"].(string); ok {
+			ids[r.Address] = id
+		}
+	}
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		resp.Error = err
+		return
+	}
+	agentID := client.AgentID(ids["multica_agent.test"])
+	serverID := client.MCPServerID(ids["multica_mcp_server.test"])
+	enabled, err := multicaClient.MCPServers.GetAssignmentEnabled(ctx, agentID, serverID)
+	if err != nil {
+		resp.Error = fmt.Errorf("assignment %s/%s: %w", agentID, serverID, err)
+		return
+	}
+	if enabled {
+		resp.Error = fmt.Errorf("assignment %s/%s is enabled, want it left disabled", agentID, serverID)
+	}
 }
 
 // agentMCPServerImportID is the import ID of multica_agent_mcp_server.test.

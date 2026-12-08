@@ -47,6 +47,7 @@ func (r *workspaceAvatarResource) Metadata(_ context.Context, req resource.Metad
 func (r *workspaceAvatarResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "The picture of the Multica workspace. Declare it once per workspace. " +
+			"Creating the resource fails when the workspace already shows another picture; import it first. " +
 			"Destroying the resource clears the picture. Only workspace owners and admins may change it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -99,12 +100,37 @@ func (r *workspaceAvatarResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	resp.Diagnostics.Append(r.setAvatarURL(ctx, plan.AvatarURL.ValueString())...)
+	// Setting the picture would replace one set outside Terraform without
+	// showing it in the plan, and destroy would then clear it. Refuse rather
+	// than lose it; importing brings it into the plan instead. A workspace
+	// with no picture has nothing to lose, and one already showing the
+	// configured picture loses nothing either.
+	workspaceID := r.client.WorkspaceID()
+	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read workspace avatar",
+			fmt.Sprintf("Reading the avatar of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
+		)
+		return
+	}
+	served := workspace.AvatarURL
+	wanted := plan.AvatarURL.ValueString()
+	if served != nil && *served != "" && *served != wanted && !client.IsServedAvatarURLFor(*served, wanted) {
+		resp.Diagnostics.AddError(
+			"Workspace already has an avatar",
+			fmt.Sprintf("Workspace %q already has a picture that differs from the configuration, and creating the resource would replace it. "+
+				"Import the existing picture first, then apply to change it:\n\n  terraform import multica_workspace_avatar.<name> %s", workspaceID, workspaceID),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(r.setAvatarURL(ctx, wanted)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	plan.ID = types.StringValue(string(r.client.WorkspaceID()))
+	plan.ID = types.StringValue(string(workspaceID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
