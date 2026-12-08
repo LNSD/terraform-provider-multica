@@ -256,3 +256,23 @@ func (c *CLI) AutopilotTriggerList(ctx context.Context, autopilotID string) ([]A
 	err := c.runJSON(ctx, &out, "autopilot", "trigger-list", autopilotID, "--output", "json")
 	return out.Triggers, err
 }
+
+// AgentEnvGet runs `multica agent env get <id> --show-values`, which prints
+// the agent's environment variables.
+func (c *CLI) AgentEnvGet(ctx context.Context, id string) (map[string]string, error) {
+	var out struct {
+		CustomEnv map[string]string `json:"custom_env"`
+	}
+	err := c.runJSON(ctx, &out, "agent", "env", "get", id, "--show-values", "--output", "json")
+	return out.CustomEnv, err
+}
+
+// AgentEnvSet runs `multica agent env set <id> --custom-env <json>`, which
+// replaces every environment variable of the agent with env.
+func (c *CLI) AgentEnvSet(ctx context.Context, id string, env map[string]string) error {
+	encoded, err := json.Marshal(env)
+	if err != nil {
+		return err
+	}
+	return c.runJSON(ctx, nil, "agent", "env", "set", id, "--custom-env", string(encoded))
+}

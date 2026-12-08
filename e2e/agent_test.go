@@ -105,3 +105,53 @@ func TestAgent_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T
 	//* Then
 	// resource.Test has run every step's Check and failed t on a mismatch.
 }
+
+// agentWriteOnlyEnvConfig declares an agent whose env is set through
+// custom_env_wo, or left unmanaged when env is empty.
+func agentWriteOnlyEnvConfig(env string) string {
+	config := fmt.Sprintf(`
+resource "multica_agent" "test" {
+  name       = "e2e-agent-env"
+  runtime_id = %q
+`, os.Getenv(e2eRuntimeEnv))
+	if env != "" {
+		config += fmt.Sprintf("  custom_env_wo         = %s\n  custom_env_wo_version = 1\n", env)
+	}
+	return config + "}\n"
+}
+
+func TestAgent_CustomEnvWORemoved_KeepsServerEnv(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	addVariableInMultica := func(state *terraform.State) error {
+		id := state.RootModule().Resources["multica_agent.test"].Primary.ID
+		return cli.AgentEnvSet(context.Background(), id, map[string]string{"FROM_TF": "tf", "FROM_UI": "ui"})
+	}
+	expectEnvKept := func(state *terraform.State) error {
+		id := state.RootModule().Resources["multica_agent.test"].Primary.ID
+		return testlib.Eventually(func(ctx context.Context) error {
+			env, err := cli.AgentEnvGet(ctx, id)
+			if err != nil {
+				return err
+			}
+			if env["FROM_TF"] != "tf" || env["FROM_UI"] != "ui" {
+				return fmt.Errorf("server custom_env = %v, want FROM_TF=tf and FROM_UI=ui", env)
+			}
+			return nil
+		})
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps: []resource.TestStep{
+			{Config: agentWriteOnlyEnvConfig(`{ FROM_TF = "tf" }`), Check: addVariableInMultica},
+			// Removing both attributes stops managing the env; it must not
+			// write an empty one.
+			{Config: agentWriteOnlyEnvConfig(""), Check: expectEnvKept},
+		},
+	})
+
+	//* Then
+	// resource.Test has run every step's Check and failed t on a mismatch.
+}

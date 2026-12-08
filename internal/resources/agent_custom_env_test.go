@@ -227,3 +227,31 @@ import {
 		},
 	})
 }
+
+func TestAgentUpdate_WithCustomEnvWORemovedFromConfig_KeepsServerEnv(t *testing.T) {
+	//* Given
+	fake := newAgentEnvServer(t)
+	writeOnly := `
+resource "multica_agent" "test" {
+  name                  = "a"
+  runtime_id            = "r0000000-0000-4000-8000-000000000001"
+  custom_env_wo         = { A = "1" }
+  custom_env_wo_version = 1
+}
+`
+
+	//* When
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: writeOnly},
+			{
+				PreConfig: fake.setEnvOutside,
+				Config:    agentWithCustomEnv(""),
+				//* Then
+				// Only the version leaves state; the env endpoint is not called.
+				Check: fake.checkEnvCalls(t, 0),
+			},
+		},
+	})
+}
