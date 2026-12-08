@@ -168,6 +168,7 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewSkillResource,
 		resources.NewSkillLabelResource,
 		resources.NewSquadResource,
+		resources.NewSystemWakeupResource,
 		resources.NewWorkspaceAvatarResource,
 		resources.NewWorkspaceSettingsResource,
 	}
@@ -175,7 +176,8 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 
 // ListResources returns the list resources `terraform query` uses to find
 // existing objects to import. The singletons multica_repos,
-// multica_workspace_avatar and multica_workspace_settings have none: an import block covers them. Nor has
+// multica_workspace_avatar, multica_workspace_settings and
+// multica_system_wakeup have none: an import block covers them. Nor has
 // multica_file: Multica has no endpoint that lists a workspace's files.
 func (p *multicaProvider) ListResources(_ context.Context) []func() list.ListResource {
 	return []func() list.ListResource{
@@ -215,6 +217,7 @@ func (p *multicaProvider) DataSources(_ context.Context) []func() datasource.Dat
 		datasources.NewSkillDataSource,
 		datasources.NewSkillsDataSource,
 		datasources.NewSquadDataSource,
+		datasources.NewSystemWakeupDataSource,
 		datasources.NewRuntimeDataSource,
 		datasources.NewRuntimesDataSource,
 		datasources.NewMemberDataSource,

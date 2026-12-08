@@ -180,6 +180,9 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `SquadsService.RemoveMember` (squads.go) | handler | [`RemoveSquadMember`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L976) |
 | `SquadsService.Update` (squads.go) | handler | [`UpdateSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L381) |
 | `SquadsService.UpdateMemberRole` (squads.go) | handler | [`UpdateSquadMemberRole`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L1032) |
+| `SystemWakeup` (system_wakeups.go) | type | [`workspaceSystemWakeupResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_system_wakeup.go#L254) |
+| `SystemWakeupsService.List` (system_wakeups.go) | handler | [`ListWorkspaceSystemWakeups`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_system_wakeup.go#L282) |
+| `SystemWakeupsService.Update` (system_wakeups.go) | handler | [`UpdateWorkspaceSystemWakeup`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_system_wakeup.go#L297) |
 | `Member` (workspaces.go) | type | [`MemberWithUserResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L619) |
 | `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L101) |
 | `WorkspaceRepo` (workspaces.go) | type | [`workspaceRepoRef`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L452) |
