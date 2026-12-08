@@ -73,6 +73,13 @@ func (c *CLI) LabelGet(ctx context.Context, id string) (Label, error) {
 	return label, err
 }
 
+// SkillLabelList runs `multica skill label list <skill-id>`.
+func (c *CLI) SkillLabelList(ctx context.Context, skillID string) ([]Label, error) {
+	var labels []Label
+	err := c.runJSON(ctx, &labels, "skill", "label", "list", skillID, "--output", "json")
+	return labels, err
+}
+
 // ProjectGet runs `multica project get <id>`.
 func (c *CLI) ProjectGet(ctx context.Context, id string) (Project, error) {
 	var project Project
