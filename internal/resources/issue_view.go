@@ -8,6 +8,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -63,17 +64,17 @@ type issueViewResource struct {
 
 // issueViewModel maps the multica_issue_view schema.
 type issueViewModel struct {
-	ID                types.String `tfsdk:"id"`
-	Name              types.String `tfsdk:"name"`
-	ScopeType         types.String `tfsdk:"scope_type"`
-	ScopeID           types.String `tfsdk:"scope_id"`
-	ScopeVariant      types.String `tfsdk:"scope_variant"`
-	Visibility        types.String `tfsdk:"visibility"`
-	DefinitionVersion types.Int64  `tfsdk:"definition_version"`
-	Query             types.String `tfsdk:"query"`
-	Display           types.String `tfsdk:"display"`
-	OwnerID           types.String `tfsdk:"owner_id"`
-	Revision          types.Int64  `tfsdk:"revision"`
+	ID                types.String         `tfsdk:"id"`
+	Name              types.String         `tfsdk:"name"`
+	ScopeType         types.String         `tfsdk:"scope_type"`
+	ScopeID           types.String         `tfsdk:"scope_id"`
+	ScopeVariant      types.String         `tfsdk:"scope_variant"`
+	Visibility        types.String         `tfsdk:"visibility"`
+	DefinitionVersion types.Int64          `tfsdk:"definition_version"`
+	Query             jsontypes.Normalized `tfsdk:"query"`
+	Display           jsontypes.Normalized `tfsdk:"display"`
+	OwnerID           types.String         `tfsdk:"owner_id"`
+	Revision          types.Int64          `tfsdk:"revision"`
 }
 
 func (r *issueViewResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -132,11 +133,13 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				},
 			},
 			"query": schema.StringAttribute{
+				CustomType: jsontypes.NormalizedType{},
 				MarkdownDescription: "The filter, as a JSON object. Use `jsonencode` to write it. Multica stores it as is; the app reads it in the format of `definition_version`. " +
 					"The easiest way to get one is to build the view in the app and import it.",
 				Required: true,
 			},
 			"display": schema.StringAttribute{
+				CustomType:          jsontypes.NormalizedType{},
 				MarkdownDescription: "Layout, grouping and columns the view opens in, as a JSON object. Use `jsonencode` to write it. Defaults to `{}`, the app's default layout.",
 				Optional:            true,
 				Computed:            true,
@@ -187,8 +190,8 @@ func (r *issueViewResource) ValidateConfig(ctx context.Context, req resource.Val
 		resp.Diagnostics.AddAttributeError(path.Root("definition_version"), "Invalid definition_version",
 			fmt.Sprintf("definition_version is %d. Multica numbers formats from 1.", config.DefinitionVersion.ValueInt64()))
 	}
-	checkJSONObject(config.Query, "query", &resp.Diagnostics)
-	checkJSONObject(config.Display, "display", &resp.Diagnostics)
+	checkJSONObject(config.Query.StringValue, "query", &resp.Diagnostics)
+	checkJSONObject(config.Display.StringValue, "display", &resp.Diagnostics)
 
 	// Multica ignores scope_id outside a project view, which would never
 	// match state, and refuses a project view without one.
@@ -334,33 +337,31 @@ func applyIssueView(model *issueViewModel, view *client.IssueView) {
 	model.ScopeVariant = types.StringPointerValue(view.ScopeVariant)
 	model.Visibility = types.StringValue(view.Visibility)
 	model.DefinitionVersion = types.Int64Value(view.DefinitionVersion)
-	model.Query = jsonObjectValue(model.Query, view.Query)
-	model.Display = jsonObjectValue(model.Display, view.Display)
+	model.Query = jsonObjectValue(view.Query)
+	model.Display = jsonObjectValue(view.Display)
 	model.OwnerID = types.StringValue(string(view.OwnerID))
 	model.Revision = types.Int64Value(view.Revision)
 }
 
-// jsonObjectValue is the attribute for a JSON document the server returned:
-// current when it holds the same value, otherwise the document in the form
-// jsonencode writes it, sorted keys and no whitespace. The server orders keys
+// jsonObjectValue is the attribute for a JSON document the server returned, in
+// the form jsonencode writes it, sorted keys and no whitespace. The server orders keys
 // its own way, so after an import its text would differ from a configured
-// jsonencode of the same document, and the plan would show a change.
-func jsonObjectValue(current types.String, returned json.RawMessage) types.String {
-	if isKnown(current) && sameJSON([]byte(current.ValueString()), returned) {
-		return current
-	}
+// jsonencode of the same document, and the plan would show a change. A
+// document that means the same as state keeps state's text through the
+// type's semantic equality.
+func jsonObjectValue(returned json.RawMessage) jsontypes.Normalized {
 	decoder := json.NewDecoder(bytes.NewReader(returned))
 	// Numbers stay as written, not rounded through float64.
 	decoder.UseNumber()
 	var document any
 	if err := decoder.Decode(&document); err != nil {
-		return types.StringValue(string(bytes.TrimSpace(returned)))
+		return jsontypes.NewNormalizedValue(string(bytes.TrimSpace(returned)))
 	}
 	canonical, err := json.Marshal(document)
 	if err != nil {
-		return types.StringValue(string(bytes.TrimSpace(returned)))
+		return jsontypes.NewNormalizedValue(string(bytes.TrimSpace(returned)))
 	}
-	return types.StringValue(string(canonical))
+	return jsontypes.NewNormalizedValue(string(canonical))
 }
 
 // checkOneOf reports an error on attribute when value is set and not one of
