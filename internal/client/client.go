@@ -26,6 +26,12 @@ type Client struct {
 	workspaceID WorkspaceID
 	httpClient  *http.Client
 	userAgent   string
+	// maxRetries bounds how often a retryable request is sent again.
+	maxRetries int
+	// onRetry is Config.OnRetry, or nil.
+	onRetry func(context.Context, Retry)
+	// retryBaseDelay is the first backoff wait; tests shorten it.
+	retryBaseDelay time.Duration
 	// serverVersion is what the server reported to LoadServerVersion, or ""
 	// when unknown.
 	serverVersion string
@@ -79,6 +85,13 @@ type Config struct {
 	WorkspaceID WorkspaceID
 	// UserAgent is optional.
 	UserAgent string
+	// MaxRetries is how many times a GET, PUT, PATCH or DELETE is sent again
+	// after a 429, 502, 503 or 504. Nil means DefaultMaxRetries; 0 disables
+	// retries. It must not be negative; the provider checks that.
+	MaxRetries *int
+	// OnRetry is optional; it is called before each retry, so the caller
+	// can log it.
+	OnRetry func(context.Context, Retry)
 	// HTTPClient is optional. Tests use it to point at a fake server.
 	HTTPClient *http.Client
 }
@@ -106,12 +119,20 @@ func New(config Config) (*Client, error) {
 		userAgent = "terraform-provider-multica"
 	}
 
+	maxRetries := DefaultMaxRetries
+	if config.MaxRetries != nil {
+		maxRetries = *config.MaxRetries
+	}
+
 	client := &Client{
-		baseURL:     strings.TrimRight(config.ServerURL, "/"),
-		token:       config.Token,
-		workspaceID: config.WorkspaceID,
-		httpClient:  httpClient,
-		userAgent:   userAgent,
+		baseURL:        strings.TrimRight(config.ServerURL, "/"),
+		token:          config.Token,
+		workspaceID:    config.WorkspaceID,
+		httpClient:     httpClient,
+		userAgent:      userAgent,
+		maxRetries:     maxRetries,
+		onRetry:        config.OnRetry,
+		retryBaseDelay: time.Second,
 	}
 	client.Agents = &AgentsService{client: client}
 	client.Autopilots = &AutopilotsService{client: client}
@@ -168,8 +189,37 @@ type rawRequest struct {
 	body        []byte
 }
 
-// send sends one request and decodes a JSON response into out, as do does.
+// send sends a request and decodes a JSON response into out, as do does.
+// A retryable request that meets a transient status is sent again, up to
+// maxRetries times, while ctx lasts.
 func (c *Client) send(ctx context.Context, raw rawRequest, out any) error {
+	for attempt := 1; ; attempt++ {
+		header, err := c.sendOnce(ctx, raw, out)
+		var apiErr *APIError
+		if attempt > c.maxRetries || !retryable(raw.method) ||
+			!errors.As(err, &apiErr) || !transientStatus(apiErr.StatusCode) {
+			return err
+		}
+		retry := Retry{
+			Method:  raw.method,
+			Path:    raw.path,
+			Status:  apiErr.StatusCode,
+			Attempt: attempt,
+			Delay:   retryDelay(header, attempt, c.retryBaseDelay),
+		}
+		if c.onRetry != nil {
+			c.onRetry(ctx, retry)
+		}
+		// The API error, not the context's, is what the user can act on.
+		if waitToRetry(ctx, retry.Delay) != nil {
+			return err
+		}
+	}
+}
+
+// sendOnce sends the request once and returns the response headers, which
+// send reads Retry-After from.
+func (c *Client) sendOnce(ctx context.Context, raw rawRequest, out any) (http.Header, error) {
 	method, path := raw.method, raw.path
 	var requestBody io.Reader
 	if raw.body != nil {
@@ -178,7 +228,7 @@ func (c *Client) send(ctx context.Context, raw rawRequest, out any) error {
 
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, requestBody)
 	if err != nil {
-		return fmt.Errorf("build %s %s request: %w", method, path, err)
+		return nil, fmt.Errorf("build %s %s request: %w", method, path, err)
 	}
 	// Same headers as the official CLI (server/internal/cli/client.go, setHeaders).
 	request.Header.Set("Authorization", "Bearer "+c.token)
@@ -191,25 +241,25 @@ func (c *Client) send(ctx context.Context, raw rawRequest, out any) error {
 
 	response, err := c.httpClient.Do(request)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
+		return nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	// The body is read in full below; a failed close loses nothing the caller needs.
 	defer func() { _ = response.Body.Close() }()
 
 	responseBody, err := io.ReadAll(response.Body)
 	if err != nil {
-		return fmt.Errorf("read %s %s response: %w", method, path, err)
+		return response.Header, fmt.Errorf("read %s %s response: %w", method, path, err)
 	}
 
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return newAPIError(method, path, response.StatusCode, responseBody)
+		return response.Header, newAPIError(method, path, response.StatusCode, responseBody)
 	}
 
 	if out == nil || len(responseBody) == 0 {
-		return nil
+		return response.Header, nil
 	}
 	if err := json.Unmarshal(responseBody, out); err != nil {
-		return fmt.Errorf("decode %s %s response: %w", method, path, err)
+		return response.Header, fmt.Errorf("decode %s %s response: %w", method, path, err)
 	}
-	return nil
+	return response.Header, nil
 }

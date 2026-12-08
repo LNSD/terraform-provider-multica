@@ -1,6 +1,6 @@
 ---
 name: "tf-provider-config"
-description: "Provider block attributes server_url, token and workspace, each with a MULTICA_* environment fallback and a missing-value diagnostic. Load when changing the provider schema or Configure"
+description: "Provider block attributes server_url, token, workspace and max_retries, each with a MULTICA_* environment fallback and a missing-value diagnostic. Load when changing the provider schema or Configure"
 type: "core"
 scope: "global"
 ---
@@ -19,12 +19,13 @@ configuration:
 | `server_url` | `MULTICA_SERVER_URL` | Base URL of the Multica server |
 | `token` | `MULTICA_TOKEN` | Personal access token (`mul_...`), `Sensitive` |
 | `workspace` | `MULTICA_WORKSPACE` | Workspace the provider manages |
+| `max_retries` | `MULTICA_MAX_RETRIES` | Optional; the client's default applies when both are unset |
 
 The attribute's `Description` names its variable, so the generated docs state the fallback.
 
 ## 2. A Missing Setting Is an Attribute Error
 
-After the fallback, `Configure` reports every empty setting as an attribute error that names both the
+After the fallback, `Configure` reports every empty required setting as an attribute error that names both the
 attribute and its variable, and returns before building the client.
 
 ```go

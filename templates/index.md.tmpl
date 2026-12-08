@@ -33,6 +33,7 @@ The provider talks to one workspace on one Multica server. Each argument falls b
 | `server_url` | `MULTICA_SERVER_URL` | Base URL of the Multica server. |
 | `workspace` | `MULTICA_WORKSPACE` | Workspace to manage. |
 | `token` | `MULTICA_TOKEN` | Personal access token (`mul_...`). |
+| `max_retries` | `MULTICA_MAX_RETRIES` | Retries of a read, update or delete after HTTP 429, 502, 503 or 504. Defaults to 3. |
 
 Create a personal access token in the Multica app's settings, or run `multica login`, which creates a 90-day token for
 the `multica` CLI. Keep the token out of the configuration: set `MULTICA_TOKEN` instead.
