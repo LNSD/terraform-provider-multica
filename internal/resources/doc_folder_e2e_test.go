@@ -18,7 +18,7 @@ import (
 // docFolderConfig declares two top-level folders and a third one, titled
 // title, inside the folder parent names ("" for the top level).
 func docFolderConfig(prefix, title, parent string) string {
-	parentID := "null"
+	parentID := `""`
 	if parent != "" {
 		parentID = "multica_doc_folder." + parent + ".id"
 	}
@@ -63,7 +63,7 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 		{
 			Config: docFolderConfig(prefix, prefix+"-renamed", ""),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("parent_id"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("parent_id"), knownvalue.StringExact("")),
 			},
 		},
 		{

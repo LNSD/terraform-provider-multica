@@ -71,8 +71,11 @@ func (r *docFolderResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Required:    true,
 			},
 			"parent_id": schema.StringAttribute{
-				Description: "UUID of the folder this one is in. Unset puts it at the top level. Changing it moves the folder.",
-				Optional:    true,
+				Description: "UUID of the folder this one is in. Changing it moves the folder; `\"\"` puts it at the top level." +
+					" Left unset, Terraform does not manage it, so a move made in Multica is kept.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}
@@ -93,13 +96,6 @@ func (r *docFolderResource) ValidateConfig(ctx context.Context, req resource.Val
 		return
 	}
 
-	if isKnown(config.ParentID) && config.ParentID.ValueString() == "" {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("parent_id"),
-			"Invalid parent_id",
-			"The parent_id is empty. To put it at the top level, leave parent_id out or set it to null.",
-		)
-	}
 	if !isKnown(config.Title) {
 		return
 	}
@@ -233,7 +229,7 @@ func (r *docFolderResource) ImportState(ctx context.Context, req resource.Import
 func applyDocFolder(model *docFolderModel, folder *client.DocFolder) {
 	model.ID = types.StringValue(string(folder.ID))
 	model.Title = types.StringValue(folder.Title)
-	model.ParentID = types.StringPointerValue((*string)(folder.ParentID))
+	model.ParentID = types.StringValue(topLevelAsEmpty(folder.ParentID))
 }
 
 // listDocFolders is the lister of multica_doc_folder.
