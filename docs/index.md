@@ -39,6 +39,7 @@ The provider talks to one workspace on one Multica server. Each argument falls b
 | `server_url` | `MULTICA_SERVER_URL` | Base URL of the Multica server. |
 | `workspace` | `MULTICA_WORKSPACE` | Workspace to manage. |
 | `token` | `MULTICA_TOKEN` | Personal access token (`mul_...`). |
+| `max_retries` | `MULTICA_MAX_RETRIES` | Retries of a read, update or delete after HTTP 429, 502, 503 or 504. Defaults to 3. |
 
 Create a personal access token in the Multica app's settings, or run `multica login`, which creates a 90-day token for
 the `multica` CLI. Keep the token out of the configuration: set `MULTICA_TOKEN` instead.
@@ -62,6 +63,7 @@ Licensed under either of the Apache License 2.0 or the MIT license, at your opti
 
 ### Optional
 
+- `max_retries` (Number) How many times a read, update or delete is retried after HTTP 429, 502, 503 or 504, waiting as `Retry-After` asks or backing off exponentially. Creates are never retried. `0` disables retries. Defaults to 3. Falls back to the `MULTICA_MAX_RETRIES` environment variable.
 - `server_url` (String) Base URL of the Multica server. Falls back to the `MULTICA_SERVER_URL` environment variable.
 - `token` (String, Sensitive) Personal access token (`mul_...`). Falls back to the `MULTICA_TOKEN` environment variable.
 - `workspace` (String) Workspace to manage. Falls back to the `MULTICA_WORKSPACE` environment variable.

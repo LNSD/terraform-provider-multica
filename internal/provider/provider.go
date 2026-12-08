@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/datasources"
@@ -21,9 +23,10 @@ import (
 
 // Environment variables read when an attribute is not set in the configuration.
 const (
-	envServerURL = "MULTICA_SERVER_URL"
-	envToken     = "MULTICA_TOKEN"
-	envWorkspace = "MULTICA_WORKSPACE"
+	envServerURL  = "MULTICA_SERVER_URL"
+	envToken      = "MULTICA_TOKEN"
+	envWorkspace  = "MULTICA_WORKSPACE"
+	envMaxRetries = "MULTICA_MAX_RETRIES"
 )
 
 var _ provider.ProviderWithListResources = &multicaProvider{}
@@ -36,9 +39,10 @@ type multicaProvider struct {
 
 // multicaProviderModel maps the provider configuration block.
 type multicaProviderModel struct {
-	ServerURL types.String `tfsdk:"server_url"`
-	Token     types.String `tfsdk:"token"`
-	Workspace types.String `tfsdk:"workspace"`
+	ServerURL  types.String `tfsdk:"server_url"`
+	Token      types.String `tfsdk:"token"`
+	Workspace  types.String `tfsdk:"workspace"`
+	MaxRetries types.Int64  `tfsdk:"max_retries"`
 }
 
 // resolvedConfig is the resolved provider configuration. Every field is non-empty
@@ -78,6 +82,13 @@ func (p *multicaProvider) Schema(_ context.Context, _ provider.SchemaRequest, re
 				Description: "Workspace to manage. Falls back to the `" + envWorkspace + "` environment variable.",
 				Optional:    true,
 			},
+			"max_retries": schema.Int64Attribute{
+				Description: "How many times a read, update or delete is retried after HTTP 429, 502, 503 or 504, " +
+					"waiting as `Retry-After` asks or backing off exponentially. Creates are never retried. " +
+					"`0` disables retries. Defaults to " + strconv.Itoa(client.DefaultMaxRetries) +
+					". Falls back to the `" + envMaxRetries + "` environment variable.",
+				Optional: true,
+			},
 		},
 	}
 }
@@ -98,6 +109,7 @@ func (p *multicaProvider) Configure(ctx context.Context, req provider.ConfigureR
 	requireSet(resp, "server_url", envServerURL, config.ServerURL)
 	requireSet(resp, "token", envToken, config.Token)
 	requireSet(resp, "workspace", envWorkspace, config.Workspace)
+	maxRetries := maxRetriesOrEnv(resp, model.MaxRetries)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -107,6 +119,8 @@ func (p *multicaProvider) Configure(ctx context.Context, req provider.ConfigureR
 		Token:       config.Token,
 		WorkspaceID: client.WorkspaceID(config.Workspace),
 		UserAgent:   "terraform-provider-multica/" + p.version,
+		MaxRetries:  maxRetries,
+		OnRetry:     logRetry,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -222,4 +236,44 @@ func requireSet(resp *provider.ConfigureResponse, attribute string, envVar strin
 		"Missing "+attribute,
 		"Set the "+attribute+" attribute in the provider block or the "+envVar+" environment variable.",
 	)
+}
+
+// maxRetriesOrEnv returns the configured max_retries, or MULTICA_MAX_RETRIES
+// when the attribute is null or unknown, or nil when neither is set. A
+// negative or unparsable value is an attribute error.
+func maxRetriesOrEnv(resp *provider.ConfigureResponse, value types.Int64) *int {
+	var retries int64
+	env := os.Getenv(envMaxRetries)
+	switch {
+	case !value.IsNull() && !value.IsUnknown():
+		retries = value.ValueInt64()
+	case env != "":
+		parsed, err := strconv.ParseInt(env, 10, 0)
+		if err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("max_retries"), "Invalid max_retries",
+				"The "+envMaxRetries+" environment variable must be a whole number: "+err.Error())
+			return nil
+		}
+		retries = parsed
+	default:
+		return nil
+	}
+	if retries < 0 {
+		resp.Diagnostics.AddAttributeError(path.Root("max_retries"), "Invalid max_retries",
+			"Set max_retries, or the "+envMaxRetries+" environment variable, to 0 or more.")
+		return nil
+	}
+	result := int(retries)
+	return &result
+}
+
+// logRetry logs a request the client is about to retry.
+func logRetry(ctx context.Context, retry client.Retry) {
+	tflog.Warn(ctx, "Retrying Multica API request", map[string]any{
+		"method":  retry.Method,
+		"path":    retry.Path,
+		"status":  retry.Status,
+		"attempt": retry.Attempt,
+		"delay":   retry.Delay.String(),
+	})
 }
