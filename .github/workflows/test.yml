@@ -95,11 +95,13 @@ jobs:
             -e POSTGRES_DB=multica -e POSTGRES_USER=multica -e POSTGRES_PASSWORD=multica \
             pgvector/pgvector:pg17
           # APP_ENV=test enables the fixed verification code used to sign in.
+          # The Composio flag lets the server store an agent's toolkit allow-list.
           docker run -d --name backend --network multica -p 127.0.0.1:8080:8080 \
             -e DATABASE_URL='postgres://multica:multica@postgres:5432/multica?sslmode=disable' \
             -e JWT_SECRET="$(openssl rand -hex 32)" \
             -e APP_ENV=test \
             -e MULTICA_DEV_VERIFICATION_CODE=888888 \
+            -e FF_COMPOSIO_MCP_APPS=true \
             "ghcr.io/multica-ai/multica-backend:$version"
           for _ in $(seq 60); do
             if curl -sf http://localhost:8080/healthz > /dev/null; then exit 0; fi

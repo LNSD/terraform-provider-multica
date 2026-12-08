@@ -89,6 +89,22 @@ type Agent struct {
 	ThinkingLevel string `json:"thinking_level"`
 	// ServiceTier is the provider service tier, or "" for the default.
 	ServiceTier string `json:"service_tier"`
+	// ComposioToolkitAllowlist are the Composio toolkit slugs the agent may
+	// use, lower case. The server omits the field when the list is empty or
+	// unset, when the caller does not own the agent (see
+	// ComposioToolkitAllowlistRedacted), and when its Composio integration is
+	// off.
+	ComposioToolkitAllowlist []string `json:"composio_toolkit_allowlist"`
+	// ComposioToolkitAllowlistRedacted reports that the server hid a
+	// non-empty ComposioToolkitAllowlist from this caller, who is not the
+	// agent's owner.
+	ComposioToolkitAllowlistRedacted bool `json:"composio_toolkit_allowlist_redacted"`
+	// ToolDetailsVisibility says who may read the inputs and outputs of the
+	// agent's tool calls: ToolDetailsEveryone or ToolDetailsRestricted.
+	// Added in Multica v0.14.0; older servers do not send it, so it reads "".
+	//
+	//upstream:since v0.14.0
+	ToolDetailsVisibility string `json:"tool_details_visibility"`
 	// OwnerID is the UUID of the member who owns the agent.
 	OwnerID *MemberID `json:"owner_id"`
 	// Skills are the workspace skills bound to the agent. They are changed
@@ -102,6 +118,23 @@ type Agent struct {
 	// An archived agent cannot run.
 	ArchivedAt *time.Time `json:"archived_at"`
 }
+
+// ToolDetailsVisibilitySince is the release that added
+// Agent.ToolDetailsVisibility.
+const ToolDetailsVisibilitySince = "v0.14.0"
+
+// The values of Agent.ToolDetailsVisibility.
+//
+// Upstream: toolDetailsEveryone and toolDetailsRestricted in
+// server/internal/handler/tool_details.go.
+const (
+	// ToolDetailsEveryone lets everyone who can see the agent's runs read
+	// its tool calls. The server's default.
+	ToolDetailsEveryone = "everyone"
+	// ToolDetailsRestricted limits the tool calls to the agent's owner and
+	// workspace admins.
+	ToolDetailsRestricted = "restricted"
+)
 
 // AgentStatus is an agent's live state, reported by the server.
 //
@@ -175,6 +208,9 @@ type CreateAgentRequest struct {
 	Model              string `json:"model,omitempty"`
 	ThinkingLevel      string `json:"thinking_level,omitempty"`
 	ServiceTier        string `json:"service_tier,omitempty"`
+	// ComposioToolkitAllowlist is dropped by the server when its Composio
+	// integration is off.
+	ComposioToolkitAllowlist []string `json:"composio_toolkit_allowlist,omitempty"`
 	// SkillIDs are bound in the same transaction that creates the agent.
 	SkillIDs []SkillID `json:"skill_ids,omitempty"`
 }
@@ -220,6 +256,18 @@ type UpdateAgentRequest struct {
 	ThinkingLevel *string `json:"thinking_level,omitempty"`
 	// ServiceTier: a pointer to "" resets it to the default.
 	ServiceTier *string `json:"service_tier,omitempty"`
+	// ComposioToolkitAllowlist replaces the allow-list. A pointer to a nil
+	// slice sends null, which stores no list; a pointer to an empty slice
+	// stores an empty one. The server reads both back the same (the field
+	// absent) and allows no toolkit for either. Only applied when the caller owns
+	// the agent and the server's Composio integration is on; the server
+	// ignores it otherwise, without an error.
+	ComposioToolkitAllowlist *[]string `json:"composio_toolkit_allowlist,omitempty"`
+	// ToolDetailsVisibility can only be changed by a person: the server
+	// refuses it from an agent's task token.
+	//
+	//upstream:since v0.14.0
+	ToolDetailsVisibility *string `json:"tool_details_visibility,omitempty"`
 }
 
 // MarshalJSON writes the request with Permission expanded into its two wire

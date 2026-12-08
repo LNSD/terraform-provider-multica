@@ -77,6 +77,13 @@ type agentModel struct {
 	MaxConcurrentTasks types.Int64  `tfsdk:"max_concurrent_tasks"`
 	SkillIDs           types.Set    `tfsdk:"skill_ids"`
 	DeletionProtection types.Bool   `tfsdk:"deletion_protection"`
+
+	// The settings in agent_settings.go.
+	ConversationStarters     types.List   `tfsdk:"conversation_starters"`
+	ServiceTier              types.String `tfsdk:"service_tier"`
+	ToolDetailsVisibility    types.String `tfsdk:"tool_details_visibility"`
+	ComposioToolkitAllowlist types.Set    `tfsdk:"composio_toolkit_allowlist"`
+	RuntimeConfig            types.String `tfsdk:"runtime_config"`
 }
 
 func (r *agentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -243,6 +250,9 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 	}
+	for name, attribute := range agentSettingsAttributes() {
+		resp.Schema.Attributes[name] = attribute
+	}
 }
 
 func (r *agentResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
@@ -261,6 +271,7 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 	}
 
 	validatePermissionConfig(ctx, config, &resp.Diagnostics)
+	validateAgentSettings(ctx, config, &resp.Diagnostics)
 
 	// Checked before the requests convert the value to int32, which would
 	// otherwise truncate a large one silently.
@@ -323,6 +334,7 @@ func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 		return
 	}
 	resp.Diagnostics.Append(planPermission(config, &plan)...)
+	checkToolDetailsVisibilitySupported(r.client, config, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -403,6 +415,10 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if isKnown(plan.MaxConcurrentTasks) {
 		request.MaxConcurrentTasks = int32(plan.MaxConcurrentTasks.ValueInt64())
 	}
+	resp.Diagnostics.Append(addAgentSettingsToCreate(ctx, config, &request)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	agent, err := r.client.Agents.Create(ctx, request)
 	if err != nil {
@@ -417,6 +433,14 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(applyAgent(ctx, &plan, agent)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	checkComposioAllowlistApplied(config, plan, agent.ID, &resp.Diagnostics)
+
+	// The agent is in state, so a failure here leaves it tainted, not orphaned.
+	resp.Diagnostics.Append(r.setToolDetailsVisibilityAfterCreate(ctx, config, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -530,6 +554,10 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		maxConcurrentTasks := int32(plan.MaxConcurrentTasks.ValueInt64())
 		request.MaxConcurrentTasks = &maxConcurrentTasks
 	}
+	resp.Diagnostics.Append(addAgentSettingsToUpdate(ctx, config, &request)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	id := client.AgentID(state.ID.ValueString())
 
@@ -573,6 +601,7 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	written.AvatarURL = plan.AvatarURL
 	written.CustomArgs = plan.CustomArgs
 	written.McpConfig = plan.McpConfig
+	written.RuntimeConfig = plan.RuntimeConfig
 	// McpConfigWOVersion must be set before applyAgent: it is what keeps the
 	// server's mcp_config, secret included, out of state.
 	written.McpConfigWOVersion = plan.McpConfigWOVersion
@@ -580,6 +609,7 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if request.Permission != nil {
 		checkPermissionApplied(plan, written, id, &resp.Diagnostics)
 	}
+	checkComposioAllowlistApplied(config, written, id, &resp.Diagnostics)
 
 	// The env has its own endpoint, which replaces every variable at once.
 	// Write-only variables are sent again only when their version changes.
@@ -705,6 +735,8 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	skillIDsValue, setDiags := types.SetValueFrom(ctx, types.StringType, skillIDs)
 	diags.Append(setDiags...)
 	model.SkillIDs = skillIDsValue
+
+	diags.Append(applyAgentSettings(ctx, model, agent)...)
 
 	if agent.CustomArgsRedacted {
 		// Unset custom_args is unknown on create; state never holds unknown.
