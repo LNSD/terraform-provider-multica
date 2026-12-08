@@ -3,12 +3,12 @@
 page_title: "multica_autopilot Resource - multica"
 subcategory: ""
 description: |-
-  An autopilot in the Multica workspace: work an agent or squad does on its triggers. Triggers are not managed by this resource. Destroying the resource archives the autopilot, which keeps its run history.
+  An autopilot in the Multica workspace: work an agent or squad does on its triggers. Its triggers are managed by multica_autopilot_trigger. Destroying the resource archives the autopilot, which keeps its run history.
 ---
 
 # multica_autopilot (Resource)
 
-An autopilot in the Multica workspace: work an agent or squad does on its triggers. Triggers are not managed by this resource. Destroying the resource archives the autopilot, which keeps its run history.
+An autopilot in the Multica workspace: work an agent or squad does on its triggers. Its triggers are managed by `multica_autopilot_trigger`. Destroying the resource archives the autopilot, which keeps its run history.
 
 ## Example Usage
 

@@ -31,6 +31,14 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `UpdateAgentRequest` (agents.go) | type | [`UpdateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1891) |
 | `UpdateAgentRequest.tool_details_visibility` | field since v0.14.0 | |
 | `isAvatarSignature` (agents.go) | func | [`signAvatarKey`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/avatar.go#L95) |
+| `AutopilotTrigger` (autopilot_triggers.go) | type | [`AutopilotTriggerResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L130) |
+| `AutopilotsService.CreateTrigger` (autopilot_triggers.go) | handler | [`CreateAutopilotTrigger`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L1610) |
+| `AutopilotsService.DeleteTrigger` (autopilot_triggers.go) | handler | [`DeleteAutopilotTrigger`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L2148) |
+| `AutopilotsService.ListTriggers` (autopilot_triggers.go) | handler | [`GetAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L547) |
+| `AutopilotsService.UpdateTrigger` (autopilot_triggers.go) | handler | [`UpdateAutopilotTrigger`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L1972) |
+| `CreateAutopilotTriggerRequest` (autopilot_triggers.go) | type | [`CreateAutopilotTriggerRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L399) |
+| `UpdateAutopilotTriggerRequest` (autopilot_triggers.go) | type | [`UpdateAutopilotTriggerRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L425) |
+| `WebhookEventFilter` (autopilot_triggers.go) | type | [`WebhookEventFilter`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot_webhook.go#L639) |
 | `Autopilot` (autopilots.go) | type | [`AutopilotResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L44) |
 | `AutopilotsService.Create` (autopilots.go) | handler | [`CreateAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L838) |
 | `AutopilotsService.Delete` (autopilots.go) | handler | [`DeleteAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L1405) |

@@ -1,0 +1,24 @@
+# Run the autopilot every weekday morning.
+resource "multica_autopilot_trigger" "weekdays" {
+  autopilot_id    = multica_autopilot.example.id
+  kind            = "schedule"
+  cron_expression = "0 9 * * 1-5"
+  timezone        = "Europe/Madrid"
+  label           = "Weekday mornings"
+}
+
+# Run it when a pull request is opened on GitHub.
+resource "multica_autopilot_trigger" "pull_requests" {
+  autopilot_id  = multica_autopilot.example.id
+  kind          = "webhook"
+  provider_name = "github"
+  event_filters = [
+    { event = "pull_request", actions = ["opened", "reopened"] },
+  ]
+}
+
+# The URL to set in the GitHub webhook. It holds the trigger's token.
+output "pull_requests_webhook_url" {
+  value     = multica_autopilot_trigger.pull_requests.webhook_url
+  sensitive = true
+}
