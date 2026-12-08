@@ -124,6 +124,10 @@ may break the API.
   server's state through the upstream `multica` CLI, wrapped in
   `e2e/multicacli`. CI runs it in the `test` workflow, `e2e` job.
 - Regenerate docs with `go generate ./...` after you change a schema.
+- `just schema-breaking-check` compares the schema with the last release and
+  fails on a breaking difference (`docs/code/tf-breaking-changes.md`). CI runs
+  it in the `schema` workflow against the pull request's base branch; the `breaking-change` label lets a pull request
+  that breaks on purpose pass.
 
 ## Releasing
 

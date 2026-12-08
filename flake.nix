@@ -43,6 +43,8 @@
             pkgs.opentofu
             # `just test-e2e` downloads the multica CLI release with curl.
             pkgs.curl
+            # `just schema-breaking-check` compares two provider schemas.
+            pkgs.jq
             # Agent-facing docs checks: `lorecraft check`.
             lorecraft
             lc
