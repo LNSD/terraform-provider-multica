@@ -77,10 +77,10 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description: "Free-text summary.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description:   "Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"color": schema.StringAttribute{
 				Description: "Color as lower-case hex, for example `#3b82f6`.",
@@ -195,19 +195,20 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 }
 
 func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state labelModel
+	var plan, state, config labelModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	name := plan.Name.ValueString()
-	description := plan.Description.ValueString()
 	color := plan.Color.ValueString()
+	// Left unset, the description is not sent and the server keeps it.
 	request := client.UpdateLabelRequest{
 		Name:        &name,
-		Description: &description,
+		Description: config.Description.ValueStringPointer(),
 		Color:       &color,
 	}
 

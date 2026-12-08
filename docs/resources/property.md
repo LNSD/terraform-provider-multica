@@ -41,8 +41,8 @@ resource "multica_property" "customer" {
 
 ### Optional
 
-- `description` (String) Free-text summary, at most 500 characters.
-- `icon` (String) Icon key from Multica's icon catalog, for example `flag` or `bug`.
+- `description` (String) Free-text summary, at most 500 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
+- `icon` (String) Icon key from Multica's icon catalog, for example `flag` or `bug`. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
 - `options` (Attributes List) Choices of a `select` or `multi_select` property, at least one; required for those types and not allowed for any other. Options are matched by name: an option keeps its `id` while its name stays. Renaming an option removes it and adds a new one, which Multica refuses while an issue uses the old one. (see [below for nested schema](#nestedatt--options))
 
 ### Read-Only

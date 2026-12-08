@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -22,6 +21,7 @@ var (
 	_ resource.ResourceWithImportState    = &reposResource{}
 	_ resource.ResourceWithIdentity       = &reposResource{}
 	_ resource.ResourceWithValidateConfig = &reposResource{}
+	_ resource.ResourceWithModifyPlan     = &reposResource{}
 )
 
 // NewReposResource returns the multica_repos resource.
@@ -76,10 +76,10 @@ func (r *reposResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Required:    true,
 						},
 						"description": schema.StringAttribute{
-							Description: "Tells agents what the repository is for.",
-							Optional:    true,
-							Computed:    true,
-							Default:     stringdefault.StaticString(""),
+							Description: "Tells agents what the repository is for. " +
+								"Left unset, Terraform does not manage it and a description set in Multica is kept; `\"\"` clears it.",
+							Optional: true,
+							Computed: true,
 						},
 					},
 				},
@@ -132,6 +132,36 @@ func (r *reposResource) ValidateConfig(ctx context.Context, req resource.Validat
 	}
 }
 
+// ModifyPlan plans a description left unset as the one state holds for the
+// same URL, so an unrelated change keeps it. Matching by URL, not by list
+// index, keeps it right when repositories are added or reordered. A new
+// repository's unset description stays unknown until the apply.
+func (r *reposResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
+		return
+	}
+	var plan, state, config reposModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() || len(config.Repos) != len(plan.Repos) {
+		return
+	}
+	stateDescriptions := map[string]types.String{}
+	for _, repo := range state.Repos {
+		stateDescriptions[repo.URL.ValueString()] = repo.Description
+	}
+	for i := range plan.Repos {
+		if !config.Repos[i].Description.IsNull() || !isKnown(plan.Repos[i].URL) {
+			continue
+		}
+		if description, ok := stateDescriptions[plan.Repos[i].URL.ValueString()]; ok {
+			plan.Repos[i].Description = description
+		}
+	}
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
 func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan reposModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -166,6 +196,7 @@ func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
+	setRepoDescriptions(plan.Repos, planned)
 	plan.ID = types.StringValue(string(workspaceID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
@@ -221,11 +252,34 @@ func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.setRepos(ctx, toClientRepos(plan.Repos))...)
+	// The plan holds every description ModifyPlan could take from state. The
+	// read below is only for the ones it left unknown, a repository new to
+	// state: the whole list is written, so it is sent as the server holds it.
+	workspaceID := r.client.WorkspaceID()
+	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read repositories",
+			fmt.Sprintf("Reading the repositories of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
+		)
+		return
+	}
+	current := map[string]string{}
+	for _, repo := range workspace.Repos {
+		current[repo.URL] = repo.Description
+	}
+	planned := toClientRepos(plan.Repos)
+	for i := range planned {
+		if plan.Repos[i].Description.IsUnknown() {
+			planned[i].Description = current[planned[i].URL]
+		}
+	}
+	resp.Diagnostics.Append(r.setRepos(ctx, planned)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	setRepoDescriptions(plan.Repos, planned)
 	plan.ID = state.ID
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
@@ -286,4 +340,12 @@ func toClientRepos(repos []repoModel) []client.WorkspaceRepo {
 		})
 	}
 	return result
+}
+
+// setRepoDescriptions stores in repos the descriptions written, which fills
+// the ones the plan left unknown.
+func setRepoDescriptions(repos []repoModel, written []client.WorkspaceRepo) {
+	for i := range repos {
+		repos[i].Description = types.StringValue(written[i].Description)
+	}
 }

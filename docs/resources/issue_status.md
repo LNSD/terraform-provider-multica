@@ -32,9 +32,9 @@ resource "multica_issue_status" "human_review" {
 
 ### Optional
 
-- `color` (String) Color as lower-case hex. Defaults to `#3b82f6`.
-- `description` (String) Free-text summary, at most 256 characters.
-- `icon` (String) Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. Unset or `""` shows the category's default shape.
+- `color` (String) Color as lower-case hex. Created as `#3b82f6` when unset. Left unset, Terraform does not manage it afterwards and a change made in Multica is kept.
+- `description` (String) Free-text summary, at most 256 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
+- `icon` (String) Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. `""` shows the category's default shape. Left unset, it is created with the default shape, then Terraform does not manage it and a change made in Multica is kept.
 
 ### Read-Only
 

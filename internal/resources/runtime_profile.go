@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -93,10 +92,10 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 				},
 			},
 			"description": schema.StringAttribute{
-				Description: "Free-text summary.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description:   "Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"fixed_args": schema.ListAttribute{
 				Description: "Arguments every agent on the runtime inherits. Each must be non-empty, and Multica refuses ones that look like credentials. " +
@@ -161,14 +160,13 @@ func (r *runtimeProfileResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	description := plan.Description.ValueString()
 	enabled := plan.Enabled.ValueBool()
 	request := client.CreateRuntimeProfileRequest{
 		DaemonID:    client.DaemonID(plan.DaemonID.ValueString()),
 		DisplayName: plan.DisplayName.ValueString(),
 		RuntimeType: plan.RuntimeType.ValueString(),
 		CommandName: plan.CommandName.ValueString(),
-		Description: &description,
+		Description: config.Description.ValueStringPointer(),
 		FixedArgs:   fixedArgs,
 		Enabled:     &enabled,
 	}
@@ -223,12 +221,12 @@ func (r *runtimeProfileResource) Update(ctx context.Context, req resource.Update
 
 	displayName := plan.DisplayName.ValueString()
 	commandName := plan.CommandName.ValueString()
-	description := plan.Description.ValueString()
 	enabled := plan.Enabled.ValueBool()
+	// Left unset, the description is not sent and the server keeps it.
 	request := client.UpdateRuntimeProfileRequest{
 		DisplayName: &displayName,
 		CommandName: &commandName,
-		Description: &description,
+		Description: config.Description.ValueStringPointer(),
 		Enabled:     &enabled,
 	}
 	// Left unset, the field is not sent and the server keeps its arguments.

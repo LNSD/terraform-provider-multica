@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -90,22 +89,24 @@ func (r *issueStatusResource) Schema(_ context.Context, _ resource.SchemaRequest
 				},
 			},
 			"description": schema.StringAttribute{
-				Description: "Free-text summary, at most 256 characters.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description:   "Free-text summary, at most 256 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"color": schema.StringAttribute{
-				Description: "Color as lower-case hex. Defaults to `" + issueStatusDefaultColor + "`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(issueStatusDefaultColor),
+				Description: "Color as lower-case hex. Created as `" + issueStatusDefaultColor + "` when unset. " +
+					"Left unset, Terraform does not manage it afterwards and a change made in Multica is kept.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"icon": schema.StringAttribute{
-				Description: "Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. Unset or `\"\"` shows the category's default shape.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description: "Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. `\"\"` shows the category's default shape. " +
+					"Left unset, it is created with the default shape, then Terraform does not manage it and a change made in Multica is kept.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}
@@ -196,8 +197,11 @@ func (r *issueStatusResource) Create(ctx context.Context, req resource.CreateReq
 		Name:        plan.Name.ValueString(),
 		Description: plan.Description.ValueString(),
 		Category:    client.IssueStatusCategory(plan.Category.ValueString()),
-		Color:       plan.Color.ValueString(),
+		Color:       issueStatusDefaultColor,
 		Icon:        client.IssueStatusIcon(plan.Icon.ValueString()),
+	}
+	if isKnown(plan.Color) {
+		request.Color = plan.Color.ValueString()
 	}
 	status, err := r.client.IssueStatuses.Create(ctx, request)
 	if err != nil {
@@ -249,22 +253,22 @@ func (r *issueStatusResource) Read(ctx context.Context, req resource.ReadRequest
 }
 
 func (r *issueStatusResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state issueStatusModel
+	var plan, state, config issueStatusModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	name := plan.Name.ValueString()
-	description := plan.Description.ValueString()
-	color := plan.Color.ValueString()
-	icon := client.IssueStatusIcon(plan.Icon.ValueString())
+	// Left unset, description, color and icon are not sent and the server
+	// keeps what the UI set.
 	request := client.UpdateIssueStatusRequest{
 		Name:        &name,
-		Description: &description,
-		Color:       &color,
-		Icon:        &icon,
+		Description: config.Description.ValueStringPointer(),
+		Color:       config.Color.ValueStringPointer(),
+		Icon:        (*client.IssueStatusIcon)(config.Icon.ValueStringPointer()),
 	}
 
 	id := client.IssueStatusID(state.ID.ValueString())

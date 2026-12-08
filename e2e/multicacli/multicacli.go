@@ -190,7 +190,15 @@ func (c *CLI) QuickActionGet(ctx context.Context, id string) (QuickAction, error
 	return action, err
 }
 
-// runJSON runs the CLI with args and decodes its stdout into out. A failure
+// Run runs the CLI with args and decodes its JSON output into out, or
+// discards the output when out is nil. Tests use it to change an object
+// the way a user would outside Terraform.
+func (c *CLI) Run(ctx context.Context, out any, args ...string) error {
+	return c.runJSON(ctx, out, args...)
+}
+
+// runJSON runs the CLI with args and decodes its stdout into out, unless out
+// is nil. A failure
 // names the command and carries the CLI's stderr, so a test log shows what
 // was run and what the CLI said.
 func (c *CLI) runJSON(ctx context.Context, out any, args ...string) error {
@@ -215,6 +223,9 @@ func (c *CLI) runJSON(ctx context.Context, out any, args ...string) error {
 			err = ErrNotFound
 		}
 		return fmt.Errorf("%s: %w; stderr: %s", command, err, strings.TrimSpace(stderr.String()))
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.Unmarshal(stdout.Bytes(), out); err != nil {
 		return fmt.Errorf("%s: decoding output: %w; stderr: %s", command, err, strings.TrimSpace(stderr.String()))
