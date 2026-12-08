@@ -71,7 +71,7 @@ func (r *autopilotResource) Metadata(_ context.Context, req resource.MetadataReq
 func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "An autopilot in the Multica workspace: work an agent or squad does on its triggers. " +
-			"Triggers are not managed by this resource. Destroying the resource archives the autopilot, which keeps its run history.",
+			"Its triggers are managed by `multica_autopilot_trigger`. Destroying the resource archives the autopilot, which keeps its run history.",
 		Attributes: map[string]schema.Attribute{
 			"deletion_protection": deletionProtectionAttribute("autopilot"),
 			"id": schema.StringAttribute{

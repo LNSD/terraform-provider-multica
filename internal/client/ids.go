@@ -72,3 +72,6 @@ type QuickActionID string
 // ProjectResourceID identifies a resource attached to a project, such as a
 // repository.
 type ProjectResourceID string
+
+// AutopilotTriggerID identifies a trigger of an autopilot.
+type AutopilotTriggerID string

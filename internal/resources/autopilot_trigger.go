@@ -1,0 +1,579 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/list"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// webhookProviders are the webhook providers the server accepts.
+// Upstream: isAllowedWebhookProvider in
+// server/internal/handler/autopilot_webhook.go.
+var webhookProviders = []string{"generic", "github"}
+
+var (
+	_ resource.ResourceWithConfigure      = &autopilotTriggerResource{}
+	_ resource.ResourceWithImportState    = &autopilotTriggerResource{}
+	_ resource.ResourceWithIdentity       = &autopilotTriggerResource{}
+	_ resource.ResourceWithValidateConfig = &autopilotTriggerResource{}
+)
+
+// NewAutopilotTriggerResource returns the multica_autopilot_trigger resource.
+func NewAutopilotTriggerResource() resource.Resource {
+	return &autopilotTriggerResource{}
+}
+
+// NewAutopilotTriggerListResource returns the multica_autopilot_trigger list
+// resource, which finds the workspace's objects for `terraform query`.
+func NewAutopilotTriggerListResource() list.ListResource {
+	return newListResource(&autopilotTriggerResource{}, listAutopilotTriggers)
+}
+
+// autopilotTriggerResource manages one trigger of an autopilot.
+type autopilotTriggerResource struct {
+	client *client.Client
+}
+
+// autopilotTriggerModel maps the multica_autopilot_trigger schema.
+type autopilotTriggerModel struct {
+	ID             types.String `tfsdk:"id"`
+	AutopilotID    types.String `tfsdk:"autopilot_id"`
+	Kind           types.String `tfsdk:"kind"`
+	CronExpression types.String `tfsdk:"cron_expression"`
+	Timezone       types.String `tfsdk:"timezone"`
+	Label          types.String `tfsdk:"label"`
+	ProviderName   types.String `tfsdk:"provider_name"`
+	EventFilters   types.List   `tfsdk:"event_filters"`
+	Enabled        types.Bool   `tfsdk:"enabled"`
+	WebhookPath    types.String `tfsdk:"webhook_path"`
+	WebhookURL     types.String `tfsdk:"webhook_url"`
+}
+
+// eventFilterType is the object type of an event_filters element.
+var eventFilterType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"event":   types.StringType,
+	"actions": types.ListType{ElemType: types.StringType},
+}}
+
+// eventFilterModel maps an event_filters element.
+type eventFilterModel struct {
+	Event   types.String `tfsdk:"event"`
+	Actions types.List   `tfsdk:"actions"`
+}
+
+// autopilotTriggerIdentity is the identity of a trigger: the autopilot and
+// the trigger's own ID.
+type autopilotTriggerIdentity struct {
+	AutopilotID types.String `tfsdk:"autopilot_id"`
+	ID          types.String `tfsdk:"id"`
+}
+
+func (r *autopilotTriggerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_autopilot_trigger"
+}
+
+func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "What fires an autopilot: a cron schedule, or a webhook that an outside service calls. " +
+			"The webhook's signing secret is not managed. Destroying the resource deletes the trigger; the autopilot's run history is kept.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description:   "UUID of the trigger.",
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"autopilot_id": schema.StringAttribute{
+				Description:   "UUID of the autopilot the trigger fires. Changing it replaces the trigger.",
+				Required:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			},
+			"kind": schema.StringAttribute{
+				MarkdownDescription: "`schedule` or `webhook`. Changing it replaces the trigger.",
+				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			},
+			"cron_expression": schema.StringAttribute{
+				MarkdownDescription: "Five-field cron schedule, such as `0 9 * * 1-5`. Required for a `schedule` trigger, not allowed on a `webhook` one.",
+				Optional:            true,
+			},
+			"timezone": schema.StringAttribute{
+				MarkdownDescription: "IANA time zone of the schedule, such as `Europe/Madrid`. Left unset, UTC. Only for a `schedule` trigger.",
+				Optional:            true,
+			},
+			"label": schema.StringAttribute{
+				Description: "Display name. Left unset, the trigger has none.",
+				Optional:    true,
+			},
+			"provider_name": schema.StringAttribute{
+				MarkdownDescription: "Who calls a `webhook` trigger: `generic` (the default; the URL is the credential) or `github` (signed deliveries, deduplicated by delivery ID). " +
+					"Not allowed on a `schedule` trigger. Changing it replaces the trigger.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplaceIfConfigured(),
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"event_filters": schema.ListNestedAttribute{
+				MarkdownDescription: "Events a `webhook` trigger accepts; any event when there are none. " +
+					"Left unset, the filters on the server are not managed; `[]` removes them. Not allowed on a `schedule` trigger. " +
+					"Payload conditions set outside Terraform are not shown, and are lost when the filters are changed here.",
+				Optional: true,
+				Computed: true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"event": schema.StringAttribute{
+							MarkdownDescription: "Event name, such as GitHub's `pull_request`.",
+							Required:            true,
+						},
+						"actions": schema.ListAttribute{
+							MarkdownDescription: "Actions of the event to accept, such as `opened`. Left unset, every action.",
+							ElementType:         types.StringType,
+							Optional:            true,
+						},
+					},
+				},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+			},
+			"enabled": schema.BoolAttribute{
+				MarkdownDescription: "Whether the trigger fires. Defaults to `true`.",
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(true),
+			},
+			"webhook_path": schema.StringAttribute{
+				MarkdownDescription: "Path a `webhook` trigger listens on, under the server's URL. It holds the trigger's token: anyone who has it can fire the autopilot.",
+				Computed:            true,
+				Sensitive:           true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"webhook_url": schema.StringAttribute{
+				MarkdownDescription: "Full URL of a `webhook` trigger, to give to the calling service. Null when the server has no public URL configured; use `webhook_path` then. It holds the trigger's token.",
+				Computed:            true,
+				Sensitive:           true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+		},
+	}
+}
+
+func (r *autopilotTriggerResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = identityschema.Schema{
+		Attributes: map[string]identityschema.Attribute{
+			"autopilot_id": identityschema.StringAttribute{
+				RequiredForImport: true,
+				Description:       "The UUID of the autopilot.",
+			},
+			"id": identityschema.StringAttribute{
+				RequiredForImport: true,
+				Description:       "The UUID of the trigger.",
+			},
+		},
+	}
+}
+
+func (r *autopilotTriggerResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *autopilotTriggerResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config autopilotTriggerModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	validateTriggerStrings(config, &resp.Diagnostics)
+	checkOneOf(config.ProviderName, "provider_name", webhookProviders, "", &resp.Diagnostics)
+	validateEventFilters(ctx, config.EventFilters, &resp.Diagnostics)
+	validateTriggerKind(config, &resp.Diagnostics)
+}
+
+// namedValue is an attribute value with its name, for checks that run over
+// several attributes in schema order.
+type namedValue struct {
+	attribute string
+	value     attr.Value
+}
+
+// validateTriggerStrings rejects an empty label, time zone or cron
+// expression, which the server stores as given and returns, so "" would
+// differ from unset on every plan; and a time zone that is not IANA.
+func validateTriggerStrings(config autopilotTriggerModel, diags *diag.Diagnostics) {
+	for _, field := range []struct {
+		attribute string
+		value     types.String
+	}{
+		{"cron_expression", config.CronExpression},
+		{"timezone", config.Timezone},
+		{"label", config.Label},
+	} {
+		if isKnown(field.value) && strings.TrimSpace(field.value.ValueString()) == "" {
+			diags.AddAttributeError(path.Root(field.attribute), "Empty "+field.attribute,
+				fmt.Sprintf("The %s must not be empty. Leave it unset instead.", field.attribute))
+		}
+	}
+	if isKnown(config.Timezone) && config.Timezone.ValueString() != "" {
+		if _, err := time.LoadLocation(config.Timezone.ValueString()); err != nil {
+			diags.AddAttributeError(path.Root("timezone"), "Invalid time zone",
+				fmt.Sprintf("%q is not an IANA time zone, such as Europe/Madrid.", config.Timezone.ValueString()))
+		}
+	}
+}
+
+// validateTriggerKind rejects an unknown kind, a schedule trigger without a
+// cron expression, and one kind's attributes on the other.
+func validateTriggerKind(config autopilotTriggerModel, diags *diag.Diagnostics) {
+	if !isKnown(config.Kind) {
+		return
+	}
+	var notAllowed []namedValue
+	var other string
+	switch client.AutopilotTriggerKind(config.Kind.ValueString()) {
+	case client.AutopilotTriggerSchedule:
+		if config.CronExpression.IsNull() {
+			diags.AddAttributeError(path.Root("cron_expression"), "Missing cron expression",
+				"A schedule trigger needs a cron_expression.")
+		}
+		notAllowed = []namedValue{{"provider_name", config.ProviderName}, {"event_filters", config.EventFilters}}
+		other = string(client.AutopilotTriggerWebhook)
+	case client.AutopilotTriggerWebhook:
+		notAllowed = []namedValue{{"cron_expression", config.CronExpression}, {"timezone", config.Timezone}}
+		other = string(client.AutopilotTriggerSchedule)
+	default:
+		diags.AddAttributeError(path.Root("kind"), "Invalid trigger kind",
+			fmt.Sprintf("The kind %q is not supported. Use \"schedule\" or \"webhook\".", config.Kind.ValueString()))
+		return
+	}
+	for _, field := range notAllowed {
+		if !field.value.IsNull() {
+			diags.AddAttributeError(path.Root(field.attribute), fmt.Sprintf("Attribute not allowed on a %s trigger", config.Kind.ValueString()),
+				fmt.Sprintf("%s only applies to a %[2]s trigger. Remove it, or set kind = %[2]q.", field.attribute, other))
+		}
+	}
+}
+
+// validateEventFilters rejects the event filters the server would refuse,
+// and an empty actions list, which the server returns as unset.
+func validateEventFilters(ctx context.Context, value types.List, diags *diag.Diagnostics) {
+	if !isKnown(value) {
+		return
+	}
+	var filters []eventFilterModel
+	diags.Append(value.ElementsAs(ctx, &filters, false)...)
+	for i, filter := range filters {
+		at := path.Root("event_filters").AtListIndex(i)
+		if isKnown(filter.Event) && strings.TrimSpace(filter.Event.ValueString()) == "" {
+			diags.AddAttributeError(at.AtName("event"), "Empty event", "An event filter needs an event name.")
+		}
+		if !isKnown(filter.Actions) {
+			continue
+		}
+		var actions []types.String
+		diags.Append(filter.Actions.ElementsAs(ctx, &actions, false)...)
+		if len(actions) == 0 {
+			diags.AddAttributeError(at.AtName("actions"), "Empty actions",
+				"actions must not be empty. Leave it unset to accept every action.")
+		}
+		for j, action := range actions {
+			if isKnown(action) && strings.TrimSpace(action.ValueString()) == "" {
+				diags.AddAttributeError(at.AtName("actions").AtListIndex(j), "Empty action", "An action must not be empty.")
+			}
+		}
+	}
+}
+
+func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan autopilotTriggerModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	autopilotID := client.AutopilotID(plan.AutopilotID.ValueString())
+	request := client.CreateAutopilotTriggerRequest{
+		Kind:           client.AutopilotTriggerKind(plan.Kind.ValueString()),
+		CronExpression: plan.CronExpression.ValueStringPointer(),
+		Timezone:       plan.Timezone.ValueStringPointer(),
+		Label:          plan.Label.ValueStringPointer(),
+	}
+	if isKnown(plan.ProviderName) {
+		request.Provider = plan.ProviderName.ValueStringPointer()
+	}
+	if isKnown(plan.EventFilters) {
+		filters, diags := eventFiltersToSend(ctx, plan.EventFilters)
+		resp.Diagnostics.Append(diags...)
+		request.EventFilters = filters
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	created, err := r.client.Autopilots.CreateTrigger(ctx, autopilotID, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to create autopilot trigger",
+			fmt.Sprintf("Adding a %s trigger to autopilot %q failed: %s.", request.Kind, autopilotID, err),
+		)
+		return
+	}
+
+	// applyAutopilotTrigger overwrites plan.Enabled with the server's true.
+	wantEnabled := plan.Enabled
+	resp.Diagnostics.Append(applyAutopilotTrigger(ctx, &plan, created)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(plan))...)
+	if resp.Diagnostics.HasError() || wantEnabled.ValueBool() {
+		return
+	}
+
+	// The server creates every trigger enabled.
+	disabled, err := r.client.Autopilots.UpdateTrigger(ctx, autopilotID, created.ID, client.UpdateAutopilotTriggerRequest{Enabled: new(false)})
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to disable autopilot trigger",
+			fmt.Sprintf("Trigger %q was created enabled, and disabling it failed: %s. The next apply retries.", created.ID, err),
+		)
+		return
+	}
+	resp.Diagnostics.Append(applyAutopilotTrigger(ctx, &plan, disabled)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *autopilotTriggerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state autopilotTriggerModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	autopilotID := client.AutopilotID(state.AutopilotID.ValueString())
+	id := client.AutopilotTriggerID(state.ID.ValueString())
+	// There is no endpoint for one trigger; it comes with its autopilot.
+	triggers, err := r.client.Autopilots.ListTriggers(ctx, autopilotID)
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read autopilot trigger",
+			fmt.Sprintf("Reading the triggers of autopilot %q from Multica failed: %s. Check that the token can see the autopilot.", autopilotID, err),
+		)
+		return
+	}
+	index := slices.IndexFunc(triggers, func(found client.AutopilotTrigger) bool { return found.ID == id })
+	if index < 0 {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	resp.Diagnostics.Append(applyAutopilotTrigger(ctx, &state, &triggers[index])...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(state))...)
+}
+
+func (r *autopilotTriggerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state autopilotTriggerModel
+	var configFilters types.List
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("event_filters"), &configFilters)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	autopilotID := client.AutopilotID(state.AutopilotID.ValueString())
+	id := client.AutopilotTriggerID(state.ID.ValueString())
+	// "" is how the server is told to drop a label or time zone.
+	request := client.UpdateAutopilotTriggerRequest{
+		Enabled: plan.Enabled.ValueBoolPointer(),
+		Label:   new(plan.Label.ValueString()),
+	}
+	switch client.AutopilotTriggerKind(state.Kind.ValueString()) {
+	case client.AutopilotTriggerSchedule:
+		request.CronExpression = plan.CronExpression.ValueStringPointer()
+		request.Timezone = new(plan.Timezone.ValueString())
+	case client.AutopilotTriggerWebhook:
+		// Unset filters are not managed, and sending them would drop
+		// payload conditions the provider does not model.
+		if !configFilters.IsNull() {
+			filters, diags := eventFiltersToSend(ctx, plan.EventFilters)
+			resp.Diagnostics.Append(diags...)
+			request.EventFilters = &filters
+		}
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	updated, err := r.client.Autopilots.UpdateTrigger(ctx, autopilotID, id, request)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to update autopilot trigger",
+			fmt.Sprintf("Updating trigger %q of autopilot %q failed: %s.", id, autopilotID, err),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(applyAutopilotTrigger(ctx, &plan, updated)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(plan))...)
+}
+
+func (r *autopilotTriggerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state autopilotTriggerModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	autopilotID := client.AutopilotID(state.AutopilotID.ValueString())
+	id := client.AutopilotTriggerID(state.ID.ValueString())
+	err := r.client.Autopilots.DeleteTrigger(ctx, autopilotID, id)
+	// A trigger already gone is what Delete wants.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to delete autopilot trigger",
+			fmt.Sprintf("Deleting trigger %q of autopilot %q failed: %s.", id, autopilotID, err),
+		)
+	}
+}
+
+// ImportState takes either the identity or the ID <autopilot_id>/<id>.
+func (r *autopilotTriggerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	var identity autopilotTriggerIdentity
+	if req.ID != "" {
+		autopilotID, id, ok := strings.Cut(req.ID, "/")
+		if !ok || autopilotID == "" || id == "" {
+			resp.Diagnostics.AddError(
+				"Invalid import ID",
+				fmt.Sprintf("The import ID %q is not <autopilot_id>/<id>.", req.ID),
+			)
+			return
+		}
+		identity = autopilotTriggerIdentity{AutopilotID: types.StringValue(autopilotID), ID: types.StringValue(id)}
+	} else {
+		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("autopilot_id"), identity.AutopilotID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), identity.ID)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
+}
+
+// applyAutopilotTrigger copies what the server returned into model.
+func applyAutopilotTrigger(ctx context.Context, model *autopilotTriggerModel, found *client.AutopilotTrigger) diag.Diagnostics {
+	model.ID = types.StringValue(string(found.ID))
+	model.AutopilotID = types.StringValue(string(found.AutopilotID))
+	model.Kind = types.StringValue(string(found.Kind))
+	model.CronExpression = nonEmptyString(found.CronExpression)
+	model.Timezone = nonEmptyString(found.Timezone)
+	model.Label = nonEmptyString(found.Label)
+	model.ProviderName = types.StringPointerValue(found.Provider)
+	model.Enabled = types.BoolValue(found.Enabled)
+	model.WebhookPath = types.StringPointerValue(found.WebhookPath)
+	model.WebhookURL = types.StringPointerValue(found.WebhookURL)
+	if found.Kind != client.AutopilotTriggerWebhook {
+		model.EventFilters = types.ListNull(eventFilterType)
+		return nil
+	}
+	var diags diag.Diagnostics
+	model.EventFilters, diags = eventFiltersValue(ctx, found.EventFilters)
+	return diags
+}
+
+// nonEmptyString returns value as an attribute: null when the server has
+// none or an empty one, which is what an update sends to clear it.
+func nonEmptyString(value *string) types.String {
+	if value == nil || *value == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(*value)
+}
+
+// eventFiltersValue converts the server's event filters to event_filters.
+func eventFiltersValue(ctx context.Context, found []client.WebhookEventFilter) (types.List, diag.Diagnostics) {
+	filters := make([]eventFilterModel, 0, len(found))
+	var diags diag.Diagnostics
+	for _, filter := range found {
+		actions := types.ListNull(types.StringType)
+		if len(filter.Actions) > 0 {
+			var actionDiags diag.Diagnostics
+			actions, actionDiags = types.ListValueFrom(ctx, types.StringType, filter.Actions)
+			diags.Append(actionDiags...)
+		}
+		filters = append(filters, eventFilterModel{Event: types.StringValue(filter.Event), Actions: actions})
+	}
+	value, listDiags := types.ListValueFrom(ctx, eventFilterType, filters)
+	diags.Append(listDiags...)
+	return value, diags
+}
+
+// eventFiltersToSend converts configured event filters for a request.
+func eventFiltersToSend(ctx context.Context, value types.List) ([]client.WebhookEventFilter, diag.Diagnostics) {
+	var models []eventFilterModel
+	diags := value.ElementsAs(ctx, &models, false)
+	// Empty, not nil: an update sends [] to remove every filter.
+	filters := []client.WebhookEventFilter{}
+	for _, model := range models {
+		filter := client.WebhookEventFilter{Event: model.Event.ValueString()}
+		diags.Append(model.Actions.ElementsAs(ctx, &filter.Actions, false)...)
+		filters = append(filters, filter)
+	}
+	return filters, diags
+}
+
+// autopilotTriggerIdentityOf returns the identity of the trigger model names.
+func autopilotTriggerIdentityOf(model autopilotTriggerModel) autopilotTriggerIdentity {
+	return autopilotTriggerIdentity{AutopilotID: model.AutopilotID, ID: model.ID}
+}
+
+// listAutopilotTriggers is the lister of multica_autopilot_trigger.
+func listAutopilotTriggers(ctx context.Context, c *client.Client) ([]listedObject, error) {
+	autopilots, err := c.Autopilots.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var objects []listedObject
+	for _, autopilot := range autopilots {
+		if autopilot.Status == client.AutopilotArchived {
+			continue
+		}
+		triggers, err := c.Autopilots.ListTriggers(ctx, autopilot.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, found := range triggers {
+			name := string(found.Kind)
+			if found.Label != nil && *found.Label != "" {
+				name = *found.Label
+			}
+			objects = append(objects, listedObject{
+				identity:    autopilotTriggerIdentity{AutopilotID: types.StringValue(string(autopilot.ID)), ID: types.StringValue(string(found.ID))},
+				displayName: autopilot.Title + " / " + name,
+			})
+		}
+	}
+	return objects, nil
+}
