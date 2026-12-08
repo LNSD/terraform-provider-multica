@@ -111,6 +111,42 @@ func (c *CLI) SquadGet(ctx context.Context, id string) (Squad, error) {
 	return squad, err
 }
 
+// Agent is the JSON the CLI prints for `multica agent get`. AvatarURL is nil
+// when the server has no avatar.
+type Agent struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Description   string  `json:"description"`
+	Instructions  string  `json:"instructions"`
+	AvatarURL     *string `json:"avatar_url"`
+	Model         string  `json:"model"`
+	ThinkingLevel string  `json:"thinking_level"`
+}
+
+// AgentGet runs `multica agent get <id>`.
+func (c *CLI) AgentGet(ctx context.Context, id string) (Agent, error) {
+	var agent Agent
+	err := c.runJSON(ctx, &agent, "agent", "get", id, "--output", "json")
+	return agent, err
+}
+
+// AgentUpdate runs `multica agent update <id>` with flags, such as
+// "--model", "m".
+func (c *CLI) AgentUpdate(ctx context.Context, id string, flags ...string) (Agent, error) {
+	var agent Agent
+	args := append([]string{"agent", "update", id, "--output", "json"}, flags...)
+	err := c.runJSON(ctx, &agent, args...)
+	return agent, err
+}
+
+// AgentAvatar runs `multica agent avatar <id> --file <file>`, which uploads
+// file as the agent's picture.
+func (c *CLI) AgentAvatar(ctx context.Context, id, file string) (Agent, error) {
+	var agent Agent
+	err := c.runJSON(ctx, &agent, "agent", "avatar", id, "--file", file, "--output", "json")
+	return agent, err
+}
+
 // IssueView is the JSON the CLI prints for `multica view get`. ScopeID and
 // ScopeVariant are nil when the server has no value.
 type IssueView struct {
@@ -159,6 +195,9 @@ func (c *CLI) QuickActionGet(ctx context.Context, id string) (QuickAction, error
 // was run and what the CLI said.
 func (c *CLI) runJSON(ctx context.Context, out any, args ...string) error {
 	cmd := exec.CommandContext(ctx, c.Path, args...)
+	// Run from Home too: the CLI refuses writes from inside a Multica agent's
+	// working directory, where this suite may run.
+	cmd.Dir = c.Home
 	cmd.Env = []string{
 		"HOME=" + c.Home,
 		"MULTICA_SERVER_URL=" + c.ServerURL,
