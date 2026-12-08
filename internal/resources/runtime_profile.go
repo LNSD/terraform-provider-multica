@@ -9,7 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -108,10 +108,11 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 				},
 			},
 			"enabled": schema.BoolAttribute{
-				Description: "Whether the daemon registers the runtime. Defaults to `true`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     booldefault.StaticBool(true),
+				Description: "Whether the daemon registers the runtime. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; `true` or `false` sets it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"protocol_family": schema.StringAttribute{
 				Description: "Protocol the runtime speaks, which follows from `runtime_type`.",
@@ -160,7 +161,7 @@ func (r *runtimeProfileResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	enabled := plan.Enabled.ValueBool()
+	// Left unset, enabled is not sent and the server sets it.
 	request := client.CreateRuntimeProfileRequest{
 		DaemonID:    client.DaemonID(plan.DaemonID.ValueString()),
 		DisplayName: plan.DisplayName.ValueString(),
@@ -168,7 +169,7 @@ func (r *runtimeProfileResource) Create(ctx context.Context, req resource.Create
 		CommandName: plan.CommandName.ValueString(),
 		Description: config.Description.ValueStringPointer(),
 		FixedArgs:   fixedArgs,
-		Enabled:     &enabled,
+		Enabled:     config.Enabled.ValueBoolPointer(),
 	}
 	profile, err := r.client.RuntimeProfiles.Create(ctx, request)
 	if err != nil {
@@ -221,13 +222,12 @@ func (r *runtimeProfileResource) Update(ctx context.Context, req resource.Update
 
 	displayName := plan.DisplayName.ValueString()
 	commandName := plan.CommandName.ValueString()
-	enabled := plan.Enabled.ValueBool()
-	// Left unset, the description is not sent and the server keeps it.
+	// Left unset, the description and enabled are not sent and the server keeps them.
 	request := client.UpdateRuntimeProfileRequest{
 		DisplayName: &displayName,
 		CommandName: &commandName,
 		Description: config.Description.ValueStringPointer(),
-		Enabled:     &enabled,
+		Enabled:     config.Enabled.ValueBoolPointer(),
 	}
 	// Left unset, the field is not sent and the server keeps its arguments.
 	if !config.FixedArgs.IsNull() {

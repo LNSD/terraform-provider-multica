@@ -10,7 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -83,10 +83,11 @@ func (r *agentMCPServerResource) Schema(_ context.Context, _ resource.SchemaRequ
 				},
 			},
 			"enabled": schema.BoolAttribute{
-				Description: "Whether the agent gets the server on its runs. A disabled assignment stays in place. Defaults to `true`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     booldefault.StaticBool(true),
+				Description: "Whether the agent gets the server on its runs. A disabled assignment stays in place. " +
+					"Left unset, Terraform does not manage it, so a toggle made in Multica is kept; a new assignment then starts as the server sets it. `true` or `false` sets it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}
@@ -114,6 +115,12 @@ func (r *agentMCPServerResource) Configure(_ context.Context, req resource.Confi
 func (r *agentMCPServerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan agentMCPServerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	var config agentMCPServerModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -150,14 +157,15 @@ func (r *agentMCPServerResource) Create(ctx context.Context, req resource.Create
 	}
 	// Save the assignment before changing its toggle, so a failed toggle
 	// leaves it in state rather than unmanaged on the agent.
-	want := plan.Enabled
 	plan.Enabled = types.BoolValue(enabled)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, agentMCPServerIdentityOf(plan))...)
-	if resp.Diagnostics.HasError() || enabled == want.ValueBool() {
+	// The toggle is not written when saving failed, when enabled is unset
+	// (the server's value stays), or when it already matches.
+	if resp.Diagnostics.HasError() || config.Enabled.IsNull() || enabled == config.Enabled.ValueBool() {
 		return
 	}
-	if err := r.client.MCPServers.SetEnabled(ctx, agentID, serverID, want.ValueBool()); err != nil {
+	if err := r.client.MCPServers.SetEnabled(ctx, agentID, serverID, config.Enabled.ValueBool()); err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to set MCP server assignment",
 			fmt.Sprintf("Setting MCP server %q of agent %q enabled failed: %s.", serverID, agentID, err),
@@ -165,7 +173,7 @@ func (r *agentMCPServerResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	plan.Enabled = want
+	plan.Enabled = config.Enabled
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, agentMCPServerIdentityOf(plan))...)
 }
@@ -203,14 +211,22 @@ func (r *agentMCPServerResource) Update(ctx context.Context, req resource.Update
 		return
 	}
 
-	// Only enabled changes in place.
-	agentID, serverID := agentMCPServerIDs(plan)
-	if err := r.client.MCPServers.SetEnabled(ctx, agentID, serverID, plan.Enabled.ValueBool()); err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to set MCP server assignment",
-			fmt.Sprintf("Setting MCP server %q of agent %q enabled failed: %s.", serverID, agentID, err),
-		)
+	// Only enabled changes in place, and only when the configuration sets it.
+	var config agentMCPServerModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	agentID, serverID := agentMCPServerIDs(plan)
+	if !config.Enabled.IsNull() {
+		if err := r.client.MCPServers.SetEnabled(ctx, agentID, serverID, config.Enabled.ValueBool()); err != nil {
+			resp.Diagnostics.AddError(
+				"Unable to set MCP server assignment",
+				fmt.Sprintf("Setting MCP server %q of agent %q enabled failed: %s.", serverID, agentID, err),
+			)
+			return
+		}
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

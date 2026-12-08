@@ -49,10 +49,13 @@ func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) 
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := fmt.Sprintf("tf-acc-agent-mcp-%d", os.Getpid())
+	var agentID, serverID string
 	steps := []resource.TestStep{
 		{
 			Config: agentMCPServerConfig(runtimeID, name, "null"),
 			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("agent_id"), captureString{into: &agentID}),
+				statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("server_id"), captureString{into: &serverID}),
 				statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)),
 			},
 		},
@@ -66,6 +69,17 @@ func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) 
 			Config: agentMCPServerConfig(runtimeID, name, "true"),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)),
+			},
+		},
+		{
+			// Disable the assignment in Multica, as the UI does; an apply
+			// with enabled unset keeps it disabled.
+			Config: agentMCPServerConfig(runtimeID, name, "null"),
+			PreConfig: func() {
+				setMCPServerAssignmentEnabled(t, agentID, serverID, false)
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)),
 			},
 		},
 		{
@@ -333,4 +347,17 @@ func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 
 	//* Then
 	// resource.Test has run the query checks and failed t on a mismatch.
+}
+
+// setMCPServerAssignmentEnabled toggles the agent's MCP server assignment,
+// set outside Terraform as a user would in the UI.
+func setMCPServerAssignmentEnabled(t *testing.T, agentID, serverID string, enabled bool) {
+	t.Helper()
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		t.Fatalf("acceptanceClient() error = %v", err)
+	}
+	if err := multicaClient.MCPServers.SetEnabled(t.Context(), client.AgentID(agentID), client.MCPServerID(serverID), enabled); err != nil {
+		t.Fatalf("MCPServers.SetEnabled() error = %v", err)
+	}
 }

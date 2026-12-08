@@ -84,8 +84,8 @@ resource "multica_runtime_profile" "test" {
 			ImportStateKind: resource.ImportBlockWithResourceIdentity,
 		},
 		{
-			// Removing enabled resets it; left unset, description and
-			// fixed_args keep what the server holds.
+			// Removing enabled leaves it as it is; left unset, description,
+			// fixed_args and enabled keep what the server holds.
 			Config: runtimeProfileMachine + fmt.Sprintf(`
 resource "multica_runtime_profile" "test" {
   display_name = %q
@@ -97,7 +97,56 @@ resource "multica_runtime_profile" "test" {
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
 				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(2)),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)),
+			},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's state checks and CheckDestroy, and failed t
+	// on a mismatch.
+}
+
+func TestAccRuntimeProfile_UnsetEnabled_KeepsChangeMadeInMultica(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := fmt.Sprintf("tf-acc-profile-enabled-%d", os.Getpid())
+	config := runtimeProfileMachine + fmt.Sprintf(`
+resource "multica_runtime_profile" "test" {
+  display_name = %q
+  runtime_type = "claude"
+  command_name = "claude"
+  daemon_id    = data.multica_runtime.machine.daemon_id
+}
+`, name)
+	var id string
+	steps := []resource.TestStep{
+		{
+			Config: config,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("id"), captureString{into: &id}),
 				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)),
+			},
+		},
+		{
+			// Disable the profile in Multica, as the UI does; an apply with
+			// enabled unset keeps it disabled.
+			Config: config,
+			PreConfig: func() {
+				disabled := false
+				if _, err := runtimeProfilesClient(t).Update(t.Context(), client.RuntimeProfileID(id), client.UpdateRuntimeProfileRequest{Enabled: &disabled}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)),
 			},
 		},
 	}
