@@ -1,0 +1,218 @@
+package resources_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// seededSettings holds keys the resource does not manage: one it does not
+// know and one another endpoint writes.
+var seededSettings = client.WorkspaceSettings{
+	"tf_acc_unknown":           json.RawMessage(`{"kept":[1,2]}`),
+	"system_wakeup_child_done": json.RawMessage(`true`),
+}
+
+func workspaceSettingsFullConfig(issuePrefix, agentContext string) string {
+	return fmt.Sprintf(`
+resource "multica_workspace_settings" "test" {
+  name                         = "tf-acc workspace"
+  description                  = ""
+  context                      = %q
+  issue_prefix                 = %q
+  github_enabled               = false
+  github_pr_sidebar_enabled    = true
+  github_auto_link_prs_enabled = false
+  co_authored_by_enabled       = false
+  pr_merge_status              = "none"
+}
+`, agentContext, issuePrefix)
+}
+
+// setWorkspaceSettingsDocument replaces the workspace's settings document.
+func setWorkspaceSettingsDocument(t *testing.T, settings client.WorkspaceSettings) {
+	t.Helper()
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := multicaClient.Workspaces.Update(context.Background(), client.WorkspaceUpdate{Settings: settings}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkWorkspaceStored fails unless the workspace holds issuePrefix and the
+// settings document holds every key in want, byte for byte as JSON values.
+func checkWorkspaceStored(issuePrefix string, want client.WorkspaceSettings) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		multicaClient, err := acceptanceClient()
+		if err != nil {
+			return err
+		}
+		workspace, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
+		if err != nil {
+			return err
+		}
+		if workspace.IssuePrefix != issuePrefix {
+			return fmt.Errorf("issue prefix is %q, want %q", workspace.IssuePrefix, issuePrefix)
+		}
+		for key, value := range want {
+			if !jsonEqual(workspace.Settings[key], value) {
+				return fmt.Errorf("settings key %q is %s, want %s", key, workspace.Settings[key], value)
+			}
+		}
+		return nil
+	}
+}
+
+func jsonEqual(a, b json.RawMessage) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	ja, _ := json.Marshal(x)
+	jb, _ := json.Marshal(y)
+	return string(ja) == string(jb)
+}
+
+// The test renames the workspace, changes its issue prefix and replaces its
+// settings document, and restores them at the end, so run it only against a
+// disposable workspace.
+func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	// The original values are read before resource.Test, which would skip.
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests need TF_ACC")
+	}
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		description, agentContext := "", ""
+		if original.Description != nil {
+			description = *original.Description
+		}
+		if original.Context != nil {
+			agentContext = *original.Context
+		}
+		restore := client.WorkspaceUpdate{
+			Name: &original.Name, Description: &description, Context: &agentContext,
+			IssuePrefix: &original.IssuePrefix, Settings: original.Settings,
+		}
+		if _, err := multicaClient.Workspaces.Update(context.Background(), restore); err != nil {
+			t.Errorf("restore workspace: %s", err)
+		}
+	})
+	// A heredoc or file() ends in a newline, and CRLF must survive too.
+	agentContext := "Answer in English.\r\nKeep PRs small.\n"
+	resourceName := "multica_workspace_settings.test"
+	steps := []resource.TestStep{
+		// An empty settings document: both imports plan no change.
+		{
+			PreConfig: func() { setWorkspaceSettingsDocument(t, client.WorkspaceSettings{}) },
+			Config:    `resource "multica_workspace_settings" "test" {}`,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("co_authored_by_enabled"), knownvalue.Bool(true)),
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
+			},
+		},
+		{
+			ResourceName:      resourceName,
+			ImportState:       true,
+			ImportStateVerify: true,
+		},
+		{
+			ResourceName:    resourceName,
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
+			// One settings attribute: every other key is carried through.
+			PreConfig: func() { setWorkspaceSettingsDocument(t, seededSettings) },
+			Config: `resource "multica_workspace_settings" "test" {
+  github_pr_sidebar_enabled = false
+}`,
+			Check: checkWorkspaceStored(original.IssuePrefix, client.WorkspaceSettings{
+				"tf_acc_unknown":            seededSettings["tf_acc_unknown"],
+				"system_wakeup_child_done":  seededSettings["system_wakeup_child_done"],
+				"github_pr_sidebar_enabled": json.RawMessage(`false`),
+			}),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv("MULTICA_WORKSPACE"))),
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("name"), knownvalue.StringExact(original.Name)),
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_enabled"), knownvalue.Bool(true)),
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
+			},
+		},
+		{
+			// A second apply plans nothing, so it sends no request.
+			Config: `resource "multica_workspace_settings" "test" {
+  github_pr_sidebar_enabled = false
+}`,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+		},
+		{
+			Config: workspaceSettingsFullConfig("TFACC", agentContext),
+			Check: checkWorkspaceStored("TFACC", client.WorkspaceSettings{
+				"tf_acc_unknown":  seededSettings["tf_acc_unknown"],
+				"github_enabled":  json.RawMessage(`false`),
+				"pr_merge_status": json.RawMessage(`"none"`),
+			}),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("description"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("context"), knownvalue.StringExact(agentContext)),
+				// The master switch off does not hide the stored sidebar value.
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_pr_sidebar_enabled"), knownvalue.Bool(true)),
+			},
+		},
+		{
+			Config:           workspaceSettingsFullConfig("TFACC", agentContext),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+		},
+		// Every managed key is set: both imports plan no change.
+		{
+			ResourceName:      resourceName,
+			ImportState:       true,
+			ImportStateVerify: true,
+		},
+		{
+			ResourceName:    resourceName,
+			ImportState:     true,
+			ImportStateKind: resource.ImportBlockWithResourceIdentity,
+		},
+		{
+			// The prefix set back restores the original keys.
+			Config: workspaceSettingsFullConfig(original.IssuePrefix, agentContext),
+			Check:  checkWorkspaceStored(original.IssuePrefix, nil),
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		// Destroy changes nothing, so the workspace keeps the last prefix.
+		CheckDestroy: checkWorkspaceStored(original.IssuePrefix, nil),
+		Steps:        steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's state checks and CheckDestroy, and failed t
+	// on a mismatch.
+}

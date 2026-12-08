@@ -29,7 +29,14 @@ type workspaceModel struct {
 	Name        types.String `tfsdk:"name"`
 	Slug        types.String `tfsdk:"slug"`
 	Description types.String `tfsdk:"description"`
+	Context     types.String `tfsdk:"context"`
 	IssuePrefix types.String `tfsdk:"issue_prefix"`
+
+	GitHubEnabled            types.Bool   `tfsdk:"github_enabled"`
+	GitHubPRSidebarEnabled   types.Bool   `tfsdk:"github_pr_sidebar_enabled"`
+	GitHubAutoLinkPRsEnabled types.Bool   `tfsdk:"github_auto_link_prs_enabled"`
+	CoAuthoredByEnabled      types.Bool   `tfsdk:"co_authored_by_enabled"`
+	PRMergeStatus            types.String `tfsdk:"pr_merge_status"`
 }
 
 func (d *workspaceDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -40,11 +47,17 @@ func (d *workspaceDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "Reads the workspace the provider manages (the provider's `workspace` setting).",
 		Attributes: map[string]schema.Attribute{
-			"id":           schema.StringAttribute{Description: "UUID of the workspace.", Computed: true},
-			"name":         schema.StringAttribute{Description: "Display name.", Computed: true},
-			"slug":         schema.StringAttribute{Description: "URL name of the workspace.", Computed: true},
-			"description":  schema.StringAttribute{Description: "Free-text summary. Empty when unset.", Computed: true},
-			"issue_prefix": schema.StringAttribute{Description: "Prefix of every issue key, as `GAIA` in `GAIA-5`.", Computed: true},
+			"id":                           schema.StringAttribute{Description: "UUID of the workspace.", Computed: true},
+			"name":                         schema.StringAttribute{Description: "Display name.", Computed: true},
+			"slug":                         schema.StringAttribute{Description: "URL name of the workspace.", Computed: true},
+			"description":                  schema.StringAttribute{Description: "Free-text summary. Empty when unset.", Computed: true},
+			"context":                      schema.StringAttribute{Description: "Text every agent in the workspace receives with its instructions. Empty when unset.", Computed: true},
+			"issue_prefix":                 schema.StringAttribute{Description: "Prefix of every issue key, as `GAIA` in `GAIA-5`.", Computed: true},
+			"github_enabled":               schema.BoolAttribute{Description: "GitHub master switch. When `false`, the other GitHub switches have no effect, but they keep the values shown here.", Computed: true},
+			"github_pr_sidebar_enabled":    schema.BoolAttribute{Description: "Whether issues show their linked pull requests.", Computed: true},
+			"github_auto_link_prs_enabled": schema.BoolAttribute{Description: "Whether a pull request is linked to the issues it names.", Computed: true},
+			"co_authored_by_enabled":       schema.BoolAttribute{Description: "Whether agents' commits get a `Co-authored-by` trailer.", Computed: true},
+			"pr_merge_status":              schema.StringAttribute{Description: "Key of the status an issue moves to when every linked pull request is merged, or `none`.", Computed: true},
 		},
 	}
 }
@@ -69,7 +82,14 @@ func (d *workspaceDataSource) Read(ctx context.Context, _ datasource.ReadRequest
 		Name:        types.StringValue(workspace.Name),
 		Slug:        types.StringValue(workspace.Slug),
 		Description: types.StringValue(stringOrEmpty(workspace.Description)),
+		Context:     types.StringValue(stringOrEmpty(workspace.Context)),
 		IssuePrefix: types.StringValue(workspace.IssuePrefix),
+
+		GitHubEnabled:            types.BoolValue(workspace.Settings.Flag(client.SettingGitHubEnabled)),
+		GitHubPRSidebarEnabled:   types.BoolValue(workspace.Settings.Flag(client.SettingGitHubPRSidebarEnabled)),
+		GitHubAutoLinkPRsEnabled: types.BoolValue(workspace.Settings.Flag(client.SettingGitHubAutoLinkPRsEnabled)),
+		CoAuthoredByEnabled:      types.BoolValue(workspace.Settings.Flag(client.SettingCoAuthoredByEnabled)),
+		PRMergeStatus:            types.StringValue(workspace.Settings.PRMergeStatus()),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
