@@ -67,6 +67,8 @@ type Client struct {
 	Runtimes *RuntimesService
 	// Skills is the /api/skills endpoints (skills.go).
 	Skills *SkillsService
+	// SystemWakeups is the /api/system-wakeups endpoints (system_wakeups.go).
+	SystemWakeups *SystemWakeupsService
 	// Squads is the /api/squads endpoints (squads.go).
 	Squads *SquadsService
 	// Workspaces is the /api/workspaces endpoints (workspaces.go).
@@ -145,6 +147,7 @@ func New(config Config) (*Client, error) {
 	client.MCPServers = &MCPServersService{client: client}
 	client.Properties = &PropertiesService{client: client}
 	client.QuickActions = &QuickActionsService{client: client}
+	client.SystemWakeups = &SystemWakeupsService{client: client}
 	client.Projects = &ProjectsService{client: client}
 	client.RuntimeProfiles = &RuntimeProfilesService{client: client}
 	client.Runtimes = &RuntimesService{client: client}
