@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -99,40 +98,60 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description: "Free-text description.",
-				Optional:    true,
+				Description: "Free-text description." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"icon": schema.StringAttribute{
-				Description: "Emoji or short text shown next to the title.",
-				Optional:    true,
+				Description: "Emoji or short text shown next to the title." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"status": schema.StringAttribute{
-				Description: "One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`. Defaults to `planned`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(string(client.ProjectPlanned)),
+				Description: "One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`." +
+					" Left unset, Terraform does not manage it, so a status set in Multica is kept; a new project is `planned`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"priority": schema.StringAttribute{
-				Description: "One of `urgent`, `high`, `medium`, `low`, `none`. Defaults to `none`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(string(client.ProjectPriorityNone)),
+				Description: "One of `urgent`, `high`, `medium`, `low`, `none`." +
+					" Left unset, Terraform does not manage it, so a priority set in Multica is kept; a new project has `none`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"lead_type": schema.StringAttribute{
-				Description: "What `lead_id` names: `member` or `agent`. Set together with `lead_id`.",
-				Optional:    true,
+				Description: "What `lead_id` names: `member` or `agent`. Set together with `lead_id`." +
+					" Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `\"\"` on both removes it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"lead_id": schema.StringAttribute{
-				Description: "UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`.",
-				Optional:    true,
+				Description: "UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`." +
+					" Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `\"\"` on both removes it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"start_date": schema.StringAttribute{
-				Description: "Start day, as `YYYY-MM-DD`.",
-				Optional:    true,
+				Description: "Start day, as `YYYY-MM-DD`." +
+					" Left unset, Terraform does not manage it, so a date set in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"due_date": schema.StringAttribute{
-				Description: "Due day, as `YYYY-MM-DD`.",
-				Optional:    true,
+				Description: "Due day, as `YYYY-MM-DD`." +
+					" Left unset, Terraform does not manage it, so a date set in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"visibility": schema.StringAttribute{
 				MarkdownDescription: "Who can see the project: `workspace` (every member) or `private` (its members only). " +
@@ -188,7 +207,7 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 			fmt.Sprintf("The priority %q is not supported. Use one of %q.", config.Priority.ValueString(), projectPriorities),
 		)
 	}
-	if isKnown(config.LeadType) && !slices.Contains(projectLeadTypes, config.LeadType.ValueString()) {
+	if isKnown(config.LeadType) && config.LeadType.ValueString() != "" && !slices.Contains(projectLeadTypes, config.LeadType.ValueString()) {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("lead_type"),
 			"Invalid project lead type",
@@ -219,25 +238,36 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 			"The lead_type and lead_id attributes name the project lead together. Set both, or neither.",
 		)
 	}
+	// "" on both removes the lead; on one alone it names nobody.
+	if isKnown(config.LeadType) && isKnown(config.LeadID) && (config.LeadType.ValueString() == "") != (config.LeadID.ValueString() == "") {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("lead_id"),
+			"Incomplete project lead",
+			`Set lead_type and lead_id both to "" to remove the lead, or both to a lead.`,
+		)
+	}
 }
 
 func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan projectModel
+	var plan, config projectModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	// Only what the configuration sets is sent; the server defaults the
+	// rest. An empty lead or date means none, so it is not sent either.
 	request := client.CreateProjectRequest{
 		Title:       plan.Title.ValueString(),
-		Description: plan.Description.ValueStringPointer(),
-		Icon:        plan.Icon.ValueStringPointer(),
-		Status:      client.ProjectStatus(plan.Status.ValueString()),
-		Priority:    client.ProjectPriority(plan.Priority.ValueString()),
-		LeadType:    (*client.ProjectLeadType)(plan.LeadType.ValueStringPointer()),
-		LeadID:      plan.LeadID.ValueStringPointer(),
-		StartDate:   plan.StartDate.ValueStringPointer(),
-		DueDate:     plan.DueDate.ValueStringPointer(),
+		Description: config.Description.ValueStringPointer(),
+		Icon:        config.Icon.ValueStringPointer(),
+		Status:      client.ProjectStatus(config.Status.ValueString()),
+		Priority:    client.ProjectPriority(config.Priority.ValueString()),
+		LeadType:    (*client.ProjectLeadType)(nonEmptyPointer(config.LeadType)),
+		LeadID:      nonEmptyPointer(config.LeadID),
+		StartDate:   nonEmptyPointer(config.StartDate),
+		DueDate:     nonEmptyPointer(config.DueDate),
 		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
 	}
 	listed, diags := memberIDsOf(ctx, plan.MemberIDs)
@@ -308,28 +338,38 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 }
 
 func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state projectModel
-	var configMemberIDs types.Set
+	var plan, state, config projectModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("member_ids"), &configMemberIDs)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	// The request is the whole planned project: an unset attribute is sent as
-	// null, which clears it on the server.
+	// The title is always sent; an optional attribute only when the
+	// configuration sets it, so the server keeps a value set in Multica.
+	// An empty date clears it on the server.
+	title := plan.Title.ValueString()
 	request := client.UpdateProjectRequest{
-		Title:       plan.Title.ValueString(),
-		Description: plan.Description.ValueStringPointer(),
-		Icon:        plan.Icon.ValueStringPointer(),
-		Status:      client.ProjectStatus(plan.Status.ValueString()),
-		Priority:    client.ProjectPriority(plan.Priority.ValueString()),
-		LeadType:    (*client.ProjectLeadType)(plan.LeadType.ValueStringPointer()),
-		LeadID:      plan.LeadID.ValueStringPointer(),
-		StartDate:   plan.StartDate.ValueStringPointer(),
-		DueDate:     plan.DueDate.ValueStringPointer(),
+		Title:       &title,
+		Description: config.Description.ValueStringPointer(),
+		Icon:        config.Icon.ValueStringPointer(),
+		Status:      (*client.ProjectStatus)(config.Status.ValueStringPointer()),
+		Priority:    (*client.ProjectPriority)(config.Priority.ValueStringPointer()),
+		StartDate:   config.StartDate.ValueStringPointer(),
+		DueDate:     config.DueDate.ValueStringPointer(),
 		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
+	}
+	// ValidateConfig makes lead_type and lead_id both set or both unset,
+	// and both empty or both not.
+	switch {
+	case config.LeadID.IsNull():
+		// Unmanaged: the server keeps its lead.
+	case config.LeadID.ValueString() == "":
+		request.ClearLead = true
+	default:
+		request.LeadType = (*client.ProjectLeadType)(config.LeadType.ValueStringPointer())
+		request.LeadID = config.LeadID.ValueStringPointer()
 	}
 	planned, diags := memberIDsOf(ctx, plan.MemberIDs)
 	resp.Diagnostics.Append(diags...)
@@ -354,7 +394,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	applyProject(&plan, project)
 	// Unmanaged members are neither removed nor re-read: the plan holds the
 	// prior state, and a lead change can make the server's list differ.
-	if configMemberIDs.IsNull() {
+	if config.MemberIDs.IsNull() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 		return
@@ -411,15 +451,26 @@ func (r *projectResource) ImportState(ctx context.Context, req resource.ImportSt
 func applyProject(model *projectModel, project *client.Project) {
 	model.ID = types.StringValue(string(project.ID))
 	model.Title = types.StringValue(project.Title)
-	model.Description = types.StringPointerValue(project.Description)
-	model.Icon = types.StringPointerValue(project.Icon)
+	// A text, lead or date the project does not have is stored as "", the
+	// value that clears it, so a configuration holding "" plans no change.
+	model.Description = types.StringValue(stringOrEmpty(project.Description))
+	model.Icon = types.StringValue(stringOrEmpty(project.Icon))
 	model.Status = types.StringValue(string(project.Status))
 	model.Priority = types.StringValue(string(project.Priority))
-	model.LeadType = types.StringPointerValue((*string)(project.LeadType))
-	model.LeadID = types.StringPointerValue(project.LeadID)
-	model.StartDate = types.StringPointerValue(project.StartDate)
-	model.DueDate = types.StringPointerValue(project.DueDate)
+	model.LeadType = types.StringValue(stringOrEmpty((*string)(project.LeadType)))
+	model.LeadID = types.StringValue(stringOrEmpty(project.LeadID))
+	model.StartDate = types.StringValue(stringOrEmpty(project.StartDate))
+	model.DueDate = types.StringValue(stringOrEmpty(project.DueDate))
 	model.Visibility = types.StringValue(string(project.Visibility))
+}
+
+// nonEmptyPointer returns a pointer to value's string, or nil when value is
+// null, unknown or "".
+func nonEmptyPointer(value types.String) *string {
+	if !isKnown(value) || value.ValueString() == "" {
+		return nil
+	}
+	return value.ValueStringPointer()
 }
 
 // readMembers returns the project's members as member_ids. listed is the

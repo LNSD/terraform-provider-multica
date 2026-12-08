@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -122,26 +123,49 @@ type CreateProjectRequest struct {
 
 // UpdateProjectRequest is the body of PUT /api/projects/{id}.
 //
-// Unlike other update requests, it is the whole project: every field is
-// sent. The server clears a nullable field it receives as null, so a nil
-// Description, Icon, lead or date clears it rather than leaving it unchanged.
+// Only the fields it sets are sent; the server keeps every field it does not
+// receive. An empty StartDate or DueDate clears the date, and ClearLead
+// removes the lead.
 //
 //upstream:type UpdateProjectRequest
 type UpdateProjectRequest struct {
-	Title       string           `json:"title"`
-	Description *string          `json:"description"`
-	Icon        *string          `json:"icon"`
-	Status      ProjectStatus    `json:"status"`
-	Priority    ProjectPriority  `json:"priority"`
-	LeadType    *ProjectLeadType `json:"lead_type"`
-	LeadID      *string          `json:"lead_id"`
-	StartDate   *string          `json:"start_date"`
-	DueDate     *string          `json:"due_date"`
+	Title       *string          `json:"title,omitempty"`
+	Description *string          `json:"description,omitempty"`
+	Icon        *string          `json:"icon,omitempty"`
+	Status      *ProjectStatus   `json:"status,omitempty"`
+	Priority    *ProjectPriority `json:"priority,omitempty"`
+	// LeadType and LeadID are set together; see ClearLead to remove the lead.
+	LeadType  *ProjectLeadType `json:"lead_type,omitempty"`
+	LeadID    *string          `json:"lead_id,omitempty"`
+	StartDate *string          `json:"start_date,omitempty"`
+	DueDate   *string          `json:"due_date,omitempty"`
+	// ClearLead sends lead_type and lead_id as null, which removes the lead.
+	// The server clears a lead only on null; it refuses an empty lead_id.
+	// LeadType and LeadID are ignored when it is set.
+	ClearLead bool `json:"-"`
 	// Visibility switches who can see the project; empty leaves it as is.
 	Visibility ProjectVisibility `json:"visibility,omitempty"`
 	// MemberIDs adds members to a project that is or becomes private. It
 	// never removes one; RemoveMember does.
 	MemberIDs []MemberID `json:"member_ids,omitempty"`
+}
+
+// MarshalJSON encodes the request, with an explicit null lead when
+// ClearLead is set.
+func (r UpdateProjectRequest) MarshalJSON() ([]byte, error) {
+	// fields has the same fields without this method, so encoding it does
+	// not recurse.
+	type fields UpdateProjectRequest
+	if !r.ClearLead {
+		return json.Marshal(fields(r))
+	}
+	// The outer lead fields have no omitempty and hide the embedded ones of
+	// the same JSON name, so both are sent as null.
+	return json.Marshal(struct {
+		fields
+		LeadType *ProjectLeadType `json:"lead_type"`
+		LeadID   *string          `json:"lead_id"`
+	}{fields: fields(r)})
 }
 
 // ProjectsService is the /api/projects endpoints. Reach it as

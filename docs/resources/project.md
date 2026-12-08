@@ -46,15 +46,15 @@ resource "multica_project" "example" {
 ### Optional
 
 - `deletion_protection` (Boolean) While `true`, destroying the project fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. To refactor without destroying, use a `moved` block; to stop managing the project and keep it in Multica, use `removed { lifecycle { destroy = false } }`.
-- `description` (String) Free-text description.
-- `due_date` (String) Due day, as `YYYY-MM-DD`.
-- `icon` (String) Emoji or short text shown next to the title.
-- `lead_id` (String) UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`.
-- `lead_type` (String) What `lead_id` names: `member` or `agent`. Set together with `lead_id`.
+- `description` (String) Free-text description. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `due_date` (String) Due day, as `YYYY-MM-DD`. Left unset, Terraform does not manage it, so a date set in Multica is kept; `""` clears it.
+- `icon` (String) Emoji or short text shown next to the title. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `lead_id` (String) UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`. Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `""` on both removes it.
+- `lead_type` (String) What `lead_id` names: `member` or `agent`. Set together with `lead_id`. Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `""` on both removes it.
 - `member_ids` (Set of String) User IDs of the members of a `private` project, as a whole set; use `multica_member.user_id`. Needs `visibility = "private"`. The user of the provider's token and a member lead are members without being listed, and are only reported here when listed. Left unset, the members on the server are not managed; `[]` removes every member the provider may remove.
-- `priority` (String) One of `urgent`, `high`, `medium`, `low`, `none`. Defaults to `none`.
-- `start_date` (String) Start day, as `YYYY-MM-DD`.
-- `status` (String) One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`. Defaults to `planned`.
+- `priority` (String) One of `urgent`, `high`, `medium`, `low`, `none`. Left unset, Terraform does not manage it, so a priority set in Multica is kept; a new project has `none`.
+- `start_date` (String) Start day, as `YYYY-MM-DD`. Left unset, Terraform does not manage it, so a date set in Multica is kept; `""` clears it.
+- `status` (String) One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`. Left unset, Terraform does not manage it, so a status set in Multica is kept; a new project is `planned`.
 - `visibility` (String) Who can see the project: `workspace` (every member) or `private` (its members only). Left unset, the visibility on the server is not managed; a new project is `workspace`. Only a workspace owner or admin, or the member who manages the project's access, may change it.
 
 ### Read-Only
