@@ -30,7 +30,7 @@ resource "multica_doc" "goals" {
 
 ### Optional
 
-- `folder_id` (String) UUID of the folder the doc is in. Unset puts it at the top level. Changing it moves the doc.
+- `folder_id` (String) UUID of the folder the doc is in. Changing it moves the doc; `""` puts it at the top level. Left unset, Terraform does not manage it, so a move made in Multica is kept.
 
 ### Read-Only
 

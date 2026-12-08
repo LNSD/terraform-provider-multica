@@ -82,8 +82,11 @@ func (r *docResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				Required:    true,
 			},
 			"folder_id": schema.StringAttribute{
-				Description: "UUID of the folder the doc is in. Unset puts it at the top level. Changing it moves the doc.",
-				Optional:    true,
+				Description: "UUID of the folder the doc is in. Changing it moves the doc; `\"\"` puts it at the top level." +
+					" Left unset, Terraform does not manage it, so a move made in Multica is kept.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"revision": schema.Int64Attribute{
 				Description: "The server's revision counter, increased by every saved change.",
@@ -108,13 +111,6 @@ func (r *docResource) ValidateConfig(ctx context.Context, req resource.ValidateC
 		return
 	}
 
-	if isKnown(config.FolderID) && config.FolderID.ValueString() == "" {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("folder_id"),
-			"Invalid folder_id",
-			"The folder_id is empty. To put it at the top level, leave folder_id out or set it to null.",
-		)
-	}
 	if !isKnown(config.Title) {
 		return
 	}
@@ -303,7 +299,7 @@ func (r *docResource) ImportState(ctx context.Context, req resource.ImportStateR
 func applyDoc(model *docModel, doc *client.DocSummary) {
 	model.ID = types.StringValue(string(doc.ID))
 	model.Title = types.StringValue(doc.Title)
-	model.FolderID = types.StringPointerValue((*string)(doc.FolderID))
+	model.FolderID = types.StringValue(topLevelAsEmpty(doc.FolderID))
 	model.Revision = types.Int64Value(doc.Revision)
 }
 

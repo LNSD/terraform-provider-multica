@@ -108,13 +108,24 @@ func avatarURLValue(current types.String, server *string) types.String {
 	return types.StringValue(*server)
 }
 
-// docFolderIDPointer is the folder ID value holds, nil when it is null.
+// docFolderIDPointer is the folder ID value holds, nil for the top level:
+// when it is null, unknown (left out of the configuration) or "".
 func docFolderIDPointer(value types.String) *client.DocFolderID {
-	if value.IsNull() {
+	if value.IsNull() || value.IsUnknown() || value.ValueString() == "" {
 		return nil
 	}
 	id := client.DocFolderID(value.ValueString())
 	return &id
+}
+
+// topLevelAsEmpty is the folder_id or parent_id stored for folder: "" at the
+// top level, the value that puts a doc or folder there, so a configuration
+// holding "" plans no change.
+func topLevelAsEmpty(folder *client.DocFolderID) string {
+	if folder == nil {
+		return ""
+	}
+	return string(*folder)
 }
 
 // deletionProtectionAttribute is the deletion_protection attribute of a

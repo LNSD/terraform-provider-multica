@@ -27,7 +27,7 @@ func docConfig(prefix, title, content string, inFolder bool) string {
 // docConfigContent is docConfig with the doc's content given as an HCL
 // expression, such as a file() call.
 func docConfigContent(prefix, title, content string, inFolder bool) string {
-	folderID := "null"
+	folderID := `""`
 	if inFolder {
 		folderID = "multica_doc_folder.test.id"
 	}
@@ -57,7 +57,7 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("id"), knownvalue.NotNull()),
 				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# First")),
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("folder_id"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("folder_id"), knownvalue.StringExact("")),
 			},
 		},
 		{
