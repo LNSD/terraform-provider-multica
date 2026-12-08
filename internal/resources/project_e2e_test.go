@@ -38,7 +38,8 @@ resource "multica_project" "test" {
 			},
 		},
 		{
-			// Removing the optional attributes clears them on the server.
+			// Removing the optional attributes leaves them unmanaged: the
+			// server keeps them.
 			Config: fmt.Sprintf(`
 resource "multica_project" "test" {
   title = %q
@@ -46,9 +47,27 @@ resource "multica_project" "test" {
 `, title+"-renamed"),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("title"), knownvalue.StringExact(title+"-renamed")),
-				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("status"), knownvalue.StringExact("planned")),
-				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("description"), knownvalue.Null()),
-				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("due_date"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("status"), knownvalue.StringExact("in_progress")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("due_date"), knownvalue.StringExact("2027-01-31")),
+			},
+		},
+		{
+			// "" clears a text or a date.
+			Config: fmt.Sprintf(`
+resource "multica_project" "test" {
+  title       = %q
+  description = ""
+  icon        = ""
+  start_date  = ""
+  due_date    = ""
+}
+`, title+"-renamed"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("icon"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("start_date"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("due_date"), knownvalue.StringExact("")),
 			},
 		},
 		{

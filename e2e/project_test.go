@@ -26,11 +26,12 @@ resource "multica_project" "test" {
 }
 `
 
-// projectMinimalConfig drops the optional attributes, which clears them on
-// the server.
+// projectMinimalConfig clears the description and due date with "".
 const projectMinimalConfig = `
 resource "multica_project" "test" {
-  title = "e2e-project-renamed"
+  title       = "e2e-project-renamed"
+  description = ""
+  due_date    = ""
 }
 `
 
@@ -83,6 +84,77 @@ func TestProject_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	//* Then
 	// resource.Test has run every step's Check and CheckDestroy, and failed t
 	// on a mismatch.
+}
+
+// projectTitleOnlyConfig declares a project that sets only its title, so
+// every other attribute is unmanaged.
+func projectTitleOnlyConfig(title string) string {
+	return fmt.Sprintf(`
+resource "multica_project" "test" {
+  title = %q
+}
+`, title)
+}
+
+// editProjectInMultica changes, through the CLI, the attributes the
+// configuration leaves unset, as a user would in the UI. The CLI cannot set
+// a priority.
+func editProjectInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		id := state.RootModule().Resources["multica_project.test"].Primary.ID
+		return cli.Run(context.Background(), nil, "project", "update", id,
+			"--description", "set in the UI",
+			"--icon", "🚧",
+			"--status", "in_progress",
+			"--start-date", "2027-01-01",
+			"--due-date", "2027-02-28",
+			"--output", "json",
+		)
+	}
+}
+
+// expectProjectEditsKept expects the server to keep what
+// editProjectInMultica set.
+func expectProjectEditsKept(project multicacli.Project) []testlib.Field {
+	return []testlib.Field{
+		{Name: "title", Got: project.Title, Want: "e2e-project-renamed"},
+		{Name: "description", Got: testlib.Optional(project.Description), Want: "set in the UI"},
+		{Name: "icon", Got: testlib.Optional(project.Icon), Want: "🚧"},
+		{Name: "status", Got: project.Status, Want: "in_progress"},
+		{Name: "start_date", Got: testlib.Optional(project.StartDate), Want: "2027-01-01"},
+		{Name: "due_date", Got: testlib.Optional(project.DueDate), Want: "2027-02-28"},
+	}
+}
+
+func TestProject_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	steps := []resource.TestStep{
+		{
+			Config: projectTitleOnlyConfig("e2e-project"),
+			Check:  editProjectInMultica(cli),
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			Config: projectTitleOnlyConfig("e2e-project-renamed"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("multica_project.test", plancheck.ResourceActionUpdate),
+				},
+			},
+			Check: testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectProjectEditsKept),
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's Check and failed t on a mismatch.
 }
 
 const projectPrivateWithRepoConfig = `
