@@ -70,10 +70,13 @@ type ProjectResource struct {
 // Squad is the JSON the CLI prints for `multica squad get`. AvatarURL is nil
 // when the server has no avatar.
 type Squad struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	LeaderID  string  `json:"leader_id"`
-	AvatarURL *string `json:"avatar_url"`
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Description  string  `json:"description"`
+	Instructions string  `json:"instructions"`
+	HandoffMode  string  `json:"handoff_mode"`
+	LeaderID     string  `json:"leader_id"`
+	AvatarURL    *string `json:"avatar_url"`
 }
 
 // LabelGet runs `multica label get <id>`.
@@ -108,6 +111,15 @@ func (c *CLI) ProjectResourceList(ctx context.Context, projectID string) ([]Proj
 func (c *CLI) SquadGet(ctx context.Context, id string) (Squad, error) {
 	var squad Squad
 	err := c.runJSON(ctx, &squad, "squad", "get", id, "--output", "json")
+	return squad, err
+}
+
+// SquadUpdate runs `multica squad update <id>` with flags, such as
+// "--handoff-mode", "direct".
+func (c *CLI) SquadUpdate(ctx context.Context, id string, flags ...string) (Squad, error) {
+	var squad Squad
+	args := append([]string{"squad", "update", id, "--output", "json"}, flags...)
+	err := c.runJSON(ctx, &squad, args...)
 	return squad, err
 }
 

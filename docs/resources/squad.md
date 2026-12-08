@@ -37,11 +37,11 @@ resource "multica_squad" "dev" {
 
 ### Optional
 
-- `avatar_url` (String, Sensitive) URL of the squad's picture, for example the `url` of a `multica_file`. Unset means the default avatar; removing a configured URL clears it. Sensitive because a URL to a private upload carries its download signature.
+- `avatar_url` (String, Sensitive) URL of the squad's picture, for example the `url` of a `multica_file`. Left unset, Terraform does not manage the avatar, so a picture uploaded in Multica is kept; removing a configured URL leaves the avatar as it is. Sensitive because a URL to a private upload carries its download signature.
 - `deletion_protection` (Boolean) While `true`, destroying the squad fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. To refactor without destroying, use a `moved` block; to stop managing the squad and keep it in Multica, use `removed { lifecycle { destroy = false } }`.
-- `description` (String) Free-text description.
-- `handoff_mode` (String) How members pass an issue to each other: `leader` (through the leader) or `direct`. Defaults to `leader`, the only mode before Multica 0.13.
-- `instructions` (String) Instructions given to the squad's agents.
+- `description` (String) Free-text description. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `handoff_mode` (String) How members pass an issue to each other: `leader` (through the leader) or `direct`. A new squad hands off through the leader, the only mode before Multica 0.13. Left unset, Terraform does not manage it, so a mode picked in Multica is kept.
+- `instructions` (String) Instructions given to the squad's agents. Left unset, Terraform does not manage them, so a change made in Multica is kept; `""` clears them.
 - `members` (Attributes Set) Every member of the squad except the leader. Set, it is the whole set: a member added elsewhere shows as drift. Left unset, the members on the server are not managed; `[]` removes every member except the leader. (see [below for nested schema](#nestedatt--members))
 
 ### Read-Only
@@ -58,7 +58,7 @@ Required:
 
 Optional:
 
-- `role` (String) Free text describing the member's part in the squad.
+- `role` (String) Free text describing the member's part in the squad. Managed with the rest of `members`: unset, it is `""`, so the next apply clears a role written in Multica.
 
 ## Import
 

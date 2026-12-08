@@ -121,7 +121,7 @@ resource "multica_squad" "test" {
 `, runtimeID, name, avatar, avatarLine)
 }
 
-func TestAccSquad_SetChangeClearAvatar_ConvergesWithConfig(t *testing.T) {
+func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := fmt.Sprintf("tf-acc-squad-avatar-%d", os.Getpid())
@@ -136,7 +136,8 @@ func TestAccSquad_SetChangeClearAvatar_ConvergesWithConfig(t *testing.T) {
 			ConfigStateChecks: []statecheck.StateCheck{statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame())},
 		},
 		{
-			// Removing avatar_url clears the avatar.
+			// Removing avatar_url stops managing it: it leaves state and the
+			// server keeps the picture.
 			Config:            squadWithAvatar(runtimeID, name, ""),
 			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("avatar_url"), knownvalue.Null())},
 		},

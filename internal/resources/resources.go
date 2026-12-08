@@ -77,17 +77,6 @@ func validateAvatarURL(value types.String) diag.Diagnostics {
 	return diags
 }
 
-// avatarUpdate is the avatar_url to send on update. While the attribute
-// stays unset it sends nothing, so the emoji Multica gave an agent at
-// creation is kept. Removing a configured URL sends "", which clears it.
-func avatarUpdate(plan, state types.String) *string {
-	if plan.IsNull() && state.IsNull() {
-		return nil
-	}
-	avatarURL := plan.ValueString()
-	return &avatarURL
-}
-
 // avatarURLValue is the avatar_url to store, given the one the model holds
 // (the plan, or the previous state) and the one the server returned.
 func avatarURLValue(current types.String, server *string) types.String {
