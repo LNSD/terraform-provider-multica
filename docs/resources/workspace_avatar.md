@@ -3,12 +3,12 @@
 page_title: "multica_workspace_avatar Resource - multica"
 subcategory: ""
 description: |-
-  The picture of the Multica workspace. Declare it once per workspace. Destroying the resource clears the picture. Only workspace owners and admins may change it.
+  The picture of the Multica workspace. Declare it once per workspace. Creating the resource fails when the workspace already shows another picture; import it first. Destroying the resource clears the picture. Only workspace owners and admins may change it.
 ---
 
 # multica_workspace_avatar (Resource)
 
-The picture of the Multica workspace. Declare it once per workspace. Destroying the resource clears the picture. Only workspace owners and admins may change it.
+The picture of the Multica workspace. Declare it once per workspace. Creating the resource fails when the workspace already shows another picture; import it first. Destroying the resource clears the picture. Only workspace owners and admins may change it.
 
 ## Example Usage
 

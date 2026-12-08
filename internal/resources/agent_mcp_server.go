@@ -65,6 +65,7 @@ func (r *agentMCPServerResource) Schema(_ context.Context, _ resource.SchemaRequ
 			"Only the agent's owner or a workspace owner or admin may manage it.\n\n" +
 			"At run time Multica adds every enabled assigned server to the agent's own `mcp_config`, under the server's name. " +
 			"When the agent's `mcp_config` has a server of the same name, the agent's own entry wins. " +
+			"Creating the resource fails when the server is already assigned to the agent; import the assignment first. " +
 			"Destroying the library server removes this assignment too; the next plan creates it again.",
 		Attributes: map[string]schema.Attribute{
 			"agent_id": schema.StringAttribute{
@@ -117,7 +118,28 @@ func (r *agentMCPServerResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
+	// Assigning a server already assigned succeeds and keeps the assignment
+	// as it is, so Terraform would take over one made outside it, turn it
+	// on, and remove it on destroy. Refuse rather than adopt it; importing
+	// brings it into the plan instead.
 	agentID, serverID := agentMCPServerIDs(plan)
+	_, err := r.client.MCPServers.GetAssignmentEnabled(ctx, agentID, serverID)
+	if err == nil {
+		resp.Diagnostics.AddError(
+			"MCP server already assigned",
+			fmt.Sprintf("MCP server %q is already assigned to agent %q. "+
+				"Import the assignment first, then apply to manage it:\n\n  terraform import multica_agent_mcp_server.<name> %s/%s", serverID, agentID, agentID, serverID),
+		)
+		return
+	}
+	if !client.IsNotFound(err) {
+		resp.Diagnostics.AddError(
+			"Unable to read MCP server assignment",
+			fmt.Sprintf("Reading the MCP servers of agent %q from Multica failed: %s. Check that the token can access the agent.", agentID, err),
+		)
+		return
+	}
+
 	enabled, err := r.client.MCPServers.Assign(ctx, agentID, serverID)
 	if err != nil {
 		resp.Diagnostics.AddError(

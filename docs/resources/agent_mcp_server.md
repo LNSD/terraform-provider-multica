@@ -4,14 +4,14 @@ page_title: "multica_agent_mcp_server Resource - multica"
 subcategory: ""
 description: |-
   Assigns an MCP server of the workspace library (multica_mcp_server) to an agent. Only the agent's owner or a workspace owner or admin may manage it.
-  At run time Multica adds every enabled assigned server to the agent's own mcp_config, under the server's name. When the agent's mcp_config has a server of the same name, the agent's own entry wins. Destroying the library server removes this assignment too; the next plan creates it again.
+  At run time Multica adds every enabled assigned server to the agent's own mcp_config, under the server's name. When the agent's mcp_config has a server of the same name, the agent's own entry wins. Creating the resource fails when the server is already assigned to the agent; import the assignment first. Destroying the library server removes this assignment too; the next plan creates it again.
 ---
 
 # multica_agent_mcp_server (Resource)
 
 Assigns an MCP server of the workspace library (`multica_mcp_server`) to an agent. Only the agent's owner or a workspace owner or admin may manage it.
 
-At run time Multica adds every enabled assigned server to the agent's own `mcp_config`, under the server's name. When the agent's `mcp_config` has a server of the same name, the agent's own entry wins. Destroying the library server removes this assignment too; the next plan creates it again.
+At run time Multica adds every enabled assigned server to the agent's own `mcp_config`, under the server's name. When the agent's `mcp_config` has a server of the same name, the agent's own entry wins. Creating the resource fails when the server is already assigned to the agent; import the assignment first. Destroying the library server removes this assignment too; the next plan creates it again.
 
 ## Example Usage
 
