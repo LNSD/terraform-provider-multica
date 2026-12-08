@@ -1,13 +1,13 @@
 ---
 name: "tf-attrs"
-description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection attribute unset means, and one owner per relationship. Load when adding a collection attribute or a resource for a relationship"
+description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection attribute unset means, one owner per relationship, and JSON documents the provider only partly models (workspace settings). Load when adding a collection attribute, a resource for a relationship, or an attribute backed by part of a JSON document"
 type: "core"
 scope: "global"
 ---
 
 # Full-State Attributes for Replace Endpoints
 
-**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §4 apply to every list, set or map attribute of a resource**
+**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §4 apply to every list, set or map attribute of a resource; §5 to every attribute backed by part of a JSON document**
 
 ## 1. The Attribute Is the Whole Collection
 
@@ -35,7 +35,8 @@ err := r.client.SetSkillBindings(ctx, id, planned)
 ## 2. Read Reports What the Server Holds
 
 `Read` stores the collection the API returns, unfiltered, so an entry added outside Terraform shows up as
-drift in the next plan instead of being silently kept.
+drift in the next plan instead of being silently kept. A JSON document the provider only partly models is the
+one exception ([§5](#5-a-partly-modelled-json-document-manages-only-its-configured-keys)).
 
 ## 3. Unset Means Empty or Unmanaged, and the Description Says Which
 
@@ -95,6 +96,46 @@ configuration that uses the separate resource leaves it out, so the two never wr
 is how an existing inline attribute stays while a separate resource is added for the same relationship.
 Otherwise each apply of one undoes the other.
 
+## 5. A Partly Modelled JSON Document Manages Only Its Configured Keys
+
+A JSON attribute the provider owns whole, such as an agent's `mcp_config` or `runtime_config`, follows §1–§3;
+this section is for a document that also holds keys the provider does not model, such as workspace `settings`.
+A document the server returns masked cannot be merged, since the merge would send the mask back as the
+value, so it is owned whole.
+Sending only the configured keys erases keys set in the UI, and storing the whole document makes every UI key
+drift. So:
+
+- **Known keys are typed attributes.** Each key the provider models is its own attribute (or nested
+  attribute), following §3: left unset, the key is unmanaged and not written. Keys the provider does not model
+  are never read into state.
+- **Every write merges into the document just read.** Create and Update read the document from the server,
+  set the managed keys on it, typed or raw, and send the merged document.
+- **A raw JSON attribute only when unavoidable**, for keys too open to type. Its `Read` keeps only the
+  top-level keys present in prior state. Its description says "Only the keys set here are managed; other keys
+  are kept."
+- Removing a key from the configuration stops managing it; it is not deleted from the server.
+
+The merge here does not break §1: §1 is for a collection the configuration owns whole, this is for a
+document it owns in part.
+
+```go
+// ❌ Bad — sends only the managed keys, so every key set in the UI is erased
+err := r.client.UpdateWorkspaceSettings(ctx, id, configured)
+```
+
+```go
+// ✅ Good — the managed keys, from typed attributes or a raw JSON attribute,
+// are merged into what the server holds now; configured comes from the
+// configuration, not the plan (§3)
+current, err := r.client.GetWorkspaceSettings(ctx, id)
+if err != nil {
+	resp.Diagnostics.AddError("Reading workspace settings", err.Error())
+	return
+}
+maps.Copy(current, configured)
+err = r.client.UpdateWorkspaceSettings(ctx, id, current)
+```
+
 ## Checklist
 
 - [ ] An endpoint that replaces a whole collection is one attribute holding the whole collection
@@ -102,6 +143,7 @@ Otherwise each apply of one undoes the other.
 - [ ] Read stores the collection the API returns, unfiltered
 - [ ] Each collection attribute is empty or unmanaged when unset, and its description has a "Left unset" sentence saying which
 - [ ] A relationship has one owner: an inline attribute or a separate resource, both only when the inline attribute is unmanaged when unset
+- [ ] A partly modelled JSON document: known keys are typed attributes; every write merges the managed keys into the document just read; a raw JSON attribute reads only the keys in prior state
 
 ## References
 
