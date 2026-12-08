@@ -64,7 +64,15 @@ type autopilotTriggerModel struct {
 	Enabled        types.Bool   `tfsdk:"enabled"`
 	WebhookPath    types.String `tfsdk:"webhook_path"`
 	WebhookURL     types.String `tfsdk:"webhook_url"`
+
+	SigningSecretWO        types.String `tfsdk:"signing_secret_wo"`
+	SigningSecretWOVersion types.Int64  `tfsdk:"signing_secret_wo_version"`
 }
+
+// minSigningSecretLength is the shortest signing secret the server accepts.
+// Upstream: SetAutopilotTriggerSigningSecret in
+// server/internal/handler/autopilot.go.
+const minSigningSecretLength = 16
 
 // eventFilterType is the object type of an event_filters element.
 var eventFilterType = types.ObjectType{AttrTypes: map[string]attr.Type{
@@ -89,10 +97,26 @@ func (r *autopilotTriggerResource) Metadata(_ context.Context, req resource.Meta
 	resp.TypeName = req.ProviderTypeName + "_autopilot_trigger"
 }
 
+// Schema leaves two things out on purpose; the description says so too.
+//
+//   - Token rotation (POST .../rotate-webhook-token) is a one-off action, not
+//     state: Terraform cannot express "rotate now". Replacing the resource
+//     (terraform apply -replace) gives the new trigger a new token, and
+//     webhook_url follows. Only the trigger ID changes, and nothing depends
+//     on it.
+//   - Payload conditions are not modelled until someone needs them.
+//     event_filters is sent only when configured, so conditions set
+//     elsewhere survive unrelated changes.
 func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "What fires an autopilot: a cron schedule, or a webhook that an outside service calls. " +
-			"The webhook's signing secret is not managed. Destroying the resource deletes the trigger; the autopilot's run history is kept.",
+			"Destroying the resource deletes the trigger; the autopilot's run history is kept.\n\n" +
+			"Not managed, on purpose:\n\n" +
+			"- **Rotating the webhook token.** Rotation is a one-off action, not state, so Terraform cannot express it. " +
+			"To get a new token, run `terraform apply -replace=multica_autopilot_trigger.<name>`: the new trigger has a new token, " +
+			"and anything that reads `webhook_url` follows. Only the trigger ID changes, and nothing depends on it.\n" +
+			"- **Payload conditions** of the event filters. They are not modelled until someone needs them; " +
+			"see `event_filters` for how conditions set elsewhere are kept.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description:   "UUID of the trigger.",
@@ -158,6 +182,17 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 				Computed:            true,
 				Default:             booldefault.StaticBool(true),
 			},
+			"signing_secret_wo": schema.StringAttribute{
+				MarkdownDescription: "Write-only HMAC secret a `webhook` trigger checks each delivery's `X-Hub-Signature-256` header against; " +
+					"give the same value to the calling service, such as GitHub's webhook secret. At least 16 characters. " +
+					"Not allowed on a `schedule` trigger. Sent on create and when `signing_secret_wo_version` changes; never stored in state. " +
+					"Removing it leaves the secret on the server. Left unset, the secret on the server is not managed. " +
+					"Needs Terraform 1.11 or OpenTofu 1.11, and `signing_secret_wo_version`.",
+				Optional:  true,
+				WriteOnly: true,
+				Sensitive: true,
+			},
+			"signing_secret_wo_version": writeOnlyVersionAttribute("signing_secret_wo"),
 			"webhook_path": schema.StringAttribute{
 				MarkdownDescription: "Path a `webhook` trigger listens on, under the server's URL. It holds the trigger's token: anyone who has it can fire the autopilot.",
 				Computed:            true,
@@ -204,6 +239,22 @@ func (r *autopilotTriggerResource) ValidateConfig(ctx context.Context, req resou
 	checkOneOf(config.ProviderName, "provider_name", webhookProviders, "", &resp.Diagnostics)
 	validateEventFilters(ctx, config.EventFilters, &resp.Diagnostics)
 	validateTriggerKind(config, &resp.Diagnostics)
+	// There is no stored signing secret: the server never returns it.
+	validateWriteOnly(types.StringNull(), config.SigningSecretWO, config.SigningSecretWOVersion, "signing_secret", &resp.Diagnostics)
+	validateSigningSecret(config.SigningSecretWO, &resp.Diagnostics)
+}
+
+// validateSigningSecret rejects a secret the server would refuse. The server
+// trims it first, and takes an empty one as clearing the secret, which
+// removing signing_secret_wo does not do.
+func validateSigningSecret(value types.String, diags *diag.Diagnostics) {
+	if !isKnown(value) {
+		return
+	}
+	if len(strings.TrimSpace(value.ValueString())) < minSigningSecretLength {
+		diags.AddAttributeError(path.Root("signing_secret_wo"), "Signing secret too short",
+			fmt.Sprintf("The signing secret must be at least %d characters, not counting leading and trailing spaces.", minSigningSecretLength))
+	}
 }
 
 // namedValue is an attribute value with its name, for checks that run over
@@ -252,7 +303,11 @@ func validateTriggerKind(config autopilotTriggerModel, diags *diag.Diagnostics) 
 			diags.AddAttributeError(path.Root("cron_expression"), "Missing cron expression",
 				"A schedule trigger needs a cron_expression.")
 		}
-		notAllowed = []namedValue{{"provider_name", config.ProviderName}, {"event_filters", config.EventFilters}}
+		notAllowed = []namedValue{
+			{"provider_name", config.ProviderName},
+			{"event_filters", config.EventFilters},
+			{"signing_secret_wo", config.SigningSecretWO},
+		}
 		other = string(client.AutopilotTriggerWebhook)
 	case client.AutopilotTriggerWebhook:
 		notAllowed = []namedValue{{"cron_expression", config.CronExpression}, {"timezone", config.Timezone}}
@@ -302,7 +357,10 @@ func validateEventFilters(ctx context.Context, value types.List, diags *diag.Dia
 
 func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan autopilotTriggerModel
+	var signingSecret types.String
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	// Write-only: only config holds it.
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("signing_secret_wo"), &signingSecret)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -336,9 +394,28 @@ func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.Crea
 
 	// applyAutopilotTrigger overwrites plan.Enabled with the server's true.
 	wantEnabled := plan.Enabled
+	// Until the secret is set, state records no version, so a failure
+	// here sends it again on the next apply.
+	wantSecretVersion := plan.SigningSecretWOVersion
+	plan.SigningSecretWOVersion = types.Int64Null()
 	resp.Diagnostics.Append(applyAutopilotTrigger(ctx, &plan, created)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(plan))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if !signingSecret.IsNull() {
+		if err := r.client.Autopilots.SetTriggerSigningSecret(ctx, autopilotID, created.ID, signingSecret.ValueString()); err != nil {
+			resp.Diagnostics.AddError(
+				"Unable to set the trigger's signing secret",
+				fmt.Sprintf("Trigger %q was created, and setting its signing secret failed: %s. The next apply retries.", created.ID, err),
+			)
+			return
+		}
+		plan.SigningSecretWOVersion = wantSecretVersion
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	}
 	if resp.Diagnostics.HasError() || wantEnabled.ValueBool() {
 		return
 	}
@@ -392,9 +469,11 @@ func (r *autopilotTriggerResource) Read(ctx context.Context, req resource.ReadRe
 func (r *autopilotTriggerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state autopilotTriggerModel
 	var configFilters types.List
+	var signingSecret types.String
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("event_filters"), &configFilters)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("signing_secret_wo"), &signingSecret)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -431,9 +510,33 @@ func (r *autopilotTriggerResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 
+	// Until the secret is sent, state keeps the old version, so a failure
+	// here sends it again on the next apply.
+	wantSecretVersion := plan.SigningSecretWOVersion
+	plan.SigningSecretWOVersion = state.SigningSecretWOVersion
 	resp.Diagnostics.Append(applyAutopilotTrigger(ctx, &plan, updated)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(plan))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The secret is sent again only when its version changes. Removing it
+	// from config leaves the secret on the server.
+	if wantSecretVersion.Equal(state.SigningSecretWOVersion) {
+		return
+	}
+	if !signingSecret.IsNull() {
+		if err := r.client.Autopilots.SetTriggerSigningSecret(ctx, autopilotID, id, signingSecret.ValueString()); err != nil {
+			resp.Diagnostics.AddError(
+				"Unable to set the trigger's signing secret",
+				fmt.Sprintf("Setting the signing secret of trigger %q of autopilot %q failed: %s. The next apply retries.", id, autopilotID, err),
+			)
+			return
+		}
+	}
+	plan.SigningSecretWOVersion = wantSecretVersion
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *autopilotTriggerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

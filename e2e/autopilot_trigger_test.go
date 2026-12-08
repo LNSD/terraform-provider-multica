@@ -60,6 +60,19 @@ func checkAutopilotTrigger(cli *multicacli.CLI, expect func(multicacli.Autopilot
 func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	signed := func(secret string, version int) string {
+		return autopilotTriggerConfig(fmt.Sprintf(`
+  kind                      = "webhook"
+  provider_name             = "github"
+  signing_secret_wo         = %q
+  signing_secret_wo_version = %d`, secret, version))
+	}
+	// The server shows only the secret's last 4 characters.
+	secretHint := func(want string) resource.TestCheckFunc {
+		return checkAutopilotTrigger(cli, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
+			return []testlib.Field{{Name: "signing_secret_hint", Got: testlib.Optional(trigger.SigningSecretHint), Want: want}}
+		})
+	}
 	steps := []resource.TestStep{
 		{
 			Config: autopilotTriggerConfig(`
@@ -91,6 +104,11 @@ func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) 
 				}
 			}),
 		},
+		// The signing secret is set in place, then sent again only on a
+		// version bump.
+		{Config: signed("e2e-signing-secret-AAAA", 1), Check: secretHint("AAAA")},
+		{Config: signed("e2e-signing-secret-BBBB", 1), Check: secretHint("AAAA")},
+		{Config: signed("e2e-signing-secret-BBBB", 2), Check: secretHint("BBBB")},
 	}
 
 	//* When
