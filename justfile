@@ -139,6 +139,56 @@ go-vet:
     go vet ./...
 
 
+# Fail on a breaking schema difference from a commit, by default the last release
+# (docs/code/tf-breaking-changes.md). Builds both providers and reads their
+# schemas with OpenTofu; the comparison is .github/schema-breaking.jq.
+[group: 'check']
+schema-breaking-check BASE="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base="{{BASE}}"
+    if [ -z "$base" ]; then
+        base="$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)"
+    fi
+    echo "🔬 Comparing the provider schema with $base..."
+    work="$(mktemp -d)"
+    trap 'git worktree remove --force "$work/base-src" 2>/dev/null; rm -rf "$work"' EXIT
+
+    git worktree add --quiet --detach "$work/base-src" "$base"
+    (cd "$work/base-src" && go build -o "$work/base-bin/terraform-provider-multica" .)
+    go build -o "$work/head-bin/terraform-provider-multica" .
+
+    # An empty configuration that requires the provider, read once per build
+    # through a dev override, so nothing is downloaded and no init is needed.
+    mkdir "$work/config"
+    cat > "$work/config/main.tf" <<EOF
+    terraform {
+      required_providers {
+        multica = { source = "LNSD/multica" }
+      }
+    }
+    EOF
+    for build in base head; do
+        cat > "$work/$build.tfrc" <<EOF
+    provider_installation {
+      dev_overrides { "LNSD/multica" = "$work/$build-bin" }
+      direct {}
+    }
+    EOF
+        (cd "$work/config" && TF_CLI_CONFIG_FILE="$work/$build.tfrc" tofu providers schema -json) \
+            > "$work/$build.json" 2> "$work/$build.log" \
+            || { cat "$work/$build.log" >&2; exit 1; }
+    done
+
+    breaking="$(jq -r -s -f .github/schema-breaking.jq "$work/base.json" "$work/head.json")"
+    if [ -n "$breaking" ]; then
+        >&2 echo "Breaking schema changes since $base:"
+        >&2 echo "$breaking"
+        exit 1
+    fi
+    echo "No breaking schema change since $base."
+
+
 ## Commits
 
 GITLINT_CONFIG := ".github/gitlint"

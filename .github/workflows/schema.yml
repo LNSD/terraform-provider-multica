@@ -1,0 +1,40 @@
+name: schema
+
+# Compares the provider schema of a pull request with its base branch and
+# fails on a breaking difference (docs/code/tf-breaking-changes.md). The base
+# branch, not the last release, so a labelled break already merged does not
+# fail every later pull request until the next release. A pull
+# request that breaks on purpose, for the next 0.x minor or major release,
+# carries the `breaking-change` label: the job still lists the differences
+# but passes. Labelling re-runs it.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  breaking-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The base commit must be present to build it.
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'flake.lock') }}
+          restore-keys: go-${{ runner.os }}-
+      - name: Compare the schema with the base branch
+        continue-on-error: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') }}
+        run: nix develop --command just schema-breaking-check "${{ github.event.pull_request.base.sha }}"
