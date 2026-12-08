@@ -202,8 +202,75 @@ git-commit-msg-check RANGE="origin/main..HEAD" *EXTRA_FLAGS:
 
 ## Release
 
+# Commits CHANGELOG.md and creates the tag, both signed with your own key, and
+# pushes nothing: read the commit, then push it with the command printed at the end.
+# The tag push starts the `release` workflow, which builds and publishes.
+# Write release X.Y.Z's changelog, then make its signed commit and signed tag vX.Y.Z
+[group: 'release']
+release VERSION ISSUE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="{{VERSION}}"
+    issue="{{ISSUE}}"
+    tag="v$version"
+    if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      >&2 echo "Version must be X.Y.Z, without a leading v: $version"
+      exit 1
+    fi
+    if ! [[ "$issue" =~ ^GAIA-[0-9]+$ ]]; then
+      >&2 echo "Issue must be the Multica issue key of the release, GAIA-<n>: $issue"
+      exit 1
+    fi
+
+    # The release commit goes straight onto main, so main must be exactly what
+    # is on the remote, with nothing else in the working tree.
+    if [ "$(git branch --show-current)" != "main" ]; then
+      >&2 echo "Release from main, not $(git branch --show-current)"
+      exit 1
+    fi
+    if [ -n "$(git status --porcelain)" ]; then
+      >&2 echo "The working tree has changes; commit or stash them first"
+      exit 1
+    fi
+    git fetch --quiet --tags origin main
+    if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+      >&2 echo "main is not origin/main; pull or push first"
+      exit 1
+    fi
+    if git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null; then
+      >&2 echo "The tag $tag exists already"
+      exit 1
+    fi
+
+    # The release commit changes only CHANGELOG.md, so the runs of its parent
+    # stand for it. The workflow checks the same thing again on the tag.
+    head="$(git rev-parse HEAD)"
+    for workflow in test docs; do
+      conclusion="$(gh run list --workflow "$workflow.yml" --commit "$head" --event push \
+        --limit 1 --json conclusion --jq '.[0].conclusion')"
+      if [ "$conclusion" != "success" ]; then
+        >&2 echo "The $workflow workflow on $head is not green (${conclusion:-no run})"
+        exit 1
+      fi
+    done
+
+    just changelog-release "$version"
+    git commit --gpg-sign --signoff --quiet \
+      --message "chore(release): $tag" \
+      --message "Link: $issue" \
+      -- CHANGELOG.md
+    git tag --sign --message "$tag" "$tag"
+
+    git --no-pager show HEAD
+    echo
+    echo "Signed commit and tag $tag are local only. Read the changelog above, then push both at once:"
+    echo
+    echo "    git push --atomic origin main refs/tags/$tag"
+    echo
+    echo "To start over instead: git tag -d $tag && git reset --hard origin/main"
+
 # A hand-written `## X.Y.Z (Unreleased)` section at the top is only dated. Changes
-# only CHANGELOG.md and commits nothing; the `release` workflow runs it before it tags.
+# only CHANGELOG.md and commits nothing; `just release` runs it before it commits.
 # Write release X.Y.Z's CHANGELOG.md section from the commits since the last tag (git-cliff)
 [group: 'release']
 changelog-release VERSION:
