@@ -626,7 +626,15 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	// Write-only variables are sent again only when their version changes.
 	// Left unset, custom_env is not managed and never written.
 	envChanged := !config.CustomEnv.IsNull() && !plan.CustomEnv.Equal(state.CustomEnv)
-	if envChanged || !plan.CustomEnvWOVersion.Equal(state.CustomEnvWOVersion) {
+	envConfigured := !config.CustomEnv.IsNull() || !config.CustomEnvWO.IsNull()
+	versionChanged := !plan.CustomEnvWOVersion.Equal(state.CustomEnvWOVersion)
+	if versionChanged && !envConfigured {
+		// custom_env_wo was removed with its version: the env is no longer
+		// managed, so only state changes. Sending the null env would delete
+		// every variable on the agent, including those set in the UI.
+		written.CustomEnvWOVersion = plan.CustomEnvWOVersion
+	}
+	if envConfigured && (envChanged || versionChanged) {
 		// Each write is judged by its own diagnostics: a permission the
 		// server ignored is already reported, and must not stop the rest.
 		var customEnv map[string]string
