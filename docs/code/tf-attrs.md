@@ -1,13 +1,13 @@
 ---
 name: "tf-attrs"
-description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection attribute unset means, one owner per relationship, and JSON documents the provider only partly models (workspace settings). Load when adding a collection attribute, a resource for a relationship, or an attribute backed by part of a JSON document"
+description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection or a scalar attribute unset means, one owner per relationship, and JSON documents the provider only partly models (workspace settings). Load when adding an optional attribute, a collection attribute, a resource for a relationship, or an attribute backed by part of a JSON document"
 type: "core"
 scope: "global"
 ---
 
 # Full-State Attributes for Replace Endpoints
 
-**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §4 apply to every list, set or map attribute of a resource; §5 to every attribute backed by part of a JSON document**
+**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §5 apply to every list, set or map attribute of a resource, §4 to every optional scalar the UI can change; §6 to every attribute backed by part of a JSON document**
 
 ## 1. The Attribute Is the Whole Collection
 
@@ -36,7 +36,7 @@ err := r.client.SetSkillBindings(ctx, id, planned)
 
 `Read` stores the collection the API returns, unfiltered, so an entry added outside Terraform shows up as
 drift in the next plan instead of being silently kept. A JSON document the provider only partly models is the
-one exception ([§5](#5-a-partly-modelled-json-document-manages-only-its-configured-keys)).
+one exception ([§6](#6-a-partly-modelled-json-document-manages-only-its-configured-keys)).
 
 ## 3. Unset Means Empty or Unmanaged, and the Description Says Which
 
@@ -85,7 +85,50 @@ its "Left unset" sentence names what each of those settings does to it.
 },
 ```
 
-## 4. One Relationship, One Owner
+## 4. A Scalar the UI Can Change Is Unmanaged When Unset
+
+An optional scalar that people can also change in Multica (a status, a model, a description, a folder, an
+`enabled` flag) is unmanaged when unset, as a collection is: `Optional`, `Computed`, no `Default`,
+`UseStateForUnknown`. Create and Update send it only when the configuration sets it, reading `config`, not
+`plan`. Against an endpoint that writes the whole object, the request field is an `omitempty` pointer, or
+the server's value is sent back for it. Create leaves it to the server's default. Its description says so in
+a sentence starting "Left unset", such as "Left unset, Terraform does not manage it, so a change made in
+Multica is kept", and names the value that clears it. An unmanaged value shows no drift; that is the point.
+
+Clearing on purpose takes an explicit value, since HCL cannot tell `null` from unset:
+
+- **Text**: `""` clears it.
+- **A value the API clears with `null`** (a lead, a date, a parent folder): `""` too. The provider sends
+  `null`, and Read stores a missing value as `""`, so a configuration holding `""` plans no change.
+
+A `Default` stays only where the default is the one safe value and nothing outside Terraform changes it; the
+description says why. A scalar the server rewrites as a side effect of another write
+keeps `UseStateForUnknown`; in `ModifyPlan`, when it is unset in the configuration and the attribute that
+triggers the rewrite changes, mark it unknown, as with an agent's `model` when `runtime_id` changes.
+Otherwise the apply fails with "Provider produced inconsistent result". Removing a `Default` this way is not
+breaking ([tf-breaking-changes](tf-breaking-changes.md) §1): existing state plans no change.
+
+```go
+// ❌ Bad — a project moved on in the UI is planned back to planned, and the next apply writes it
+"status": schema.StringAttribute{
+	Optional: true,
+	Computed: true,
+	Default:  stringdefault.StaticString("planned"),
+},
+```
+
+```go
+// ✅ Good — unset keeps what Multica holds, and the description says so
+"status": schema.StringAttribute{
+	Description: "Project status." +
+		" Left unset, Terraform does not manage it, so a status set in Multica is kept; a new project is `planned`.",
+	Optional:      true,
+	Computed:      true,
+	PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+},
+```
+
+## 5. One Relationship, One Owner
 
 [tf-apply-safety §1](tf-apply-safety.md#1-one-resource-one-api-object) picks the owner by the API's write
 granularity: a collection replaced in one call is an attribute, entries added and removed one call at a time
@@ -96,7 +139,7 @@ configuration that uses the separate resource leaves it out, so the two never wr
 is how an existing inline attribute stays while a separate resource is added for the same relationship.
 Otherwise each apply of one undoes the other.
 
-## 5. A Partly Modelled JSON Document Manages Only Its Configured Keys
+## 6. A Partly Modelled JSON Document Manages Only Its Configured Keys
 
 A JSON attribute the provider owns whole, such as an agent's `mcp_config` or `runtime_config`, follows §1–§3;
 this section is for a document that also holds keys the provider does not model, such as workspace `settings`.
@@ -142,6 +185,7 @@ err = r.client.UpdateWorkspaceSettings(ctx, id, current)
 - [ ] Create and Update send exactly the planned collection when Terraform owns the write (an unmanaged one only when set in the configuration); nothing is merged with server state
 - [ ] Read stores the collection the API returns, unfiltered
 - [ ] Each collection attribute is empty or unmanaged when unset, and its description has a "Left unset" sentence saying which
+- [ ] An optional scalar the UI can change is unmanaged when unset, sent only when set in the configuration, with a "Left unset" sentence naming the value that clears it; a `Default` stays only where the description says why
 - [ ] A relationship has one owner: an inline attribute or a separate resource, both only when the inline attribute is unmanaged when unset
 - [ ] A partly modelled JSON document: known keys are typed attributes; every write merges the managed keys into the document just read; a raw JSON attribute reads only the keys in prior state
 
