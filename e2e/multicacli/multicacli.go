@@ -55,6 +55,16 @@ type Project struct {
 	Priority    string  `json:"priority"`
 	StartDate   *string `json:"start_date"`
 	DueDate     *string `json:"due_date"`
+	Visibility  string  `json:"visibility"`
+}
+
+// ProjectResource is one entry the CLI prints for `multica project resource
+// list`.
+type ProjectResource struct {
+	ID           string          `json:"id"`
+	ResourceType string          `json:"resource_type"`
+	ResourceRef  json.RawMessage `json:"resource_ref"`
+	Label        *string         `json:"label"`
 }
 
 // Squad is the JSON the CLI prints for `multica squad get`. AvatarURL is nil
@@ -78,6 +88,13 @@ func (c *CLI) ProjectGet(ctx context.Context, id string) (Project, error) {
 	var project Project
 	err := c.runJSON(ctx, &project, "project", "get", id, "--output", "json")
 	return project, err
+}
+
+// ProjectResourceList runs `multica project resource list <project-id>`.
+func (c *CLI) ProjectResourceList(ctx context.Context, projectID string) ([]ProjectResource, error) {
+	var resources []ProjectResource
+	err := c.runJSON(ctx, &resources, "project", "resource", "list", projectID, "--output", "json")
+	return resources, err
 }
 
 // SquadGet runs `multica squad get <id>`.

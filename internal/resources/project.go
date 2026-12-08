@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -29,7 +31,8 @@ var (
 		string(client.ProjectPriorityUrgent), string(client.ProjectPriorityHigh), string(client.ProjectPriorityMedium),
 		string(client.ProjectPriorityLow), string(client.ProjectPriorityNone),
 	}
-	projectLeadTypes = []string{string(client.ProjectLeadMember), string(client.ProjectLeadAgent)}
+	projectLeadTypes    = []string{string(client.ProjectLeadMember), string(client.ProjectLeadAgent)}
+	projectVisibilities = []string{string(client.ProjectVisibilityWorkspace), string(client.ProjectVisibilityPrivate)}
 )
 
 var (
@@ -67,6 +70,8 @@ type projectModel struct {
 	LeadID             types.String `tfsdk:"lead_id"`
 	StartDate          types.String `tfsdk:"start_date"`
 	DueDate            types.String `tfsdk:"due_date"`
+	Visibility         types.String `tfsdk:"visibility"`
+	MemberIDs          types.Set    `tfsdk:"member_ids"`
 	DeletionProtection types.Bool   `tfsdk:"deletion_protection"`
 }
 
@@ -76,7 +81,10 @@ func (r *projectResource) Metadata(_ context.Context, req resource.MetadataReque
 
 func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A project in the Multica workspace. Destroying the resource deletes the project.",
+		MarkdownDescription: "A project in the Multica workspace. Destroying the resource deletes the project.\n\n" +
+			"A `private` project is seen only by its members. Multica makes the user of the provider's token a member of a project it creates or makes private, " +
+			"and makes a member lead a member too; the provider never removes either. " +
+			"A token whose user is not a member reads the project as deleted.",
 		Attributes: map[string]schema.Attribute{
 			"deletion_protection": deletionProtectionAttribute("project"),
 			"id": schema.StringAttribute{
@@ -126,6 +134,27 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Description: "Due day, as `YYYY-MM-DD`.",
 				Optional:    true,
 			},
+			"visibility": schema.StringAttribute{
+				MarkdownDescription: "Who can see the project: `workspace` (every member) or `private` (its members only). " +
+					"Left unset, the visibility on the server is not managed; a new project is `workspace`. " +
+					"Only a workspace owner or admin, or the member who manages the project's access, may change it.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"member_ids": schema.SetAttribute{
+				MarkdownDescription: "User IDs of the members of a `private` project, as a whole set; use `multica_member.user_id`. Needs `visibility = \"private\"`. " +
+					"The user of the provider's token and a member lead are members without being listed, and are only reported here when listed. " +
+					"Left unset, the members on the server are not managed; `[]` removes every member the provider may remove.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Set{
+					setplanmodifier.UseStateForUnknown(),
+				},
+			},
 		},
 	}
 }
@@ -166,6 +195,22 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 			fmt.Sprintf("The lead type %q is not supported. Use one of %q.", config.LeadType.ValueString(), projectLeadTypes),
 		)
 	}
+	if isKnown(config.Visibility) && !slices.Contains(projectVisibilities, config.Visibility.ValueString()) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("visibility"),
+			"Invalid project visibility",
+			fmt.Sprintf("The visibility %q is not supported. Use one of %q.", config.Visibility.ValueString(), projectVisibilities),
+		)
+	}
+	// Multica adds members only to a private project, and refuses new ones
+	// on a workspace-visible project.
+	if !config.MemberIDs.IsNull() && !config.Visibility.IsUnknown() && config.Visibility.ValueString() != string(client.ProjectVisibilityPrivate) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("member_ids"),
+			"Project members need a private project",
+			`Only a private project has members. Set visibility = "private", or leave member_ids unset.`,
+		)
+	}
 	// A lead is a pair; only one half of it names nobody.
 	if config.LeadType.IsNull() != config.LeadID.IsNull() {
 		resp.Diagnostics.AddAttributeError(
@@ -193,7 +238,14 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		LeadID:      plan.LeadID.ValueStringPointer(),
 		StartDate:   plan.StartDate.ValueStringPointer(),
 		DueDate:     plan.DueDate.ValueStringPointer(),
+		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
 	}
+	listed, diags := memberIDsOf(ctx, plan.MemberIDs)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	request.MemberIDs = listed
 	project, err := r.client.Projects.Create(ctx, request)
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -203,9 +255,23 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
+	// Save the project before reading its members, so a failed read leaves
+	// it in state rather than orphaned.
 	applyProject(&plan, project)
+	listedSet := plan.MemberIDs
+	plan.MemberIDs = types.SetNull(types.StringType)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	plan.MemberIDs, diags = r.readMembers(ctx, project, listedSet)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -231,14 +297,22 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	applyProject(&state, project)
+	members, diags := r.readMembers(ctx, project, state.MemberIDs)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state.MemberIDs = members
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
 
 func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state projectModel
+	var configMemberIDs types.Set
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("member_ids"), &configMemberIDs)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -255,7 +329,17 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		LeadID:      plan.LeadID.ValueStringPointer(),
 		StartDate:   plan.StartDate.ValueStringPointer(),
 		DueDate:     plan.DueDate.ValueStringPointer(),
+		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
 	}
+	planned, diags := memberIDsOf(ctx, plan.MemberIDs)
+	resp.Diagnostics.Append(diags...)
+	current, diags := memberIDsOf(ctx, state.MemberIDs)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// The update adds members; it never removes one.
+	request.MemberIDs = without(planned, current)
 
 	id := client.ProjectID(state.ID.ValueString())
 	project, err := r.client.Projects.Update(ctx, id, request)
@@ -268,8 +352,30 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	applyProject(&plan, project)
+	// Unmanaged members are neither removed nor re-read: the plan holds the
+	// prior state, and a lead change can make the server's list differ.
+	if configMemberIDs.IsNull() {
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
+		return
+	}
+	removeErr := r.removeUnplannedMembers(ctx, project, planned)
+	// Whether or not every removal landed, state records the members the
+	// server now holds.
+	members, diags := r.readMembers(ctx, project, plan.MemberIDs)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.MemberIDs = members
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
+	if removeErr != nil {
+		resp.Diagnostics.AddError(
+			"Unable to remove project member",
+			fmt.Sprintf("Removing a member from project %q failed: %s.", id, removeErr),
+		)
+	}
 }
 
 func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -313,6 +419,116 @@ func applyProject(model *projectModel, project *client.Project) {
 	model.LeadID = types.StringPointerValue(project.LeadID)
 	model.StartDate = types.StringPointerValue(project.StartDate)
 	model.DueDate = types.StringPointerValue(project.DueDate)
+	model.Visibility = types.StringValue(string(project.Visibility))
+}
+
+// readMembers returns the project's members as member_ids. listed is the
+// member_ids the reader asked for, from the plan or the prior state.
+//
+// Exception to tf-attrs §2: Multica makes the token's user and a member lead
+// members by itself, so they are reported only when listed. Otherwise a
+// configuration that leaves them out would plan to remove them on every apply.
+func (r *projectResource) readMembers(ctx context.Context, project *client.Project, listed types.Set) (types.Set, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	null := types.SetNull(types.StringType)
+	members, err := r.client.Projects.ListMembers(ctx, project.ID)
+	if err != nil {
+		diags.AddError(
+			"Unable to read project members",
+			fmt.Sprintf("Reading the members of project %q from Multica failed: %s.", project.ID, err),
+		)
+		return null, diags
+	}
+	wanted, listDiags := memberIDsOf(ctx, listed)
+	diags.Append(listDiags...)
+	if diags.HasError() {
+		return null, diags
+	}
+
+	reported := members
+	// Only an unlisted member can be hidden; without one, skip /api/me.
+	if len(without(members, wanted)) > 0 {
+		implicit, err := r.implicitMembers(ctx, project)
+		if err != nil {
+			diags.AddError(
+				"Unable to read project members",
+				fmt.Sprintf("Reading the user of the provider's token failed: %s.", err),
+			)
+			return null, diags
+		}
+		reported = without(members, without(implicit, wanted))
+	}
+	// Empty, not nil: a nil slice would make a null set.
+	if reported == nil {
+		reported = []client.MemberID{}
+	}
+	value, setDiags := types.SetValueFrom(ctx, types.StringType, reported)
+	diags.Append(setDiags...)
+	return value, diags
+}
+
+// implicitMembers returns the members Multica keeps by itself: the token's
+// user and a member lead.
+func (r *projectResource) implicitMembers(ctx context.Context, project *client.Project) ([]client.MemberID, error) {
+	user, err := r.client.CurrentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	implicit := []client.MemberID{user}
+	if project.LeadType != nil && *project.LeadType == client.ProjectLeadMember && project.LeadID != nil {
+		implicit = append(implicit, client.MemberID(*project.LeadID))
+	}
+	return implicit, nil
+}
+
+// removeUnplannedMembers removes every member of the project the server
+// holds that is neither planned nor kept by Multica itself, and stops at the
+// first failure. It works from the server's list, not prior state, so a
+// former lead that state never reported is removed too.
+func (r *projectResource) removeUnplannedMembers(ctx context.Context, project *client.Project, planned []client.MemberID) error {
+	members, err := r.client.Projects.ListMembers(ctx, project.ID)
+	if err != nil {
+		return err
+	}
+	unplanned := without(members, planned)
+	// Without an unplanned member, skip /api/me.
+	if len(unplanned) == 0 {
+		return nil
+	}
+	implicit, err := r.implicitMembers(ctx, project)
+	if err != nil {
+		return err
+	}
+	for _, member := range without(unplanned, implicit) {
+		err := r.client.Projects.RemoveMember(ctx, project.ID, member)
+		// A member already gone is what the removal wants.
+		if err != nil && !client.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// memberIDsOf returns the IDs in a member_ids value; none when it is null
+// or unknown.
+func memberIDsOf(ctx context.Context, value types.Set) ([]client.MemberID, diag.Diagnostics) {
+	if value.IsNull() || value.IsUnknown() {
+		return nil, nil
+	}
+	var ids []client.MemberID
+	diags := value.ElementsAs(ctx, &ids, false)
+	return ids, diags
+}
+
+// without returns the IDs of ids that are not in drop.
+func without(ids, drop []client.MemberID) []client.MemberID {
+	var kept []client.MemberID
+	for _, id := range ids {
+		if !slices.Contains(drop, id) {
+			kept = append(kept, id)
+		}
+	}
+	return kept
 }
 
 // listProjects is the lister of multica_project.

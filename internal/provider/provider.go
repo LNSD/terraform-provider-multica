@@ -162,6 +162,7 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewMCPServerResource,
 		resources.NewPropertyResource,
 		resources.NewProjectResource,
+		resources.NewProjectResourceResource,
 		resources.NewReposResource,
 		resources.NewSkillResource,
 		resources.NewSquadResource,
@@ -189,6 +190,7 @@ func (p *multicaProvider) ListResources(_ context.Context) []func() list.ListRes
 		resources.NewMCPServerListResource,
 		resources.NewPropertyListResource,
 		resources.NewProjectListResource,
+		resources.NewProjectResourceListResource,
 		resources.NewSkillListResource,
 		resources.NewSquadListResource,
 	}

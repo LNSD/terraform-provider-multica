@@ -53,6 +53,19 @@ const (
 	ProjectLeadAgent ProjectLeadType = "agent"
 )
 
+// ProjectVisibility says who can see a project.
+//
+// Upstream: VisibilityWorkspace and VisibilityPrivate in
+// server/internal/projectaccess.
+type ProjectVisibility string
+
+const (
+	// ProjectVisibilityWorkspace is seen by every workspace member.
+	ProjectVisibilityWorkspace ProjectVisibility = "workspace"
+	// ProjectVisibilityPrivate is seen by its project members only.
+	ProjectVisibilityPrivate ProjectVisibility = "private"
+)
+
 // Project is a project in the workspace, as the server returns it.
 //
 // Only the fields the provider needs are decoded.
@@ -79,6 +92,8 @@ type Project struct {
 	StartDate *string `json:"start_date"`
 	// DueDate is a calendar day, "YYYY-MM-DD", or nil.
 	DueDate *string `json:"due_date"`
+	// Visibility says who can see the project.
+	Visibility ProjectVisibility `json:"visibility"`
 }
 
 // CreateProjectRequest is the body of POST /api/projects. Fields mean the
@@ -98,6 +113,11 @@ type CreateProjectRequest struct {
 	LeadID    *string          `json:"lead_id,omitempty"`
 	StartDate *string          `json:"start_date,omitempty"`
 	DueDate   *string          `json:"due_date,omitempty"`
+	// Visibility defaults to ProjectVisibilityWorkspace.
+	Visibility ProjectVisibility `json:"visibility,omitempty"`
+	// MemberIDs are the members of a private project. The server adds the
+	// token's user and a member lead itself.
+	MemberIDs []MemberID `json:"member_ids,omitempty"`
 }
 
 // UpdateProjectRequest is the body of PUT /api/projects/{id}.
@@ -117,6 +137,11 @@ type UpdateProjectRequest struct {
 	LeadID      *string          `json:"lead_id"`
 	StartDate   *string          `json:"start_date"`
 	DueDate     *string          `json:"due_date"`
+	// Visibility switches who can see the project; empty leaves it as is.
+	Visibility ProjectVisibility `json:"visibility,omitempty"`
+	// MemberIDs adds members to a project that is or becomes private. It
+	// never removes one; RemoveMember does.
+	MemberIDs []MemberID `json:"member_ids,omitempty"`
 }
 
 // ProjectsService is the /api/projects endpoints. Reach it as
@@ -127,6 +152,10 @@ type ProjectsService struct {
 
 func projectPath(id ProjectID) string {
 	return "/api/projects/" + url.PathEscape(string(id))
+}
+
+func projectMembersPath(id ProjectID) string {
+	return projectPath(id) + "/members"
 }
 
 // List returns the projects the token's member can see, archived projects
@@ -193,6 +222,47 @@ func (s *ProjectsService) Update(ctx context.Context, id ProjectID, request Upda
 func (s *ProjectsService) Delete(ctx context.Context, id ProjectID) error {
 	if err := s.client.do(ctx, http.MethodDelete, projectPath(id), nil, nil); err != nil {
 		return fmt.Errorf("delete project %q: %w", id, err)
+	}
+	return nil
+}
+
+// ListMembers returns the user IDs of the project's members. Only a private
+// project's members can see it, but a workspace-visible project may keep the
+// members it had while private.
+//
+// GET /api/projects/{id}/members
+//
+//upstream:handler ListProjectMembers
+func (s *ProjectsService) ListMembers(ctx context.Context, id ProjectID) ([]MemberID, error) {
+	var response struct {
+		Members []projectMemberJSON `json:"members"`
+	}
+	if err := s.client.do(ctx, http.MethodGet, projectMembersPath(id), nil, &response); err != nil {
+		return nil, fmt.Errorf("list members of project %q: %w", id, err)
+	}
+	ids := make([]MemberID, len(response.Members))
+	for i, member := range response.Members {
+		ids[i] = member.UserID
+	}
+	return ids, nil
+}
+
+// projectMemberJSON is one entry of the project member list.
+//
+//upstream:type ProjectMemberResponse
+type projectMemberJSON struct {
+	UserID MemberID `json:"user_id"`
+}
+
+// RemoveMember removes a member from the project. A user who is not a
+// member is a 404 (IsNotFound); the project lead is a 409.
+//
+// DELETE /api/projects/{id}/members/{userId}
+//
+//upstream:handler RemoveProjectMember
+func (s *ProjectsService) RemoveMember(ctx context.Context, id ProjectID, userID MemberID) error {
+	if err := s.client.do(ctx, http.MethodDelete, projectMembersPath(id)+"/"+url.PathEscape(string(userID)), nil, nil); err != nil {
+		return fmt.Errorf("remove member %q from project %q: %w", userID, id, err)
 	}
 	return nil
 }

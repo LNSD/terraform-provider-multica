@@ -30,6 +30,7 @@ type projectModel struct {
 	Description types.String `tfsdk:"description"`
 	Status      types.String `tfsdk:"status"`
 	LeadID      types.String `tfsdk:"lead_id"`
+	Visibility  types.String `tfsdk:"visibility"`
 }
 
 func (d *projectDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -45,6 +46,7 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"description": schema.StringAttribute{Description: "Free-text description. Empty when unset.", Computed: true},
 			"status":      schema.StringAttribute{Description: "Where the project stands, for example `planned` or `in_progress`.", Computed: true},
 			"lead_id":     schema.StringAttribute{Description: "UUID of the member or agent leading the project. Empty when it has no lead.", Computed: true},
+			"visibility":  schema.StringAttribute{Description: "Who can see the project: `workspace` (every member) or `private` (its project members).", Computed: true},
 		},
 	}
 }
@@ -77,6 +79,7 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		Description: types.StringValue(stringOrEmpty(item.Description)),
 		Status:      types.StringValue(string(item.Status)),
 		LeadID:      types.StringValue(stringOrEmpty(item.LeadID)),
+		Visibility:  types.StringValue(string(item.Visibility)),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

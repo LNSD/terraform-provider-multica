@@ -40,3 +40,4 @@ resource "multica_autopilot" "triage" {
 - `id` (String) UUID of the project. Pass it where a project is expected, for example `multica_autopilot.project_id`.
 - `lead_id` (String) UUID of the member or agent leading the project. Empty when it has no lead.
 - `status` (String) Where the project stands, for example `planned` or `in_progress`.
+- `visibility` (String) Who can see the project: `workspace` (every member) or `private` (its project members).
