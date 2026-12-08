@@ -102,23 +102,26 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description: "Free-text description.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description: "Free-text description." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"instructions": schema.StringAttribute{
-				Description: "Instructions given to the squad's agents.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description: "Instructions given to the squad's agents." +
+					" Left unset, Terraform does not manage them, so a change made in Multica is kept; `\"\"` clears them.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"handoff_mode": schema.StringAttribute{
 				Description: "How members pass an issue to each other: `leader` (through the leader) or `direct`. " +
-					"Defaults to `leader`, the only mode before Multica 0.13.",
-				Optional: true,
-				Computed: true,
-				Default:  stringdefault.StaticString(string(client.SquadHandoffLeader)),
+					"A new squad hands off through the leader, the only mode before Multica 0.13. " +
+					"Left unset, Terraform does not manage it, so a mode picked in Multica is kept.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"leader_id": schema.StringAttribute{
 				Description: "UUID of the agent leading the squad. The leader is always a member and is not listed in `members`. " +
@@ -127,7 +130,8 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"avatar_url": schema.StringAttribute{
 				Description: "URL of the squad's picture, for example the `url` of a `multica_file`. " +
-					"Unset means the default avatar; removing a configured URL clears it. " +
+					"Left unset, Terraform does not manage the avatar, so a picture uploaded in Multica is kept; " +
+					"removing a configured URL leaves the avatar as it is. " +
 					"Sensitive because a URL to a private upload carries its download signature.",
 				Optional:  true,
 				Sensitive: true,
@@ -151,10 +155,11 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Required:    true,
 						},
 						"role": schema.StringAttribute{
-							Description: "Free text describing the member's part in the squad.",
-							Optional:    true,
-							Computed:    true,
-							Default:     stringdefault.StaticString(""),
+							Description: "Free text describing the member's part in the squad. " +
+								"Managed with the rest of `members`: unset, it is `\"\"`, so the next apply clears a role written in Multica.",
+							Optional: true,
+							Computed: true,
+							Default:  stringdefault.StaticString(""),
 						},
 					},
 				},
@@ -230,8 +235,8 @@ func (r *squadResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 }
 
 // checkHandoffModeSupported rejects a handoff_mode the server is too old
-// for. Unset, it defaults to leader, which is how an older server behaves
-// anyway.
+// for. Unset, it is not sent, and an older server hands off through the
+// leader anyway.
 func (r *squadResource) checkHandoffModeSupported(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	// A nil client is an unconfigured provider.
 	if r.client == nil || r.client.Supports(client.SquadHandoffModeSince) {
@@ -282,7 +287,7 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	request := client.CreateSquadRequest{
 		Name:        plan.Name.ValueString(),
-		Description: plan.Description.ValueString(),
+		Description: config.Description.ValueString(),
 		LeaderID:    client.AgentID(plan.LeaderID.ValueString()),
 		AvatarURL:   plan.AvatarURL.ValueStringPointer(),
 	}
@@ -300,7 +305,7 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// members are added one by one. A failure from here on leaves a squad
 	// that exists, so its ID goes into the state and Terraform marks the
 	// resource tainted.
-	squad, diags := r.applyAfterCreate(ctx, id, plan, config.Members)
+	squad, diags := r.applyAfterCreate(ctx, squad, plan, config)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		plan.ID = types.StringValue(string(id))
@@ -356,16 +361,15 @@ func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
+	// The name is always sent; an optional attribute only when the
+	// configuration sets it, so the server keeps a value set in Multica.
 	name := plan.Name.ValueString()
-	description := plan.Description.ValueString()
-	instructions := plan.Instructions.ValueString()
-	handoffMode := client.SquadHandoffMode(plan.HandoffMode.ValueString())
 	request := client.UpdateSquadRequest{
 		Name:         &name,
-		Description:  &description,
-		Instructions: &instructions,
-		HandoffMode:  &handoffMode,
-		AvatarURL:    avatarUpdate(plan.AvatarURL, state.AvatarURL),
+		Description:  config.Description.ValueStringPointer(),
+		Instructions: config.Instructions.ValueStringPointer(),
+		HandoffMode:  handoffModePointer(config.HandoffMode),
+		AvatarURL:    plan.AvatarURL.ValueStringPointer(),
 	}
 	// A new leader is sent only when it changes: the server adds it as a
 	// member, and the previous leader stays one unless syncMembers removes it.
@@ -426,31 +430,42 @@ func (r *squadResource) ImportState(ctx context.Context, req resource.ImportStat
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
-// applyAfterCreate sets what the create request cannot: instructions, the
-// handoff mode and the members, unless configMembers leaves them unset. It
-// returns the squad as the update left it.
-func (r *squadResource) applyAfterCreate(ctx context.Context, id client.SquadID, plan squadModel, configMembers types.Set) (*client.Squad, diag.Diagnostics) {
+// applyAfterCreate sets what the create request cannot, for each that the
+// configuration sets: instructions, the handoff mode and the members. It
+// returns the squad as the last write left it.
+func (r *squadResource) applyAfterCreate(ctx context.Context, squad *client.Squad, plan, config squadModel) (*client.Squad, diag.Diagnostics) {
 	var diags diag.Diagnostics
+	id := squad.ID
 
-	instructions := plan.Instructions.ValueString()
-	handoffMode := client.SquadHandoffMode(plan.HandoffMode.ValueString())
-	request := client.UpdateSquadRequest{
-		Instructions: &instructions,
-		HandoffMode:  &handoffMode,
-	}
-	squad, err := r.client.Squads.Update(ctx, id, request)
-	if err != nil {
-		diags.AddError(
-			"Unable to configure squad",
-			fmt.Sprintf("Setting the instructions and handoff mode of squad %q in Multica failed: %s.", id, err),
-		)
-		return nil, diags
+	if !config.Instructions.IsNull() || !config.HandoffMode.IsNull() {
+		request := client.UpdateSquadRequest{
+			Instructions: config.Instructions.ValueStringPointer(),
+			HandoffMode:  handoffModePointer(config.HandoffMode),
+		}
+		updated, err := r.client.Squads.Update(ctx, id, request)
+		if err != nil {
+			diags.AddError(
+				"Unable to configure squad",
+				fmt.Sprintf("Setting the instructions and handoff mode of squad %q in Multica failed: %s.", id, err),
+			)
+			return nil, diags
+		}
+		squad = updated
 	}
 
-	if !configMembers.IsNull() {
+	if !config.Members.IsNull() {
 		diags.Append(r.syncMembers(ctx, id, plan)...)
 	}
 	return squad, diags
+}
+
+// handoffModePointer is the handoff mode value holds, nil when it is null.
+func handoffModePointer(value types.String) *client.SquadHandoffMode {
+	if value.IsNull() {
+		return nil
+	}
+	handoffMode := client.SquadHandoffMode(value.ValueString())
+	return &handoffMode
 }
 
 // squadMemberKey identifies a member within a squad. A member's role is not
@@ -532,7 +547,11 @@ func (r *squadResource) readSquad(ctx context.Context, squad *client.Squad, mode
 	model.Description = types.StringValue(squad.Description)
 	model.Instructions = types.StringValue(squad.Instructions)
 	model.LeaderID = types.StringValue(string(squad.LeaderID))
-	model.AvatarURL = avatarURLValue(model.AvatarURL, squad.AvatarURL)
+	// Left unset, the avatar is not managed: the server's stays out of
+	// state, and Update sends nothing.
+	if !model.AvatarURL.IsNull() {
+		model.AvatarURL = avatarURLValue(model.AvatarURL, squad.AvatarURL)
+	}
 	// A server older than Multica 0.13 has no handoff mode and always hands
 	// off through the leader.
 	handoffMode := squad.HandoffMode

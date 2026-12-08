@@ -3,12 +3,14 @@
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -64,14 +66,19 @@ func checkSquadAvatar(cli *multicacli.CLI) resource.TestCheckFunc {
 	}
 }
 
-// expectNoSquadAvatar expects the server to have no avatar for the squad.
-func expectNoSquadAvatar(squad multicacli.Squad) []testlib.Field {
-	return []testlib.Field{
-		{Name: "avatar_url", Got: testlib.Optional(squad.AvatarURL), Want: ""},
+// checkSquadAvatarKept checks that the squad still has an avatar on the
+// server.
+func checkSquadAvatarKept(cli *multicacli.CLI) resource.TestCheckFunc {
+	expect := func(squad multicacli.Squad) []testlib.Field {
+		hasAvatar := testlib.Optional(squad.AvatarURL) != ""
+		return []testlib.Field{
+			{Name: "has avatar_url", Got: fmt.Sprint(hasAvatar), Want: "true"},
+		}
 	}
+	return testlib.CheckServerState("multica_squad.test", cli.SquadGet, expect)
 }
 
-func TestSquad_SetChangeClearAvatar_ServerMatchesConfig(t *testing.T) {
+func TestSquad_SetChangeUnsetAvatar_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
 	steps := []resource.TestStep{
@@ -85,9 +92,86 @@ func TestSquad_SetChangeClearAvatar_ServerMatchesConfig(t *testing.T) {
 			Check:  checkSquadAvatar(cli),
 		},
 		{
-			// Removing avatar_url clears the avatar.
+			// Removing avatar_url stops managing it: the squad keeps the
+			// picture, though its multica_file is destroyed.
 			Config: squadAvatarConfig(""),
-			Check:  testlib.CheckServerState("multica_squad.test", cli.SquadGet, expectNoSquadAvatar),
+			Check:  checkSquadAvatarKept(cli),
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's Check and failed t on a mismatch.
+}
+
+// squadNameOnlyConfig declares a squad that sets only its name and leader,
+// so every other attribute is unmanaged.
+func squadNameOnlyConfig(name string) string {
+	return fmt.Sprintf(`
+resource "multica_agent" "leader" {
+  name       = "e2e-squad-unmanaged-leader"
+  runtime_id = %q
+}
+
+resource "multica_squad" "test" {
+  name      = %q
+  leader_id = multica_agent.leader.id
+}
+`, os.Getenv(e2eRuntimeEnv), name)
+}
+
+// squadAvatarSetInMultica is the avatar editSquadInMultica sets.
+const squadAvatarSetInMultica = "https://example.com/squad-avatar.png"
+
+// editSquadInMultica changes, through the CLI, every attribute the
+// configuration leaves unset, as a user would in the UI.
+func editSquadInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		id := state.RootModule().Resources["multica_squad.test"].Primary.ID
+		_, err := cli.SquadUpdate(context.Background(), id,
+			"--description", "set in the UI",
+			"--instructions", "instructions set in the UI",
+			"--handoff-mode", "direct",
+			"--avatar-url", squadAvatarSetInMultica,
+		)
+		return err
+	}
+}
+
+// expectSquadEditsKept expects the server to keep what editSquadInMultica set.
+func expectSquadEditsKept(squad multicacli.Squad) []testlib.Field {
+	return []testlib.Field{
+		{Name: "name", Got: squad.Name, Want: "e2e-squad-unmanaged-renamed"},
+		{Name: "description", Got: squad.Description, Want: "set in the UI"},
+		{Name: "instructions", Got: squad.Instructions, Want: "instructions set in the UI"},
+		{Name: "handoff_mode", Got: squad.HandoffMode, Want: "direct"},
+		{Name: "avatar_url", Got: testlib.Optional(squad.AvatarURL), Want: squadAvatarSetInMultica},
+	}
+}
+
+func TestSquad_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	steps := []resource.TestStep{
+		{
+			Config: squadNameOnlyConfig("e2e-squad-unmanaged"),
+			Check:  editSquadInMultica(cli),
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			Config: squadNameOnlyConfig("e2e-squad-unmanaged-renamed"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("multica_squad.test", plancheck.ResourceActionUpdate),
+				},
+			},
+			Check: testlib.CheckServerState("multica_squad.test", cli.SquadGet, expectSquadEditsKept),
 		},
 	}
 
