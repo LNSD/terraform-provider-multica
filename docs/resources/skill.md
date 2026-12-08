@@ -3,12 +3,12 @@
 page_title: "multica_skill Resource - multica"
 subcategory: ""
 description: |-
-  A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it to agents with the skill_ids attribute of multica_agent.
+  A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it to agents with the skill_ids attribute of multica_agent. Destroying the resource deletes the skill and unbinds it from every agent, including bindings made in the UI.
 ---
 
 # multica_skill (Resource)
 
-A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it to agents with the `skill_ids` attribute of `multica_agent`.
+A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it to agents with the `skill_ids` attribute of `multica_agent`. Destroying the resource deletes the skill and unbinds it from every agent, including bindings made in the UI.
 
 ## Example Usage
 

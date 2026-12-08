@@ -3,12 +3,12 @@
 page_title: "multica_runtime_profile Resource - multica"
 subcategory: ""
 description: |-
-  A custom runtime profile: the command a machine's daemon launches for a custom runtime, and the arguments every agent on it inherits. The daemon registers the runtime once it picks the profile up; the provider does not wait for it. Destroying the profile also removes the runtimes registered from it, and Multica refuses while active agents are bound to them; the provider never unbinds or archives agents. Only workspace owners and admins can manage profiles.
+  A custom runtime profile: the command a machine's daemon launches for a custom runtime, and the arguments every agent on it inherits. The daemon registers the runtime once it picks the profile up; the provider does not wait for it. Destroying the profile also removes the runtimes registered from it, and Multica refuses while active agents are bound to them; the provider never unbinds or archives agents. Otherwise Multica unbinds archived agents from those runtimes, cancels their running tasks and deletes their system agents. Only workspace owners and admins can manage profiles.
 ---
 
 # multica_runtime_profile (Resource)
 
-A custom runtime profile: the command a machine's daemon launches for a custom runtime, and the arguments every agent on it inherits. The daemon registers the runtime once it picks the profile up; the provider does not wait for it. Destroying the profile also removes the runtimes registered from it, and Multica refuses while active agents are bound to them; the provider never unbinds or archives agents. Only workspace owners and admins can manage profiles.
+A custom runtime profile: the command a machine's daemon launches for a custom runtime, and the arguments every agent on it inherits. The daemon registers the runtime once it picks the profile up; the provider does not wait for it. Destroying the profile also removes the runtimes registered from it, and Multica refuses while active agents are bound to them; the provider never unbinds or archives agents. Otherwise Multica unbinds archived agents from those runtimes, cancels their running tasks and deletes their system agents. Only workspace owners and admins can manage profiles.
 
 ## Example Usage
 
@@ -33,9 +33,9 @@ resource "multica_runtime_profile" "claude_sandboxed" {
 ### Required
 
 - `command_name` (String) Executable the daemon resolves on the machine's PATH, a single token. Put arguments in `fixed_args`.
-- `daemon_id` (String) ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Multica cannot move a profile to another machine, so changing it replaces the profile.
+- `daemon_id` (String) ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Multica cannot move a profile to another machine, so changing it replaces the profile, with the effects of destroying it.
 - `display_name` (String) Name, unique in the workspace.
-- `runtime_type` (String) Compatibility target the runtime speaks, one of the agent backends the server supports, for example `claude` or `codex`. Changing it replaces the profile.
+- `runtime_type` (String) Compatibility target the runtime speaks, one of the agent backends the server supports, for example `claude` or `codex`. Changing it replaces the profile, with the effects of destroying it.
 
 ### Optional
 

@@ -54,7 +54,8 @@ func (r *labelResource) Metadata(_ context.Context, req resource.MetadataRequest
 
 func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A label in the Multica workspace, attachable to issues, agents or skills.",
+		Description: "A label in the Multica workspace, attachable to issues, agents or skills. " +
+			"Destroying the resource deletes the label and removes it from every issue, agent or skill it is attached to, including attachments made in the UI.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "UUID of the label. Also the import ID.",
@@ -64,7 +65,7 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"resource_type": schema.StringAttribute{
-				Description: "What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label.",
+				Description: "What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label, which removes it from everything it was attached to.",
 				Optional:    true,
 				Computed:    true,
 				Default:     stringdefault.StaticString(string(client.LabelResourceIssue)),

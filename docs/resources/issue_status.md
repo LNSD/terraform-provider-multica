@@ -3,12 +3,12 @@
 page_title: "multica_issue_status Resource - multica"
 subcategory: ""
 description: |-
-  A custom issue status in the Multica workspace. Destroying it archives it: Multica refuses while any issue has the status or a workflow other than the workspace's Default workflow lists it, and the provider never moves issues off it. Built-in statuses cannot be managed.
+  A custom issue status in the Multica workspace. Destroying it archives it: Multica refuses while any issue has the status or a workflow other than the workspace's Default workflow lists it, and the provider never moves issues off it. Archiving also removes it from the Default workflow. Built-in statuses cannot be managed.
 ---
 
 # multica_issue_status (Resource)
 
-A custom issue status in the Multica workspace. Destroying it archives it: Multica refuses while any issue has the status or a workflow other than the workspace's Default workflow lists it, and the provider never moves issues off it. Built-in statuses cannot be managed.
+A custom issue status in the Multica workspace. Destroying it archives it: Multica refuses while any issue has the status or a workflow other than the workspace's Default workflow lists it, and the provider never moves issues off it. Archiving also removes it from the Default workflow. Built-in statuses cannot be managed.
 
 ## Example Usage
 

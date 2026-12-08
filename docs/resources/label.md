@@ -3,12 +3,12 @@
 page_title: "multica_label Resource - multica"
 subcategory: ""
 description: |-
-  A label in the Multica workspace, attachable to issues, agents or skills.
+  A label in the Multica workspace, attachable to issues, agents or skills. Destroying the resource deletes the label and removes it from every issue, agent or skill it is attached to, including attachments made in the UI.
 ---
 
 # multica_label (Resource)
 
-A label in the Multica workspace, attachable to issues, agents or skills.
+A label in the Multica workspace, attachable to issues, agents or skills. Destroying the resource deletes the label and removes it from every issue, agent or skill it is attached to, including attachments made in the UI.
 
 ## Example Usage
 
@@ -37,7 +37,7 @@ resource "multica_label" "reviewer" {
 ### Optional
 
 - `description` (String) Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
-- `resource_type` (String) What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label.
+- `resource_type` (String) What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label, which removes it from everything it was attached to.
 
 ### Read-Only
 

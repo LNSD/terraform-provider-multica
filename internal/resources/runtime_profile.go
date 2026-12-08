@@ -60,7 +60,7 @@ func (r *runtimeProfileResource) Metadata(_ context.Context, req resource.Metada
 
 func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A custom runtime profile: the command a machine's daemon launches for a custom runtime, and the arguments every agent on it inherits. The daemon registers the runtime once it picks the profile up; the provider does not wait for it. Destroying the profile also removes the runtimes registered from it, and Multica refuses while active agents are bound to them; the provider never unbinds or archives agents. Only workspace owners and admins can manage profiles.",
+		Description: "A custom runtime profile: the command a machine's daemon launches for a custom runtime, and the arguments every agent on it inherits. The daemon registers the runtime once it picks the profile up; the provider does not wait for it. Destroying the profile also removes the runtimes registered from it, and Multica refuses while active agents are bound to them; the provider never unbinds or archives agents. Otherwise Multica unbinds archived agents from those runtimes, cancels their running tasks and deletes their system agents. Only workspace owners and admins can manage profiles.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "UUID of the profile. Also the import ID.",
@@ -74,7 +74,7 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Required:    true,
 			},
 			"runtime_type": schema.StringAttribute{
-				Description: "Compatibility target the runtime speaks, one of the agent backends the server supports, for example `claude` or `codex`. Changing it replaces the profile.",
+				Description: "Compatibility target the runtime speaks, one of the agent backends the server supports, for example `claude` or `codex`. Changing it replaces the profile, with the effects of destroying it.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -85,7 +85,7 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Required:    true,
 			},
 			"daemon_id": schema.StringAttribute{
-				Description: "ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Multica cannot move a profile to another machine, so changing it replaces the profile.",
+				Description: "ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Multica cannot move a profile to another machine, so changing it replaces the profile, with the effects of destroying it.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
