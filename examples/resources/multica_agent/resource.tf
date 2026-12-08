@@ -23,6 +23,12 @@ resource "multica_agent" "reviewer" {
   mcp_config = jsonencode({
     mcpServers = {}
   })
+
+  conversation_starters = [
+    { label = "Review", prompt = "Review the newest open pull request." },
+  ]
+  tool_details_visibility    = "restricted"
+  composio_toolkit_allowlist = ["github"]
 }
 
 variable "github_token" {

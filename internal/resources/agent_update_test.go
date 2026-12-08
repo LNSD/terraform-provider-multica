@@ -83,6 +83,12 @@ func agentUpdateModel(name, envValue string, skillIDs ...string) agentModel {
 		InvocationTargets:  types.SetValueMust(invocationTargetType, []attr.Value{}),
 		MaxConcurrentTasks: types.Int64Value(1),
 		SkillIDs:           types.SetValueMust(types.StringType, skills),
+
+		ConversationStarters:     types.ListNull(types.ObjectType{AttrTypes: conversationStarterAttrTypes}),
+		ServiceTier:              types.StringNull(),
+		ToolDetailsVisibility:    types.StringNull(),
+		ComposioToolkitAllowlist: types.SetNull(types.StringType),
+		RuntimeConfig:            types.StringNull(),
 	}
 }
 

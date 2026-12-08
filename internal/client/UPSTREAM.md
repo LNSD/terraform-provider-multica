@@ -18,6 +18,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `setAgentSkillsJSON` (agent_skills.go) | type | [`SetAgentSkillsRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L322) |
 | `Agent` (agents.go) | type | [`AgentResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L57) |
 | `Agent.custom_args_redacted` | field since v0.14.0 | |
+| `Agent.tool_details_visibility` | field since v0.14.0 | |
 | `AgentSkill` (agents.go) | type | [`AgentSkillSummary`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L100) |
 | `AgentsService.Archive` (agents.go) | handler | [`ArchiveAgent`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L3063) |
 | `AgentsService.Create` (agents.go) | handler | [`CreateAgent`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1543) |
@@ -28,6 +29,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `CreateAgentRequest` (agents.go) | type | [`CreateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1457) |
 | `IsServedAvatarURLFor` (agents.go) | handler | [`resolveAvatarURL`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/avatar.go#L150) |
 | `UpdateAgentRequest` (agents.go) | type | [`UpdateAgentRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/agent.go#L1891) |
+| `UpdateAgentRequest.tool_details_visibility` | field since v0.14.0 | |
 | `isAvatarSignature` (agents.go) | func | [`signAvatarKey`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/avatar.go#L95) |
 | `Autopilot` (autopilots.go) | type | [`AutopilotResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L44) |
 | `AutopilotsService.Create` (autopilots.go) | handler | [`CreateAutopilot`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/autopilot.go#L838) |

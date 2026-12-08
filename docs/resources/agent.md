@@ -38,6 +38,12 @@ resource "multica_agent" "reviewer" {
   mcp_config = jsonencode({
     mcpServers = {}
   })
+
+  conversation_starters = [
+    { label = "Review", prompt = "Review the newest open pull request." },
+  ]
+  tool_details_visibility    = "restricted"
+  composio_toolkit_allowlist = ["github"]
 }
 
 variable "github_token" {
@@ -59,6 +65,8 @@ variable "github_token" {
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `avatar_url` (String, Sensitive) URL of the agent's picture, for example the `url` of a `multica_file`. Unset means the default avatar: Multica gives a new agent a random emoji, and removing a configured URL clears the avatar. Sensitive because a URL to a private upload carries its download signature.
+- `composio_toolkit_allowlist` (Set of String) Composio toolkit slugs, in lower case, the agent may use through its owner's Composio connections. Left unset, the list on the server is not managed; `[]` allows no toolkit. Only the agent's owner may change it, and only while the server's Composio integration is on: the server ignores it otherwise, and the apply fails.
+- `conversation_starters` (Attributes List) Suggested first messages shown in the agent's chat, at most 3, as a whole list. Left unset, the starters on the server are not managed; `[]` removes them, and clients then show their own suggestions. (see [below for nested schema](#nestedatt--conversation_starters))
 - `custom_args` (List of String) Extra command-line arguments passed to the agent CLI, as a whole list. Left unset, the arguments on the server are not managed; `[]` removes every argument. When the server redacts the arguments, a refresh may not show them as drift.
 - `custom_env` (Map of String, Sensitive) Environment variables of the agent. This is the whole set: a variable missing here is removed from the agent. Left unset, the variables on the server are not managed and not read; `{}` removes every variable. While the attribute is managed, reading the variables is recorded in the workspace audit log.
 - `custom_env_wo` (Map of String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The same variables as `custom_env`, but write-only: Terraform sends them and never stores them in state or plan. The provider does not read them back, so a change made outside Terraform is not detected. Needs Terraform 1.11 or OpenTofu 1.11, and `custom_env_wo_version`. Conflicts with `custom_env`.
@@ -73,13 +81,25 @@ variable "github_token" {
 - `mcp_config_wo_version` (Number) Version of `mcp_config_wo`. Terraform never stores the write-only value, so it cannot see when it changes: change this number to send the value again. Required with `mcp_config_wo`.
 - `model` (String) Model ID the runtime uses. Empty means the runtime default.
 - `permission_mode` (String) Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. Only the agent's owner may change it; applying a change as anyone else fails.
+- `runtime_config` (String, Sensitive) Runtime-specific configuration, as a JSON object. Use `jsonencode` to write it. Left unset, the configuration on the server is not managed; `jsonencode({})` removes it. Sensitive because it can hold a gateway token, which the server returns masked.
+- `service_tier` (String) Service tier the runtime requests from its model provider, an ID from the Codex catalog. Left unset, the tier on the server is not managed; `""` resets it to the default.
 - `skill_ids` (Set of String) UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. Left unset, the bindings on the server are not managed; `[]` unbinds every skill.
 - `thinking_level` (String) Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime.
+- `tool_details_visibility` (String) Who may read the inputs and outputs of the agent's tool calls: `everyone` or `restricted`. Left unset, the setting on the server is not managed. Only a person may change it, so applying it with an agent's task token fails. Needs Multica v0.14.0 or later.
 - `visibility` (String, Deprecated) Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.
 
 ### Read-Only
 
 - `id` (String) UUID of the agent. Also the import ID.
+
+<a id="nestedatt--conversation_starters"></a>
+### Nested Schema for `conversation_starters`
+
+Required:
+
+- `label` (String) Short text on the suggestion chip, at most 80 characters.
+- `prompt` (String) Message sent when the suggestion is picked, at most 4000 characters.
+
 
 <a id="nestedatt--invocation_targets"></a>
 ### Nested Schema for `invocation_targets`
