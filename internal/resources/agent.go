@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -107,39 +106,46 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description: "Short free-text summary shown in the UI.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description: "Short free-text summary shown in the UI." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"avatar_url": schema.StringAttribute{
 				Description: "URL of the agent's picture, for example the `url` of a `multica_file`. " +
-					"Unset means the default avatar: Multica gives a new agent a random emoji, and removing a configured URL clears the avatar. " +
+					"Left unset, Terraform does not manage the avatar, so the emoji Multica gives a new agent or a picture uploaded in Multica is kept; " +
+					"removing a configured URL leaves the avatar as it is. " +
 					"Sensitive because a URL to a private upload carries its download signature.",
 				Optional:  true,
 				Sensitive: true,
 			},
 			"instructions": schema.StringAttribute{
-				Description: "The agent's system prompt.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description: "The agent's system prompt." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it." +
+					" Set it to keep the prompt in code: the next apply then undoes a change made in Multica.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"runtime_id": schema.StringAttribute{
 				Description: "UUID of the runtime the agent runs on.",
 				Required:    true,
 			},
 			"model": schema.StringAttribute{
-				Description: "Model ID the runtime uses. Empty means the runtime default.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description: "Model ID the runtime uses. Empty means the runtime default." +
+					" Left unset, Terraform does not manage it, so a model picked in Multica is kept; `\"\"` resets it to the runtime default." +
+					" Multica may clear it when `runtime_id` moves to another provider.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"thinking_level": schema.StringAttribute{
-				Description: "Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description: "Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime." +
+					" Left unset, Terraform does not manage it, so a level picked in Multica is kept; `\"\"` resets it to the runtime default.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"custom_args": schema.ListAttribute{
 				Description: "Extra command-line arguments passed to the agent CLI, as a whole list. Left unset, the arguments on the server are not managed; `[]` removes every argument. " +
@@ -364,6 +370,15 @@ func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 			resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("mcp_config"), &plan.McpConfig)...)
 		}
 	}
+	// Left unset, model keeps what state holds, unless the runtime changes:
+	// Multica then clears a model the new provider cannot run.
+	if config.Model.IsNull() && !req.State.Raw.IsNull() {
+		var runtimeID types.String
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("runtime_id"), &runtimeID)...)
+		if !plan.RuntimeID.Equal(runtimeID) {
+			plan.Model = types.StringUnknown()
+		}
+	}
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 
@@ -389,12 +404,12 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	request := client.CreateAgentRequest{
 		Name:          plan.Name.ValueString(),
-		Description:   plan.Description.ValueString(),
-		Instructions:  plan.Instructions.ValueString(),
+		Description:   config.Description.ValueString(),
+		Instructions:  config.Instructions.ValueString(),
 		AvatarURL:     plan.AvatarURL.ValueStringPointer(),
 		RuntimeID:     client.RuntimeID(plan.RuntimeID.ValueString()),
-		Model:         plan.Model.ValueString(),
-		ThinkingLevel: plan.ThinkingLevel.ValueString(),
+		Model:         config.Model.ValueString(),
+		ThinkingLevel: config.ThinkingLevel.ValueString(),
 		CustomArgs:    customArgs,
 		CustomEnv:     customEnv,
 		SkillIDs:      skillIDs,
@@ -508,22 +523,18 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	// Every attribute is sent except the permission, custom_args and
-	// mcp_config, which are sent only when the configuration sets them.
+	// The name and runtime are always sent; an optional attribute only when
+	// the configuration sets it, so the server keeps a value set in Multica.
 	name := plan.Name.ValueString()
-	description := plan.Description.ValueString()
-	instructions := plan.Instructions.ValueString()
 	runtimeID := client.RuntimeID(plan.RuntimeID.ValueString())
-	model := plan.Model.ValueString()
-	thinkingLevel := plan.ThinkingLevel.ValueString()
 	request := client.UpdateAgentRequest{
 		Name:          &name,
-		Description:   &description,
-		Instructions:  &instructions,
-		AvatarURL:     avatarUpdate(plan.AvatarURL, state.AvatarURL),
+		Description:   config.Description.ValueStringPointer(),
+		Instructions:  config.Instructions.ValueStringPointer(),
+		AvatarURL:     plan.AvatarURL.ValueStringPointer(),
 		RuntimeID:     &runtimeID,
-		Model:         &model,
-		ThinkingLevel: &thinkingLevel,
+		Model:         config.Model.ValueStringPointer(),
+		ThinkingLevel: config.ThinkingLevel.ValueStringPointer(),
 	}
 	// Left unset, mcp_config is not sent and the server keeps its document.
 	// The write-only document is sent on every update.
@@ -715,7 +726,11 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	model.Name = types.StringValue(agent.Name)
 	model.Description = types.StringValue(agent.Description)
 	model.Instructions = types.StringValue(agent.Instructions)
-	model.AvatarURL = avatarURLValue(model.AvatarURL, agent.AvatarURL)
+	// Left unset, the avatar is not managed: the server's stays out of
+	// state, and Update sends nothing.
+	if !model.AvatarURL.IsNull() {
+		model.AvatarURL = avatarURLValue(model.AvatarURL, agent.AvatarURL)
+	}
 	model.RuntimeID = types.StringValue(string(agent.RuntimeID))
 	model.Model = types.StringValue(agent.Model)
 	model.ThinkingLevel = types.StringValue(agent.ThinkingLevel)
