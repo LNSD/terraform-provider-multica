@@ -66,7 +66,8 @@ func (r *skillResource) Metadata(_ context.Context, req resource.MetadataRequest
 
 func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it to agents with the `skill_ids` attribute of `multica_agent`.",
+		Description: "A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it to agents with the `skill_ids` attribute of `multica_agent`. " +
+			"Destroying the resource deletes the skill and unbinds it from every agent, including bindings made in the UI.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "UUID of the skill. Also the import ID.",

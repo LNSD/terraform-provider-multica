@@ -3,12 +3,12 @@
 page_title: "multica_squad Resource - multica"
 subcategory: ""
 description: |-
-  A squad of agents and members in the Multica workspace, led by an agent. Destroying the resource archives the squad; its issues and autopilots pass to the leader.
+  A squad of agents and members in the Multica workspace, led by an agent. Destroying the resource archives the squad; its issues and autopilots, and the workflow steps that hand off to it, pass to the leader.
 ---
 
 # multica_squad (Resource)
 
-A squad of agents and members in the Multica workspace, led by an agent. Destroying the resource archives the squad; its issues and autopilots pass to the leader.
+A squad of agents and members in the Multica workspace, led by an agent. Destroying the resource archives the squad; its issues and autopilots, and the workflow steps that hand off to it, pass to the leader.
 
 ## Example Usage
 
@@ -32,7 +32,7 @@ resource "multica_squad" "dev" {
 
 ### Required
 
-- `leader_id` (String) UUID of the agent leading the squad. The leader is always a member and is not listed in `members`. With `members` unset, a previous leader stays a member and then appears in `members`.
+- `leader_id` (String) UUID of the agent leading the squad. The leader is always a member and is not listed in `members`. Changing it to an agent without a runtime pauses the squad's autopilots. With `members` unset, a previous leader stays a member and then appears in `members`.
 - `name` (String) Name of the squad.
 
 ### Optional

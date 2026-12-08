@@ -87,7 +87,7 @@ func (r *squadResource) Metadata(_ context.Context, req resource.MetadataRequest
 func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "A squad of agents and members in the Multica workspace, led by an agent. " +
-			"Destroying the resource archives the squad; its issues and autopilots pass to the leader.",
+			"Destroying the resource archives the squad; its issues and autopilots, and the workflow steps that hand off to it, pass to the leader.",
 		Attributes: map[string]schema.Attribute{
 			"deletion_protection": deletionProtectionAttribute("squad"),
 			"id": schema.StringAttribute{
@@ -125,6 +125,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"leader_id": schema.StringAttribute{
 				Description: "UUID of the agent leading the squad. The leader is always a member and is not listed in `members`. " +
+					"Changing it to an agent without a runtime pauses the squad's autopilots. " +
 					"With `members` unset, a previous leader stays a member and then appears in `members`.",
 				Required: true,
 			},

@@ -80,7 +80,8 @@ func (r *projectResource) Metadata(_ context.Context, req resource.MetadataReque
 
 func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A project in the Multica workspace. Destroying the resource deletes the project.\n\n" +
+		MarkdownDescription: "A project in the Multica workspace. Destroying the resource deletes the project, with its members, subscribers, saved views and project resources; " +
+			"its issues and autopilots are kept and lose their project.\n\n" +
 			"A `private` project is seen only by its members. Multica makes the user of the provider's token a member of a project it creates or makes private, " +
 			"and makes a member lead a member too; the provider never removes either. " +
 			"A token whose user is not a member reads the project as deleted.",

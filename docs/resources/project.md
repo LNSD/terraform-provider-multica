@@ -3,13 +3,13 @@
 page_title: "multica_project Resource - multica"
 subcategory: ""
 description: |-
-  A project in the Multica workspace. Destroying the resource deletes the project.
+  A project in the Multica workspace. Destroying the resource deletes the project, with its members, subscribers, saved views and project resources; its issues and autopilots are kept and lose their project.
   A private project is seen only by its members. Multica makes the user of the provider's token a member of a project it creates or makes private, and makes a member lead a member too; the provider never removes either. A token whose user is not a member reads the project as deleted.
 ---
 
 # multica_project (Resource)
 
-A project in the Multica workspace. Destroying the resource deletes the project.
+A project in the Multica workspace. Destroying the resource deletes the project, with its members, subscribers, saved views and project resources; its issues and autopilots are kept and lose their project.
 
 A `private` project is seen only by its members. Multica makes the user of the provider's token a member of a project it creates or makes private, and makes a member lead a member too; the provider never removes either. A token whose user is not a member reads the project as deleted.
 
