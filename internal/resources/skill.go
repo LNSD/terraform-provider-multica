@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -81,10 +80,10 @@ func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description: "Free-text summary.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description:   "Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"content": schema.StringAttribute{
 				Description: "Body of the skill's SKILL.md. Use `file` to read it from disk.",
@@ -284,14 +283,14 @@ func (r *skillResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	// Every attribute is sent except the files, which are sent only when
-	// the configuration manages them; the server then replaces them all.
+	// Every attribute is sent except the description and the files, which
+	// are sent only when the configuration sets them; the server then
+	// replaces all the files.
 	name := plan.Name.ValueString()
-	description := plan.Description.ValueString()
 	content := plan.Content.ValueString()
 	request := client.UpdateSkillRequest{
 		Name:        &name,
-		Description: &description,
+		Description: config.Description.ValueStringPointer(),
 		Content:     &content,
 	}
 	// Left unset, files is not sent and the server keeps its files.

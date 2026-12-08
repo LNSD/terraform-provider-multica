@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -109,16 +108,16 @@ func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				},
 			},
 			"description": schema.StringAttribute{
-				Description: "Free-text summary, at most 500 characters.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description:   "Free-text summary, at most 500 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"icon": schema.StringAttribute{
-				Description: "Icon key from Multica's icon catalog, for example `flag` or `bug`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				Description:   "Icon key from Multica's icon catalog, for example `flag` or `bug`. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"options": schema.ListNestedAttribute{
 				Description: "Choices of a `select` or `multi_select` property, at least one; required for those types and not allowed for any other. " +
@@ -374,9 +373,10 @@ func (r *propertyResource) Read(ctx context.Context, req resource.ReadRequest, r
 }
 
 func (r *propertyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state propertyModel
+	var plan, state, tfConfig propertyModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &tfConfig)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -387,12 +387,11 @@ func (r *propertyResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 
 	name := plan.Name.ValueString()
-	description := plan.Description.ValueString()
-	icon := plan.Icon.ValueString()
+	// Left unset, description and icon are not sent and the server keeps them.
 	request := client.UpdatePropertyRequest{
 		Name:        &name,
-		Description: &description,
-		Icon:        &icon,
+		Description: tfConfig.Description.ValueStringPointer(),
+		Icon:        tfConfig.Icon.ValueStringPointer(),
 		Config:      config,
 	}
 

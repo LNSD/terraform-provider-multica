@@ -43,7 +43,7 @@ Required:
 
 Optional:
 
-- `description` (String) Tells agents what the repository is for.
+- `description` (String) Tells agents what the repository is for. Left unset, Terraform does not manage it and a description set in Multica is kept; `""` clears it.
 
 ## Import
 

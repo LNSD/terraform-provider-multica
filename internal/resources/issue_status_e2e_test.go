@@ -57,9 +57,10 @@ resource "multica_issue_status" "test" {
 			},
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+				// Left unset, description and icon keep what the server holds.
+				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("color"), knownvalue.StringExact("#ef4444")),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
 			},
 		},
 		{

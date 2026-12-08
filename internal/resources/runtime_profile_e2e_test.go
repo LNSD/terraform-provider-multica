@@ -84,8 +84,8 @@ resource "multica_runtime_profile" "test" {
 			ImportStateKind: resource.ImportBlockWithResourceIdentity,
 		},
 		{
-			// Removing the optional attributes resets them, except fixed_args:
-			// left unset, the arguments on the server are kept.
+			// Removing enabled resets it; left unset, description and
+			// fixed_args keep what the server holds.
 			Config: runtimeProfileMachine + fmt.Sprintf(`
 resource "multica_runtime_profile" "test" {
   display_name = %q
@@ -95,7 +95,7 @@ resource "multica_runtime_profile" "test" {
 }
 `, name),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
 				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(2)),
 				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)),
 			},

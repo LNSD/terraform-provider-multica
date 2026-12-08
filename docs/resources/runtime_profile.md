@@ -39,7 +39,7 @@ resource "multica_runtime_profile" "claude_sandboxed" {
 
 ### Optional
 
-- `description` (String) Free-text summary.
+- `description` (String) Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
 - `enabled` (Boolean) Whether the daemon registers the runtime. Defaults to `true`.
 - `fixed_args` (List of String) Arguments every agent on the runtime inherits. Each must be non-empty, and Multica refuses ones that look like credentials. Left unset, the arguments on the server are not managed; `[]` removes every argument.
 
