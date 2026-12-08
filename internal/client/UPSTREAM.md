@@ -80,6 +80,13 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `IssueViewsService.List` (issue_views.go) | handler | [`ListIssueViews`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L265) |
 | `IssueViewsService.Update` (issue_views.go) | handler | [`UpdateIssueView`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L397) |
 | `UpdateIssueViewRequest` (issue_views.go) | type | [`UpdateIssueViewRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_view.go#L383) |
+| `LabelsService.AttachToAgent` (label_attachments.go) | handler | [`AttachLabelToAgent`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L587) |
+| `LabelsService.AttachToSkill` (label_attachments.go) | handler | [`AttachLabelToSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L650) |
+| `LabelsService.DetachFromAgent` (label_attachments.go) | handler | [`DetachLabelFromAgent`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L616) |
+| `LabelsService.DetachFromSkill` (label_attachments.go) | handler | [`DetachLabelFromSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L679) |
+| `LabelsService.ListAgentLabels` (label_attachments.go) | handler | [`ListLabelsForAgent`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L572) |
+| `LabelsService.ListSkillLabels` (label_attachments.go) | handler | [`ListLabelsForSkill`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L635) |
+| `attachLabel` (label_attachments.go) | type | [`AttachLabelRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L370) |
 | `CreateLabelRequest` (labels.go) | type | [`CreateLabelRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L70) |
 | `Label` (labels.go) | type | [`LabelResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L23) |
 | `LabelsService.Create` (labels.go) | handler | [`CreateLabel`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/label.go#L192) |

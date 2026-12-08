@@ -150,6 +150,7 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 	return []func() resource.Resource{
 		resources.NewAgentResource,
 		resources.NewAgentMCPServerResource,
+		resources.NewAgentLabelResource,
 		resources.NewAutopilotResource,
 		resources.NewFileResource,
 		resources.NewIssueStatusResource,
@@ -164,6 +165,7 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewProjectResource,
 		resources.NewReposResource,
 		resources.NewSkillResource,
+		resources.NewSkillLabelResource,
 		resources.NewSquadResource,
 		resources.NewWorkspaceAvatarResource,
 		resources.NewWorkspaceSettingsResource,
@@ -178,6 +180,7 @@ func (p *multicaProvider) ListResources(_ context.Context) []func() list.ListRes
 	return []func() list.ListResource{
 		resources.NewAgentListResource,
 		resources.NewAgentMCPServerListResource,
+		resources.NewAgentLabelListResource,
 		resources.NewAutopilotListResource,
 		resources.NewIssueStatusListResource,
 		resources.NewIssueViewListResource,
@@ -190,6 +193,7 @@ func (p *multicaProvider) ListResources(_ context.Context) []func() list.ListRes
 		resources.NewPropertyListResource,
 		resources.NewProjectListResource,
 		resources.NewSkillListResource,
+		resources.NewSkillLabelListResource,
 		resources.NewSquadListResource,
 	}
 }
