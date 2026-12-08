@@ -65,3 +65,6 @@ type MCPServerID string
 
 // IssueViewID identifies a saved issue view.
 type IssueViewID string
+
+// QuickActionID identifies an issue quick action.
+type QuickActionID string
