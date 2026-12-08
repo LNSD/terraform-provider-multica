@@ -1,103 +1,102 @@
 name: release
 
-# A release is one run of this workflow on main, with the version to release
-# (see "Releasing" in AGENTS.md). Two jobs, so a failed publish can be re-run
-# alone once the tag exists:
+# A release starts when a maintainer pushes a signed tag vX.Y.Z made with
+# `just release X.Y.Z GAIA-<n>` (see "Releasing" in AGENTS.md). The tag and
+# the release commit it points at are signed with the maintainer's own key;
+# this workflow never creates a tag or a commit.
 #
-# - changelog: writes the version's CHANGELOG.md section, commits it to main
-#   and tags that commit.
-# - goreleaser: builds, signs and publishes the tag, with the tag's
-#   CHANGELOG.md section as the release notes.
+# Two jobs, so a failed publish can be re-run alone:
 #
-# A push made with GITHUB_TOKEN starts no workflow, so GoReleaser runs here
-# rather than on the tag, and the release commit gets no test run of its own:
-# it changes only CHANGELOG.md, and the changelog job checked its parent.
+# - check: the tag is signed, on main, and points at a release commit whose
+#   parent passed the test and docs workflows.
+# - goreleaser: builds, signs the checksums with the release key and publishes
+#   the tag, with the tag's CHANGELOG.md section as the release notes.
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to release, X.Y.Z without a leading v"
-        required: true
-        type: string
+  push:
+    tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 env:
-  VERSION: ${{ inputs.version }}
+  TAG: ${{ github.ref_name }}
 
 jobs:
-  changelog:
+  check:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      # Reading the test and docs runs of the commit being released.
+      contents: read
+      # Reading the test and docs runs of the commit before the release commit.
       actions: read
     steps:
-      - name: Check the release can start
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # actions/checkout can leave an annotated tag as a lightweight one;
+      # fetch the tag object itself so its signature is there to check.
+      - name: Fetch the tag object
+        run: git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+      - name: Check the tag can be released
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Run the release on main, not $GITHUB_REF"
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag must be vX.Y.Z: $TAG"
             exit 1
           fi
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::The version must be X.Y.Z, without a leading v: $VERSION"
+
+          if [ "$(git cat-file -t "refs/tags/$TAG")" != "tag" ]; then
+            echo "::error::$TAG is a lightweight tag; make a signed one with just release"
             exit 1
           fi
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" > /dev/null 2>&1; then
-            echo "::error::The tag v$VERSION exists already"
+          # GitHub checks the signature against the GPG keys of the tagger's
+          # account, so a tag signed with an unknown key fails here.
+          tag_object="$(git rev-parse "refs/tags/$TAG")"
+          verified="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object" \
+            --jq '.verification.verified')"
+          if [ "$verified" != "true" ]; then
+            echo "::error::GitHub does not verify the signature of $TAG"
             exit 1
           fi
+
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::$TAG points at $commit, which is not on main"
+            exit 1
+          fi
+          changed="$(git diff --name-only "$commit^" "$commit")"
+          if [ "$changed" != "CHANGELOG.md" ]; then
+            echo "::error::The release commit $commit must change only CHANGELOG.md, it changes: $changed"
+            exit 1
+          fi
+
+          # The release commit changes only CHANGELOG.md, so its parent's
+          # runs stand for it.
+          parent="$(git rev-parse "$commit^")"
           for workflow in test docs; do
             conclusion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow.yml" \
-              --commit "$GITHUB_SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion')"
+              --commit "$parent" --event push --limit 1 --json conclusion --jq '.[0].conclusion')"
             if [ "$conclusion" != "success" ]; then
-              echo "::error::The $workflow workflow on $GITHUB_SHA is not green (${conclusion:-no run})"
+              echo "::error::The $workflow workflow on $parent is not green (${conclusion:-no run})"
               exit 1
             fi
           done
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # git-cliff reads the history and the tags since the last release.
-          fetch-depth: 0
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
-      - name: Write the changelog section
-        run: nix develop --command just changelog-release "$VERSION"
-      # One atomic push: if main moved since this run started, it is refused
-      # and neither the commit nor the tag lands. Do not rebase or force.
-      - name: Commit, tag and push
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # The dev shell installed the contributors' commit-msg hook, which
-          # asks for an issue trailer and a sign-off this commit has no use for.
-          git commit --no-verify -m "chore: release v$VERSION" -- CHANGELOG.md
-          git tag "v$VERSION"
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
 
   goreleaser:
-    needs: changelog
+    needs: check
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: v${{ env.VERSION }}
           fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
       # The release notes are the CHANGELOG.md section of the tag, from its
       # "## X.Y.Z (date)" heading to the next one.
       - name: Extract the release notes
         run: |
-          awk -v v="$VERSION" '
+          awk -v v="${TAG#v}" '
             /^## / {
               if (found) exit
               found = ($2 == v)
@@ -107,18 +106,24 @@ jobs:
             found
           ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
-            echo "::error::CHANGELOG.md has no section for $VERSION"
+            echo "::error::CHANGELOG.md has no section for ${TAG#v}"
             exit 1
           fi
+      # The dev shell's Go and GoReleaser, pinned by flake.lock, as in the
+      # other workflows and locally.
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
       - name: Import GPG key
         id: import_gpg
         uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.PASSPHRASE }}
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
+      - name: Build, sign and publish
+        run: nix develop --command goreleaser release --clean --release-notes="$RUNNER_TEMP/release-notes.md"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

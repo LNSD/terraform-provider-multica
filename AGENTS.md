@@ -131,26 +131,36 @@ may break the API.
 
 ## Releasing
 
-A release is one action: run the `release` workflow on `main` with the
-version, `gh workflow run release -f version=X.Y.Z` or from the Actions page.
-The version is typed, never computed: it is permanent on both registries.
+A release is a signed tag. On an up-to-date `main` with a clean working
+tree, run `just release X.Y.Z GAIA-<n>` with the version and the Multica
+issue of the release, read what it prints, then push with the command it
+prints, `git push --atomic origin main refs/tags/vX.Y.Z`. The version is
+typed, never computed: it is permanent on both registries.
 
-The workflow:
+`just release`:
 
-1. Refuses to start unless it runs on `main`, the version is `X.Y.Z`, the
-   tag `vX.Y.Z` does not exist, and the `test` and `docs` workflows are green
-   on that commit.
+1. Refuses to start unless you are on `main`, it equals `origin/main`, the
+   working tree is clean, the version is `X.Y.Z`, the tag `vX.Y.Z` does not
+   exist, and the `test` and `docs` workflows are green on that commit.
 2. Writes the version's section at the top of `CHANGELOG.md` with
    `just changelog-release X.Y.Z` (git-cliff, `cliff.toml`). Each `feat`,
    `fix` or breaking (`!`) commit since the last tag becomes an entry: the
    summary line of its body, which the `commit` skill writes for the
    provider's user. It fails when there is no such commit.
-3. Commits `CHANGELOG.md` as `chore: release vX.Y.Z`, tags that commit
-   `vX.Y.Z`, and pushes both to `main` in one atomic push. If `main` moved
-   meanwhile, the push is refused and no tag exists; start the workflow again.
-4. Takes the tag's section of `CHANGELOG.md` as the release notes, then
+3. Commits `CHANGELOG.md` as `chore(release): vX.Y.Z` and tags that commit
+   `vX.Y.Z`, both signed with your Git signing key. It pushes nothing; to
+   start over, `git tag -d vX.Y.Z && git reset --hard origin/main`.
+
+The atomic push lands the commit and the tag together, or neither if `main`
+moved meanwhile. The tag push starts the `release` workflow, which:
+
+1. Checks the tag is annotated, signed with a key GitHub verifies for the
+   tagger, and on `main`; that its commit changes only `CHANGELOG.md`; and
+   that `test` and `docs` passed on the commit before it.
+2. Takes the tag's section of `CHANGELOG.md` as the release notes, then
    GoReleaser builds the archives for every platform, writes the `SHA256SUMS`
-   file and the registry manifest, signs the checksums with the GPG key, and
+   file and the registry manifest, signs the checksums with the release key
+   (`GPG_PRIVATE_KEY`, RSA, as the Terraform Registry requires), and
    publishes a GitHub Release. If only this job fails, re-run it alone.
 
 Run `just changelog-release X.Y.Z` locally to see what a release would
@@ -158,8 +168,8 @@ publish; it changes only `CHANGELOG.md` and commits nothing.
 
 A section is written by hand only when a release needs more than its commit
 summaries, for example upgrade notes: put it at the top as
-`## X.Y.Z (Unreleased)`, and the workflow only replaces `Unreleased` with the
-date.
+`## X.Y.Z (Unreleased)`, and `just release` only replaces `Unreleased` with
+the date.
 
 Afterwards: check the GitHub Release has every archive, the `SHA256SUMS`
 file and its `.sig`; check the version appears on the Terraform Registry and
