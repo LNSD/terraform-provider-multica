@@ -3,15 +3,16 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // propertyNameOnlyConfig declares a property that sets only its name and
@@ -26,17 +27,16 @@ resource "multica_property" "test" {
 }
 
 // editPropertyInMultica changes, through the CLI, the attributes the
-// configuration leaves unset, as a user would in the UI.
-func editPropertyInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_property.test")
-		if err != nil {
-			return err
-		}
-		return cli.PropertyUpdate(context.Background(), id,
+// configuration leaves unset on the object *id, as a user would in the UI.
+func editPropertyInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		if err := cli.PropertyUpdate(t.Context(), *id,
 			"--description", "set in the UI",
 			"--icon", "flag",
-		)
+		); err != nil {
+			t.Fatalf("editing multica_property.test in Multica: %v", err)
+		}
 	}
 }
 
@@ -53,27 +53,32 @@ func expectPropertyEditsKept(property multicacli.Property) []testlib.Field {
 func TestProperty_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var id string
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.Property]("renamed")
 	steps := []resource.TestStep{
 		{
-			Config: propertyNameOnlyConfig("e2e-unmanaged-property"),
-			Check:  editPropertyInMultica(cli),
+			Config:            propertyNameOnlyConfig("e2e-unmanaged-property"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_property.test", &id)},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config:           propertyNameOnlyConfig("e2e-unmanaged-property-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_property.test"),
-			Check:            testlib.CheckServerState("multica_property.test", cli.PropertyGet, expectPropertyEditsKept),
+			PreConfig:         editPropertyInMultica(t, cli, &id),
+			Config:            propertyNameOnlyConfig("e2e-unmanaged-property-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_property.test", cli.PropertyGet)},
 		},
 	}
 
 	//* When
-	// No CheckDestroy: Multica archives a property rather than deleting it.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	renaming.Check(t, expectUpdateInPlace("multica_property.test")...)
+	renamed.Check(t, expectPropertyEditsKept)
+	// No destroy assertion: Multica archives a property rather than deleting it.
 }

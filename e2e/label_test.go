@@ -3,15 +3,16 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func labelConfig(name, color string) string {
@@ -40,15 +41,19 @@ func expectLabel(name, color string) func(multicacli.Label) []testlib.Field {
 func TestLabel_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	final := multicatest.NewState("updated")
+	updating := multicatest.NewPlan("updating")
+	created := testlib.NewSnapshot[multicacli.Label]("created")
+	updated := testlib.NewSnapshot[multicacli.Label]("updated")
 	steps := []resource.TestStep{
 		{
-			Config: labelConfig("e2e-label", "#3b82f6"),
-			Check:  testlib.CheckServerState("multica_label.test", cli.LabelGet, expectLabel("e2e-label", "#3b82f6")),
+			Config:            labelConfig("e2e-label", "#3b82f6"),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record("multica_label.test", cli.LabelGet)},
 		},
 		{
-			Config:           labelConfig("e2e-label-renamed", "#ef4444"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_label.test"),
-			Check:            testlib.CheckServerState("multica_label.test", cli.LabelGet, expectLabel("e2e-label-renamed", "#ef4444")),
+			Config:            labelConfig("e2e-label-renamed", "#ef4444"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record("multica_label.test", cli.LabelGet), final.Record()},
 		},
 	}
 
@@ -56,12 +61,13 @@ func TestLabel_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_label", cli.LabelGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	created.Check(t, expectLabel("e2e-label", "#3b82f6"))
+	updating.Check(t, expectUpdateInPlace("multica_label.test")...)
+	updated.Check(t, expectLabel("e2e-label-renamed", "#ef4444"))
+	testlib.AssertDestroyed(t, final, "multica_label", cli.LabelGet)
 }
 
 // labelNameOnlyConfig declares a label that sets only its name and color,
@@ -76,14 +82,13 @@ resource "multica_label" "test" {
 }
 
 // editLabelInMultica changes, through the CLI, the description the
-// configuration leaves unset, as a user would in the UI.
-func editLabelInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_label.test")
-		if err != nil {
-			return err
+// configuration leaves unset on the label *id, as a user would in the UI.
+func editLabelInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		if err := cli.LabelUpdate(t.Context(), *id, "--description", "set in the UI"); err != nil {
+			t.Fatalf("editing the label in Multica: %v", err)
 		}
-		return cli.LabelUpdate(context.Background(), id, "--description", "set in the UI")
 	}
 }
 
@@ -99,17 +104,22 @@ func expectLabelEditsKept(label multicacli.Label) []testlib.Field {
 func TestLabel_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var id string
+	final := multicatest.NewState("renamed")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.Label]("renamed")
 	steps := []resource.TestStep{
 		{
-			Config: labelNameOnlyConfig("e2e-unmanaged-label"),
-			Check:  editLabelInMultica(cli),
+			Config:            labelNameOnlyConfig("e2e-unmanaged-label"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_label.test", &id)},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config:           labelNameOnlyConfig("e2e-unmanaged-label-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_label.test"),
-			Check:            testlib.CheckServerState("multica_label.test", cli.LabelGet, expectLabelEditsKept),
+			PreConfig:         editLabelInMultica(t, cli, &id),
+			Config:            labelNameOnlyConfig("e2e-unmanaged-label-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_label.test", cli.LabelGet), final.Record()},
 		},
 	}
 
@@ -117,10 +127,10 @@ func TestLabel_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_label", cli.LabelGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	renaming.Check(t, expectUpdateInPlace("multica_label.test")...)
+	renamed.Check(t, expectLabelEditsKept)
+	testlib.AssertDestroyed(t, final, "multica_label", cli.LabelGet)
 }

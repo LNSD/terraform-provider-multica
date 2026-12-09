@@ -9,6 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAccProject_LookupByTitle_FindsTheProject(t *testing.T) {
@@ -25,16 +27,22 @@ data "multica_project" "test" {
 }
 `, testName("project"))
 
-	checks := []statecheck.StateCheck{
-		sameID("data.multica_project.test", "multica_project.test"),
-		statecheck.ExpectKnownValue("data.multica_project.test", tfjsonpath.New("status"), knownvalue.StringExact("in_progress")),
-	}
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
-	applyAndCheck(t, config, checks)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
 
 	//* Then
-	// applyAndCheck has failed t unless every check held.
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
+		sameID("data.multica_project.test", "multica_project.test"),
+		statecheck.ExpectKnownValue("data.multica_project.test", tfjsonpath.New("status"), knownvalue.StringExact("in_progress")),
+	)
 }
 
 func TestAccProject_TitleSharedByTwo_Fails(t *testing.T) {
@@ -55,19 +63,21 @@ data "multica_project" "test" {
 }
 `, testName("project-twice"))
 
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
-		{Config: config, ExpectError: regexp.MustCompile("Several projects found")},
+		{Config: config},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the project resource's own test proves its destroy.
+		ErrorCheck:               failed.Record,
 		ProtoV6ProviderFactories: providerFactories(),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the plan failed with that error.
+	// No destroy assertion: the project resource's own test proves its destroy.
+	failed.Match(t, regexp.MustCompile("Several projects found"))
 }
 
 func TestAccProject_UnknownTitle_Fails(t *testing.T) {
@@ -78,17 +88,19 @@ data "multica_project" "test" {
 }
 `
 
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
-		{Config: config, ExpectError: regexp.MustCompile("No project found")},
+		{Config: config},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: a data source creates nothing.
+		ErrorCheck:               failed.Record,
 		ProtoV6ProviderFactories: providerFactories(),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the plan failed with that error.
+	// No destroy assertion: a data source creates nothing.
+	failed.Match(t, regexp.MustCompile("No project found"))
 }

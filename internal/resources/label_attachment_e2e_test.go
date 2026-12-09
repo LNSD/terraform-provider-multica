@@ -6,14 +6,15 @@ import (
 	"regexp"
 	"testing"
 
+	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // labelAttachmentParents is an agent, a skill, and one label of each
@@ -64,10 +65,13 @@ func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T)
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("lbl")
+	var attachments attachedLabels
+	attached := multicatest.NewSnapshot[map[string]bool]("attached")
+	detached := multicatest.NewSnapshot[map[string]bool]("detached")
 	steps := []resource.TestStep{
 		{
 			Config:            labelAttachmentConfig(runtimeID, name),
-			ConfigStateChecks: []statecheck.StateCheck{expectLabelsAttached{want: true}},
+			ConfigStateChecks: append(attachments.capture(), attached.Record(readLabelsAttached)),
 		},
 	}
 	for _, kind := range []string{"agent", "skill"} {
@@ -86,68 +90,69 @@ func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T)
 	steps = append(steps, resource.TestStep{
 		// Destroying only the attachments detaches the labels, which stay.
 		Config:            labelAttachmentParents(runtimeID, name),
-		ConfigStateChecks: []statecheck.StateCheck{expectLabelsAttached{want: false}},
+		ConfigStateChecks: []statecheck.StateCheck{detached.Record(readLabelsAttached)},
 	})
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkLabelsDetached,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	assertLabelsAttached(t, attached, true)
+	assertLabelsAttached(t, detached, false)
+	assertLabelsDetached(t, attachments)
 }
 
 func TestAccLabelAttachment_DetachedOutside_AttachesAgain(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("lbl-drift")
-	var agentID, labelID string
+	var attachments attachedLabels
+	reattaching := multicatest.NewPlan("reattaching")
+	reattached := multicatest.NewSnapshot[map[string]bool]("reattached")
 	steps := []resource.TestStep{
 		{
-			Config: labelAttachmentConfig(runtimeID, name),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent_label.test", tfjsonpath.New("agent_id"), captureString{into: &agentID}),
-				statecheck.ExpectKnownValue("multica_agent_label.test", tfjsonpath.New("label_id"), captureString{into: &labelID}),
-			},
+			Config:            labelAttachmentConfig(runtimeID, name),
+			ConfigStateChecks: attachments.capture(),
 		},
 		{
 			PreConfig: func() {
 				multicaClient := requireAcceptanceClient(t)
-				if err := multicaClient.Labels.Detach(t.Context(), client.AgentLabelOwner(client.AgentID(agentID)), client.LabelID(labelID)); err != nil {
+				if err := multicaClient.Labels.Detach(t.Context(), client.AgentLabelOwner(client.AgentID(attachments.agentID)), client.LabelID(attachments.agentLabelID)); err != nil {
 					t.Fatal(err)
 				}
 			},
-			Config: labelAttachmentConfig(runtimeID, name),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_agent_label.test", plancheck.ResourceActionCreate),
-					plancheck.ExpectResourceAction("multica_skill_label.test", plancheck.ResourceActionNoop),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{expectLabelsAttached{want: true}},
+			Config:            labelAttachmentConfig(runtimeID, name),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reattaching.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{reattached.Record(readLabelsAttached)},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkLabelsDetached,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
+	reattaching.Check(t,
+		plancheck.ExpectResourceAction("multica_agent_label.test", plancheck.ResourceActionCreate),
+		plancheck.ExpectResourceAction("multica_skill_label.test", plancheck.ResourceActionNoop),
+	)
+	assertLabelsAttached(t, reattached, true)
+	assertLabelsDetached(t, attachments)
 }
 
 func TestAccLabelAttachment_LabelOfOtherResourceType_FailsPlan(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("lbl-type")
+	var failed multicatest.Errors
+	parents := multicatest.NewState("parents")
 	steps := []resource.TestStep{
-		{Config: labelAttachmentParents(runtimeID, name)},
+		{Config: labelAttachmentParents(runtimeID, name), ConfigStateChecks: []statecheck.StateCheck{parents.Record()}},
 		{
 			// The skill label exists by now, so the plan can read its type.
 			Config: labelAttachmentParents(runtimeID, name) + `
@@ -156,132 +161,144 @@ resource "multica_agent_label" "test" {
   label_id = multica_label.skill.id
 }
 `,
-			PlanOnly:    true,
-			ExpectError: regexp.MustCompile(`Wrong label resource type`),
+			PlanOnly: true,
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             resource.ComposeAggregateTestCheckFunc(checkLabelDestroyed(t), checkSkillDestroyed(t)),
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has checked the plan failed with the error above.
+	failed.Match(t, regexp.MustCompile(`Wrong label resource type`))
+	assertDestroyed(t, parents, "multica_label", getLabel)
+	assertDestroyed(t, parents, "multica_skill", getSkill)
 }
 
 func TestAccLabelAttachment_Query_FindsAttachments(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("lbl-query")
-	var agentID, agentLabelID, skillID, skillLabelID string
+	var attachments attachedLabels
+	agentLabels := multicatest.NewQuery("agent labels listed")
+	skillLabels := multicatest.NewQuery("skill labels listed")
 	steps := []resource.TestStep{
 		{
-			Config: labelAttachmentConfig(runtimeID, name),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent_label.test", tfjsonpath.New("agent_id"), captureString{into: &agentID}),
-				statecheck.ExpectKnownValue("multica_agent_label.test", tfjsonpath.New("label_id"), captureString{into: &agentLabelID}),
-				statecheck.ExpectKnownValue("multica_skill_label.test", tfjsonpath.New("skill_id"), captureString{into: &skillID}),
-				statecheck.ExpectKnownValue("multica_skill_label.test", tfjsonpath.New("label_id"), captureString{into: &skillLabelID}),
-			},
+			Config:            labelAttachmentConfig(runtimeID, name),
+			ConfigStateChecks: attachments.capture(),
 		},
-		queryFinds("multica_agent_label", map[string]knownvalue.Check{
-			"agent_id": expectCaptured{from: &agentID},
-			"label_id": expectCaptured{from: &agentLabelID},
-		}),
-		queryFinds("multica_skill_label", map[string]knownvalue.Check{
-			"skill_id": expectCaptured{from: &skillID},
-			"label_id": expectCaptured{from: &skillLabelID},
-		}),
+		queryStep("multica_agent_label", agentLabels),
+		queryStep("multica_skill_label", skillLabels),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkLabelsDetached,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	agentLabels.Check(t, expectFinds("multica_agent_label", map[string]knownvalue.Check{
+		"agent_id": expectCaptured{from: &attachments.agentID},
+		"label_id": expectCaptured{from: &attachments.agentLabelID},
+	})...)
+	skillLabels.Check(t, expectFinds("multica_skill_label", map[string]knownvalue.Check{
+		"skill_id": expectCaptured{from: &attachments.skillID},
+		"label_id": expectCaptured{from: &attachments.skillLabelID},
+	})...)
+	assertLabelsDetached(t, attachments)
 }
 
-// checkLabelsDetached fails while an attachment from the final state is
-// still on its agent or skill.
-func checkLabelsDetached(s *terraform.State) error {
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		return err
+// attachedLabels holds the IDs of the two attachments of
+// labelAttachmentConfig, captured from a step's state.
+type attachedLabels struct {
+	agentID, agentLabelID, skillID, skillLabelID string
+}
+
+// capture returns the checks that capture the attachments' IDs.
+func (a *attachedLabels) capture() []statecheck.StateCheck {
+	return []statecheck.StateCheck{
+		statecheck.ExpectKnownValue("multica_agent_label.test", tfjsonpath.New("agent_id"), captureString{into: &a.agentID}),
+		statecheck.ExpectKnownValue("multica_agent_label.test", tfjsonpath.New("label_id"), captureString{into: &a.agentLabelID}),
+		statecheck.ExpectKnownValue("multica_skill_label.test", tfjsonpath.New("skill_id"), captureString{into: &a.skillID}),
+		statecheck.ExpectKnownValue("multica_skill_label.test", tfjsonpath.New("label_id"), captureString{into: &a.skillLabelID}),
 	}
-	ctx := context.Background()
-	for _, rs := range s.RootModule().Resources {
-		var attached []client.LabelID
-		switch rs.Type {
-		case "multica_agent_label":
-			attached, err = multicaClient.Labels.ListAttached(ctx, client.AgentLabelOwner(client.AgentID(rs.Primary.Attributes["agent_id"])))
-		case "multica_skill_label":
-			attached, err = multicaClient.Labels.ListAttached(ctx, client.SkillLabelOwner(client.SkillID(rs.Primary.Attributes["skill_id"])))
-		default:
-			continue
-		}
+}
+
+// assertLabelsDetached fails t while an attachment is still on its agent
+// or skill after resource.Test has destroyed them. An owner already gone
+// holds no attachment.
+func assertLabelsDetached(t *testing.T, a attachedLabels) {
+	t.Helper()
+	multicaClient := requireAcceptanceClient(t)
+	for owner, label := range map[client.LabelOwner]string{
+		client.AgentLabelOwner(client.AgentID(a.agentID)): a.agentLabelID,
+		client.SkillLabelOwner(client.SkillID(a.skillID)): a.skillLabelID,
+	} {
+		attached, err := multicaClient.Labels.ListAttached(t.Context(), owner)
 		if client.IsNotFound(err) {
 			continue
 		}
 		if err != nil {
-			return err
+			t.Errorf("Labels.ListAttached() error = %v", err)
+			continue
 		}
-		if client.HasLabel(attached, client.LabelID(rs.Primary.Attributes["label_id"])) {
-			return fmt.Errorf("%s still attached after destroy", rs.Primary.Attributes["label_id"])
+		if client.HasLabel(attached, client.LabelID(label)) {
+			t.Errorf("%s still attached after destroy", label)
 		}
 	}
-	return nil
 }
 
-// expectLabelsAttached is a statecheck.StateCheck that fails unless
-// multica_label.agent is attached to multica_agent.test and
-// multica_label.skill to multica_skill.test, or, with want false, unless
-// neither is while both labels still exist.
-type expectLabelsAttached struct {
-	want bool
-}
-
-// CheckState looks the attachments up in Multica.
-func (e expectLabelsAttached) CheckState(ctx context.Context, req statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
-	ids := map[string]string{}
-	for _, r := range req.State.Values.RootModule.Resources {
-		if id, ok := r.AttributeValues["id"].(string); ok {
-			ids[r.Address] = id
+// assertLabelsAttached fails t unless both labels existed at the recorded
+// step and each one's attachment is want.
+func assertLabelsAttached(t *testing.T, recorded *multicatest.Snapshot[map[string]bool], want bool) {
+	t.Helper()
+	attachments, ok := recorded.Object(t)
+	if !ok {
+		return
+	}
+	for label, attached := range attachments {
+		if attached != want {
+			t.Errorf("%s: %s attached = %t, want %t", recorded.Step(), label, attached, want)
 		}
+	}
+}
+
+// readLabelsAttached reads, for each label of labelAttachmentParents,
+// whether it is attached to its object, failing when a label is gone.
+func readLabelsAttached(ctx context.Context, state *tfjson.State) (map[string]bool, error) {
+	ids := map[string]string{}
+	for _, address := range []string{"multica_agent.test", "multica_skill.test", "multica_label.agent", "multica_label.skill"} {
+		id, err := multicatest.StateID(state, address)
+		if err != nil {
+			return nil, err
+		}
+		ids[address] = id
 	}
 	multicaClient, err := acceptanceClient()
 	if err != nil {
-		resp.Error = err
-		return
+		return nil, err
 	}
 	agentLabels, err := multicaClient.Labels.ListAttached(ctx, client.AgentLabelOwner(client.AgentID(ids["multica_agent.test"])))
 	if err != nil {
-		resp.Error = err
-		return
+		return nil, err
 	}
 	skillLabels, err := multicaClient.Labels.ListAttached(ctx, client.SkillLabelOwner(client.SkillID(ids["multica_skill.test"])))
 	if err != nil {
-		resp.Error = err
-		return
+		return nil, err
 	}
-	for label, attached := range map[string]bool{
+	attached := map[string]bool{
 		"multica_label.agent": client.HasLabel(agentLabels, client.LabelID(ids["multica_label.agent"])),
 		"multica_label.skill": client.HasLabel(skillLabels, client.LabelID(ids["multica_label.skill"])),
-	} {
+	}
+	for label := range attached {
 		if _, err := multicaClient.Labels.Get(ctx, client.LabelID(ids[label])); err != nil {
-			resp.Error = fmt.Errorf("%s: %w", label, err)
-			return
-		}
-		if attached != e.want {
-			resp.Error = fmt.Errorf("%s attached = %t, want %t", label, attached, e.want)
-			return
+			return nil, fmt.Errorf("%s: %w", label, err)
 		}
 	}
+	return attached, nil
 }

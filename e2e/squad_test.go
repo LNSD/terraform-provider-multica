@@ -3,17 +3,18 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // Two 1x1 PNG images, one black and one white.
@@ -49,67 +50,79 @@ resource "multica_squad" "test" {
 `, os.Getenv(e2eRuntimeEnv), avatar, avatarLine)
 }
 
+// squadAvatarSnapshot records, at the step it is in, the squad as the
+// server holds it and the URL of the multica_file.avatar it should point at.
+type squadAvatarSnapshot struct {
+	squad   *testlib.Snapshot[multicacli.Squad]
+	fileURL string
+}
+
+func newSquadAvatarSnapshot(step string) *squadAvatarSnapshot {
+	return &squadAvatarSnapshot{squad: testlib.NewSnapshot[multicacli.Squad](step)}
+}
+
+// Record captures the avatar file's URL and reads the squad.
+func (s *squadAvatarSnapshot) Record(cli *multicacli.CLI) []statecheck.StateCheck {
+	return []statecheck.StateCheck{
+		captureAttr("multica_file.avatar", "url", &s.fileURL),
+		s.squad.Record("multica_squad.test", cli.SquadGet),
+	}
+}
+
 // checkSquadAvatar checks that the squad's avatar on the server is the
 // object multica_file.avatar uploaded. The server returns a private upload
 // as a signed /api/avatars/ URL, so the object's file name, unique per
 // upload, is what is compared.
-func checkSquadAvatar(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		fileURL, err := testlib.Attribute(state, "multica_file.avatar", "url")
-		if err != nil {
-			return err
+func (s *squadAvatarSnapshot) checkSquadAvatar(t *testing.T) {
+	t.Helper()
+	s.squad.Check(t, func(squad multicacli.Squad) []testlib.Field {
+		return []testlib.Field{
+			{Name: "avatar_url file", Got: path.Base(testlib.Optional(squad.AvatarURL)), Want: path.Base(s.fileURL)},
 		}
-		expect := func(squad multicacli.Squad) []testlib.Field {
-			return []testlib.Field{
-				{Name: "avatar_url file", Got: path.Base(testlib.Optional(squad.AvatarURL)), Want: path.Base(fileURL)},
-			}
-		}
-		return testlib.CheckServerState("multica_squad.test", cli.SquadGet, expect)(state)
-	}
+	})
 }
 
-// checkSquadAvatarKept checks that the squad still has an avatar on the
+// expectSquadAvatarKept expects the squad to still have an avatar on the
 // server.
-func checkSquadAvatarKept(cli *multicacli.CLI) resource.TestCheckFunc {
-	expect := func(squad multicacli.Squad) []testlib.Field {
-		hasAvatar := testlib.Optional(squad.AvatarURL) != ""
-		return []testlib.Field{
-			{Name: "has avatar_url", Got: fmt.Sprint(hasAvatar), Want: "true"},
-		}
+func expectSquadAvatarKept(squad multicacli.Squad) []testlib.Field {
+	hasAvatar := testlib.Optional(squad.AvatarURL) != ""
+	return []testlib.Field{
+		{Name: "has avatar_url", Got: fmt.Sprint(hasAvatar), Want: "true"},
 	}
-	return testlib.CheckServerState("multica_squad.test", cli.SquadGet, expect)
 }
 
 func TestSquad_SetChangeUnsetAvatar_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	set := newSquadAvatarSnapshot("set")
+	changed := newSquadAvatarSnapshot("changed")
+	unset := testlib.NewSnapshot[multicacli.Squad]("unset")
 	steps := []resource.TestStep{
-		{
-			Config: squadAvatarConfig(blackPixelPNG),
-			Check:  checkSquadAvatar(cli),
-		},
+		{Config: squadAvatarConfig(blackPixelPNG), ConfigStateChecks: set.Record(cli)},
 		{
 			// New content uploads a new file and points the squad at it.
-			Config: squadAvatarConfig(whitePixelPNG),
-			Check:  checkSquadAvatar(cli),
+			Config:            squadAvatarConfig(whitePixelPNG),
+			ConfigStateChecks: changed.Record(cli),
 		},
 		{
 			// Removing avatar_url stops managing it: the squad keeps the
 			// picture, though its multica_file is destroyed.
-			Config: squadAvatarConfig(""),
-			Check:  checkSquadAvatarKept(cli),
+			Config:            squadAvatarConfig(""),
+			ConfigStateChecks: []statecheck.StateCheck{unset.Record("multica_squad.test", cli.SquadGet)},
 		},
 	}
 
 	//* When
-	// No CheckDestroy: the CLI still reads a deleted squad.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// No destroy assertion: the CLI still reads a deleted squad.
+	set.checkSquadAvatar(t)
+	changed.checkSquadAvatar(t)
+	unset.Check(t, expectSquadAvatarKept)
 }
 
 // squadNameOnlyConfig declares a squad that sets only its name and leader,
@@ -132,20 +145,19 @@ resource "multica_squad" "test" {
 const squadAvatarSetInMultica = "https://example.com/squad-avatar.png"
 
 // editSquadInMultica changes, through the CLI, every attribute the
-// configuration leaves unset, as a user would in the UI.
-func editSquadInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_squad.test")
-		if err != nil {
-			return err
-		}
-		_, err = cli.SquadUpdate(context.Background(), id,
+// configuration leaves unset on the squad *id, as a user would in the UI.
+func editSquadInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		_, err := cli.SquadUpdate(t.Context(), *id,
 			"--description", "set in the UI",
 			"--instructions", "instructions set in the UI",
 			"--handoff-mode", "direct",
 			"--avatar-url", squadAvatarSetInMultica,
 		)
-		return err
+		if err != nil {
+			t.Fatalf("editing the squad in Multica: %v", err)
+		}
 	}
 }
 
@@ -163,27 +175,32 @@ func expectSquadEditsKept(squad multicacli.Squad) []testlib.Field {
 func TestSquad_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var id string
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.Squad]("renamed")
 	steps := []resource.TestStep{
 		{
-			Config: squadNameOnlyConfig("e2e-squad-unmanaged"),
-			Check:  editSquadInMultica(cli),
+			Config:            squadNameOnlyConfig("e2e-squad-unmanaged"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_squad.test", &id)},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config:           squadNameOnlyConfig("e2e-squad-unmanaged-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_squad.test"),
-			Check:            testlib.CheckServerState("multica_squad.test", cli.SquadGet, expectSquadEditsKept),
+			PreConfig:         editSquadInMultica(t, cli, &id),
+			Config:            squadNameOnlyConfig("e2e-squad-unmanaged-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_squad.test", cli.SquadGet)},
 		},
 	}
 
 	//* When
-	// No CheckDestroy: the CLI still reads a deleted squad.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// No destroy assertion: the CLI still reads a deleted squad.
+	renaming.Check(t, expectUpdateInPlace("multica_squad.test")...)
+	renamed.Check(t, expectSquadEditsKept)
 }

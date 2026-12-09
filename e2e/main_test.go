@@ -15,7 +15,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
-	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/network"
@@ -100,12 +99,12 @@ func newCLI(t *testing.T) *multicacli.CLI {
 // expectUpdateInPlace expects the plan to update each resource at addresses
 // in place, not replace it, so the provider's Update is what changes the
 // server.
-func expectUpdateInPlace(addresses ...string) resource.ConfigPlanChecks {
+func expectUpdateInPlace(addresses ...string) []plancheck.PlanCheck {
 	var checks []plancheck.PlanCheck
 	for _, address := range addresses {
 		checks = append(checks, plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate))
 	}
-	return resource.ConfigPlanChecks{PreApply: checks}
+	return checks
 }
 
 // startServer starts PostgreSQL and the Multica backend release the client

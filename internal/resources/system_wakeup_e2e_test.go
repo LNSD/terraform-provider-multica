@@ -7,14 +7,15 @@ import (
 	"regexp"
 	"testing"
 
+	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func systemWakeupConfig(enabled bool, instruction string) string {
@@ -27,32 +28,23 @@ resource "multica_system_wakeup" "test" {
 `, enabled, instruction)
 }
 
-// systemWakeupStored fails unless Multica holds the child_done default given.
-func systemWakeupStored(ctx context.Context, enabled bool, instruction string) error {
+// readSystemWakeup reads the child_done default from Multica.
+func readSystemWakeup(ctx context.Context, _ *tfjson.State) (*client.SystemWakeup, error) {
 	multicaClient, err := acceptanceClient()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	rule, err := multicaClient.SystemWakeups.Get(ctx, client.SystemWakeupRuleChildDone)
-	if err != nil {
-		return err
-	}
-	if rule.Enabled != enabled || rule.Instruction != instruction {
-		return fmt.Errorf("child_done is enabled=%t instruction=%q, want enabled=%t instruction=%q", rule.Enabled, rule.Instruction, enabled, instruction)
-	}
-	return nil
+	return multicaClient.SystemWakeups.Get(ctx, client.SystemWakeupRuleChildDone)
 }
 
-// expectSystemWakeupStored is a statecheck.StateCheck that runs
-// systemWakeupStored after a step.
-type expectSystemWakeupStored struct {
-	enabled     bool
-	instruction string
-}
-
-// CheckState reads the child_done default from Multica.
-func (e expectSystemWakeupStored) CheckState(ctx context.Context, _ statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
-	resp.Error = systemWakeupStored(ctx, e.enabled, e.instruction)
+// assertSystemWakeup fails t unless the recorded rule is the child_done
+// default given.
+func assertSystemWakeup(t *testing.T, recorded *multicatest.Snapshot[*client.SystemWakeup], enabled bool, instruction string) {
+	t.Helper()
+	rule, ok := recorded.Object(t)
+	if ok && (rule.Enabled != enabled || rule.Instruction != instruction) {
+		t.Errorf("%s: child_done is enabled=%t instruction=%q, want enabled=%t instruction=%q", recorded.Step(), rule.Enabled, rule.Instruction, enabled, instruction)
+	}
 }
 
 // The test changes the workspace's child_done default and leaves it as
@@ -62,24 +54,25 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 	requireServerEnv(t)
 	const resourceName = "multica_system_wakeup.test"
 	importID := os.Getenv(envWorkspace) + "/child_done"
+	var failed multicatest.Errors
+	adopted := multicatest.NewState("adopted")
+	adoptedStored := multicatest.NewSnapshot[*client.SystemWakeup]("adopted")
+	reapplying := multicatest.NewPlan("reapplying")
+	restoring := multicatest.NewPlan("restoring")
+	restoredStored := multicatest.NewSnapshot[*client.SystemWakeup]("restored")
 	steps := []resource.TestStep{
 		{
 			// Multica trims the instruction, so surrounding whitespace fails the plan.
-			Config:      systemWakeupConfig(true, "Advance the next stage.\n"),
-			PlanOnly:    true,
-			ExpectError: regexp.MustCompile(`Invalid system wakeup instruction`),
+			Config:   systemWakeupConfig(true, "Advance the next stage.\n"),
+			PlanOnly: true,
 		},
 		{
-			Config: systemWakeupConfig(false, "Advance the next stage."),
-			ConfigStateChecks: []statecheck.StateCheck{
-				expectSystemWakeupStored{false, "Advance the next stage."},
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("workspace_id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("builtin_instruction"), knownvalue.NotNull()),
-			},
+			Config:            systemWakeupConfig(false, "Advance the next stage."),
+			ConfigStateChecks: []statecheck.StateCheck{adoptedStored.Record(readSystemWakeup), adopted.Record()},
 		},
 		{
 			Config:           systemWakeupConfig(false, "Advance the next stage."),
-			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reapplying.Record()}},
 		},
 		{
 			ResourceName:                         resourceName,
@@ -91,25 +84,34 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 		{ResourceName: resourceName, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Back to what Multica ships: on, with the built-in instruction.
-			Config: systemWakeupConfig(true, ""),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate)},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{expectSystemWakeupStored{true, ""}},
+			Config:            systemWakeupConfig(true, ""),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{restoring.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{restoredStored.Record(readSystemWakeup)},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Destroy changes nothing.
-		CheckDestroy: func(*terraform.State) error {
-			return systemWakeupStored(t.Context(), true, "")
-		},
-		Steps: steps,
+		ErrorCheck:               failed.Record,
+		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and CheckDestroy, and failed t
-	// on a mismatch.
+	failed.Match(t, regexp.MustCompile(`Invalid system wakeup instruction`))
+	assertSystemWakeup(t, adoptedStored, false, "Advance the next stage.")
+	adopted.Check(t,
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("workspace_id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("builtin_instruction"), knownvalue.NotNull()),
+	)
+	reapplying.Check(t, plancheck.ExpectEmptyPlan())
+	restoring.Check(t, plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate))
+	assertSystemWakeup(t, restoredStored, true, "")
+	// Destroy changes nothing.
+	rule, err := readSystemWakeup(t.Context(), nil)
+	if err != nil {
+		t.Errorf("after destroy: reading child_done: %v", err)
+	} else if !rule.Enabled || rule.Instruction != "" {
+		t.Errorf("after destroy: child_done is enabled=%t instruction=%q, want enabled=true instruction=\"\"", rule.Enabled, rule.Instruction)
+	}
 }

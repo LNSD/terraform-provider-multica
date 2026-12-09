@@ -6,9 +6,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
@@ -190,11 +187,10 @@ func (f *agentServer) envCallCount() int {
 	return f.envCalls
 }
 
-// recordWrites returns a check that stores the number of writes so far in
-// count, for a test that compares it with the writes after a later step.
-func (f *agentServer) recordWrites(count *int) resource.TestCheckFunc {
-	return func(*terraform.State) error {
+// recordWrites returns a PreConfig that stores the number of writes so far
+// in count, for a test that compares it with the writes after its step.
+func (f *agentServer) recordWrites(count *int) func() {
+	return func() {
 		*count = f.writes()
-		return nil
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func agentSettingsConfig(runtimeID, name, settings string) string {
@@ -44,45 +46,41 @@ func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
   runtime_config             = jsonencode({})
 `
 	at := func(attribute string) tfjsonpath.Path { return tfjsonpath.New(attribute) }
+	setState := multicatest.NewState("set")
+	clearedState := multicatest.NewState("cleared")
+	unsetting := multicatest.NewPlan("unsetting")
 	steps := []resource.TestStep{
-		{
-			Config: agentSettingsConfig(runtimeID, name, set),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", at("conversation_starters").AtSliceIndex(1).AtMapKey("label"), knownvalue.StringExact("Summarise")),
-				statecheck.ExpectKnownValue("multica_agent.test", at("service_tier"), knownvalue.StringExact("")),
-				statecheck.ExpectKnownValue("multica_agent.test", at("tool_details_visibility"), knownvalue.StringExact("restricted")),
-				statecheck.ExpectKnownValue("multica_agent.test", at("composio_toolkit_allowlist"), knownvalue.SetExact([]knownvalue.Check{
-					knownvalue.StringExact("github"), knownvalue.StringExact("slack"),
-				})),
-			},
-		},
-		{
-			Config: agentSettingsConfig(runtimeID, name, cleared),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", at("conversation_starters"), knownvalue.ListSizeExact(0)),
-				statecheck.ExpectKnownValue("multica_agent.test", at("tool_details_visibility"), knownvalue.StringExact("everyone")),
-				statecheck.ExpectKnownValue("multica_agent.test", at("composio_toolkit_allowlist"), knownvalue.SetSizeExact(0)),
-				statecheck.ExpectKnownValue("multica_agent.test", at("runtime_config"), knownvalue.StringExact("{}")),
-			},
-		},
+		{Config: agentSettingsConfig(runtimeID, name, set), ConfigStateChecks: []statecheck.StateCheck{setState.Record()}},
+		{Config: agentSettingsConfig(runtimeID, name, cleared), ConfigStateChecks: []statecheck.StateCheck{clearedState.Record()}},
 		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
 		{
 			// Unset again, the settings are left as the server has them.
-			Config: agentSettingsConfig(runtimeID, name, ""),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-			},
+			Config:           agentSettingsConfig(runtimeID, name, ""),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{unsetting.Record()}},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks, and its post-apply plans
-	// were empty, so reading the agent back shows no drift.
+	setState.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", at("conversation_starters").AtSliceIndex(1).AtMapKey("label"), knownvalue.StringExact("Summarise")),
+		statecheck.ExpectKnownValue("multica_agent.test", at("service_tier"), knownvalue.StringExact("")),
+		statecheck.ExpectKnownValue("multica_agent.test", at("tool_details_visibility"), knownvalue.StringExact("restricted")),
+		statecheck.ExpectKnownValue("multica_agent.test", at("composio_toolkit_allowlist"), knownvalue.SetExact([]knownvalue.Check{
+			knownvalue.StringExact("github"), knownvalue.StringExact("slack"),
+		})),
+	)
+	clearedState.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", at("conversation_starters"), knownvalue.ListSizeExact(0)),
+		statecheck.ExpectKnownValue("multica_agent.test", at("tool_details_visibility"), knownvalue.StringExact("everyone")),
+		statecheck.ExpectKnownValue("multica_agent.test", at("composio_toolkit_allowlist"), knownvalue.SetSizeExact(0)),
+		statecheck.ExpectKnownValue("multica_agent.test", at("runtime_config"), knownvalue.StringExact("{}")),
+	)
+	unsetting.Check(t, plancheck.ExpectEmptyPlan())
+	// No destroy assertion: the API archives an agent and never deletes it.
 }

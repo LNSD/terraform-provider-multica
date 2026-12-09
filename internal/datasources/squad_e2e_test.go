@@ -5,8 +5,11 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAccSquad_LookupByName_FindsTheSquad(t *testing.T) {
@@ -28,14 +31,20 @@ data "multica_squad" "test" {
 }
 `, testName("squad"), requireRuntimeID(t))
 
-	checks := []statecheck.StateCheck{
-		sameID("data.multica_squad.test", "multica_squad.test"),
-		statecheck.CompareValuePairs("data.multica_squad.test", tfjsonpath.New("leader_id"), "multica_agent.leader", tfjsonpath.New("id"), compare.ValuesSame()),
-	}
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
-	applyAndCheck(t, config, checks)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
 
 	//* Then
-	// applyAndCheck has failed t unless every check held.
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
+		sameID("data.multica_squad.test", "multica_squad.test"),
+		statecheck.CompareValuePairs("data.multica_squad.test", tfjsonpath.New("leader_id"), "multica_agent.leader", tfjsonpath.New("id"), compare.ValuesSame()),
+	)
 }

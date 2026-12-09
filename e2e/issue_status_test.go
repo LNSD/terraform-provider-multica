@@ -3,15 +3,16 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // issueStatusNameOnlyConfig declares an issue status that sets only its name
@@ -26,18 +27,19 @@ resource "multica_issue_status" "test" {
 }
 
 // editIssueStatusInMultica changes, through the CLI, the attributes the
-// configuration leaves unset, as a user would in the UI.
-func editIssueStatusInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_issue_status.test")
-		if err != nil {
-			return err
-		}
-		return cli.IssueStatusUpdate(context.Background(), id,
+// configuration leaves unset on the issue status *id, as a user would in the
+// UI.
+func editIssueStatusInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		err := cli.IssueStatusUpdate(t.Context(), *id,
 			"--description", "set in the UI",
 			"--color", "#ef4444",
 			"--icon", "half",
 		)
+		if err != nil {
+			t.Fatalf("editing the issue status in Multica: %v", err)
+		}
 	}
 }
 
@@ -55,28 +57,33 @@ func expectIssueStatusEditsKept(status multicacli.IssueStatus) []testlib.Field {
 func TestIssueStatus_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var id string
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.IssueStatus]("renamed")
 	steps := []resource.TestStep{
 		{
-			Config: issueStatusNameOnlyConfig("e2e-unmanaged-issue-status"),
-			Check:  editIssueStatusInMultica(cli),
+			Config:            issueStatusNameOnlyConfig("e2e-unmanaged-issue-status"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_issue_status.test", &id)},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config:           issueStatusNameOnlyConfig("e2e-unmanaged-issue-status-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_issue_status.test"),
-			Check:            testlib.CheckServerState("multica_issue_status.test", cli.IssueStatusGet, expectIssueStatusEditsKept),
+			PreConfig:         editIssueStatusInMultica(t, cli, &id),
+			Config:            issueStatusNameOnlyConfig("e2e-unmanaged-issue-status-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_issue_status.test", cli.IssueStatusGet)},
 		},
 	}
 
 	//* When
-	// No CheckDestroy: Multica archives an issue status rather than deleting
-	// it.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// No destroy assertion: Multica archives an issue status rather than
+	// deleting it.
+	renaming.Check(t, expectUpdateInPlace("multica_issue_status.test")...)
+	renamed.Check(t, expectIssueStatusEditsKept)
 }

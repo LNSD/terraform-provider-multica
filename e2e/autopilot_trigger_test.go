@@ -10,10 +10,11 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // autopilotTriggerConfig declares an autopilot with one trigger, whose
@@ -37,18 +38,39 @@ resource "multica_autopilot_trigger" "test" {
 `, os.Getenv(e2eRuntimeEnv), trigger)
 }
 
-// checkAutopilotTrigger checks through the CLI that the trigger in state is
-// on its autopilot, with the fields expect lists.
-func checkAutopilotTrigger(cli *multicacli.CLI, expect func(multicacli.AutopilotTrigger) []testlib.Field) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		autopilotID, err := testlib.Attribute(state, "multica_autopilot_trigger.test", "autopilot_id")
-		if err != nil {
-			return err
-		}
-		get := func(ctx context.Context, id string) (multicacli.AutopilotTrigger, error) {
-			return cli.AutopilotTriggerGet(ctx, autopilotID, id)
-		}
-		return testlib.CheckServerState("multica_autopilot_trigger.test", get, expect)(state)
+// triggerSnapshot records, at the step it is in, the trigger in state as
+// the server holds it, read through its autopilot.
+type triggerSnapshot struct {
+	autopilotID string
+	trigger     *testlib.Snapshot[multicacli.AutopilotTrigger]
+}
+
+func newTriggerSnapshot(step string) *triggerSnapshot {
+	return &triggerSnapshot{trigger: testlib.NewSnapshot[multicacli.AutopilotTrigger](step)}
+}
+
+// Record captures the trigger's autopilot and reads the trigger through it.
+func (s *triggerSnapshot) Record(cli *multicacli.CLI) []statecheck.StateCheck {
+	get := func(ctx context.Context, id string) (multicacli.AutopilotTrigger, error) {
+		return cli.AutopilotTriggerGet(ctx, s.autopilotID, id)
+	}
+	return []statecheck.StateCheck{
+		captureAttr("multica_autopilot_trigger.test", "autopilot_id", &s.autopilotID),
+		s.trigger.Record("multica_autopilot_trigger.test", get),
+	}
+}
+
+// Check compares the fields expect lists from the recorded trigger.
+func (s *triggerSnapshot) Check(t *testing.T, expect func(multicacli.AutopilotTrigger) []testlib.Field) {
+	t.Helper()
+	s.trigger.Check(t, expect)
+}
+
+// expectSecretHint expects the server to show want, the secret's last 4
+// characters, which is all it shows of it.
+func expectSecretHint(want string) func(multicacli.AutopilotTrigger) []testlib.Field {
+	return func(trigger multicacli.AutopilotTrigger) []testlib.Field {
+		return []testlib.Field{{Name: "signing_secret_hint", Got: testlib.Optional(trigger.SigningSecretHint), Want: want}}
 	}
 }
 
@@ -62,12 +84,11 @@ func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) 
   signing_secret_wo         = %q
   signing_secret_wo_version = %d`, secret, version))
 	}
-	// The server shows only the secret's last 4 characters.
-	secretHint := func(want string) resource.TestCheckFunc {
-		return checkAutopilotTrigger(cli, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
-			return []testlib.Field{{Name: "signing_secret_hint", Got: testlib.Optional(trigger.SigningSecretHint), Want: want}}
-		})
-	}
+	schedule := newTriggerSnapshot("schedule")
+	webhook := newTriggerSnapshot("webhook")
+	secretSet := newTriggerSnapshot("secret set")
+	secretChanged := newTriggerSnapshot("secret changed, same version")
+	versionBumped := newTriggerSnapshot("version bumped")
 	steps := []resource.TestStep{
 		{
 			Config: autopilotTriggerConfig(`
@@ -76,46 +97,50 @@ func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) 
   timezone        = "Europe/Madrid"
   label           = "mornings"
   enabled         = false`),
-			Check: checkAutopilotTrigger(cli, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
-				return []testlib.Field{
-					{Name: "kind", Got: trigger.Kind, Want: "schedule"},
-					{Name: "enabled", Got: fmt.Sprint(trigger.Enabled), Want: "false"},
-					{Name: "cron_expression", Got: testlib.Optional(trigger.CronExpression), Want: "0 9 * * 1-5"},
-					{Name: "timezone", Got: testlib.Optional(trigger.Timezone), Want: "Europe/Madrid"},
-					{Name: "label", Got: testlib.Optional(trigger.Label), Want: "mornings"},
-				}
-			}),
+			ConfigStateChecks: schedule.Record(cli),
 		},
 		{
 			// A new kind replaces the trigger.
 			Config: autopilotTriggerConfig(`
   kind          = "webhook"
   provider_name = "github"`),
-			Check: checkAutopilotTrigger(cli, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
-				return []testlib.Field{
-					{Name: "kind", Got: trigger.Kind, Want: "webhook"},
-					{Name: "enabled", Got: fmt.Sprint(trigger.Enabled), Want: "true"},
-					{Name: "provider", Got: testlib.Optional(trigger.Provider), Want: "github"},
-				}
-			}),
+			ConfigStateChecks: webhook.Record(cli),
 		},
 		// The signing secret is set in place, then sent again only on a
 		// version bump.
-		{Config: signed("e2e-signing-secret-AAAA", 1), Check: secretHint("AAAA")},
-		{Config: signed("e2e-signing-secret-BBBB", 1), Check: secretHint("AAAA")},
-		{Config: signed("e2e-signing-secret-BBBB", 2), Check: secretHint("BBBB")},
+		{Config: signed("e2e-signing-secret-AAAA", 1), ConfigStateChecks: secretSet.Record(cli)},
+		{Config: signed("e2e-signing-secret-BBBB", 1), ConfigStateChecks: secretChanged.Record(cli)},
+		{Config: signed("e2e-signing-secret-BBBB", 2), ConfigStateChecks: versionBumped.Record(cli)},
 	}
 
 	//* When
-	// No CheckDestroy: the CLI reads a trigger only through its autopilot,
-	// which destroy deletes too.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// No destroy assertion: the CLI reads a trigger only through its
+	// autopilot, which destroy deletes too.
+	schedule.Check(t, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
+		return []testlib.Field{
+			{Name: "kind", Got: trigger.Kind, Want: "schedule"},
+			{Name: "enabled", Got: fmt.Sprint(trigger.Enabled), Want: "false"},
+			{Name: "cron_expression", Got: testlib.Optional(trigger.CronExpression), Want: "0 9 * * 1-5"},
+			{Name: "timezone", Got: testlib.Optional(trigger.Timezone), Want: "Europe/Madrid"},
+			{Name: "label", Got: testlib.Optional(trigger.Label), Want: "mornings"},
+		}
+	})
+	webhook.Check(t, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
+		return []testlib.Field{
+			{Name: "kind", Got: trigger.Kind, Want: "webhook"},
+			{Name: "enabled", Got: fmt.Sprint(trigger.Enabled), Want: "true"},
+			{Name: "provider", Got: testlib.Optional(trigger.Provider), Want: "github"},
+		}
+	})
+	secretSet.Check(t, expectSecretHint("AAAA"))
+	secretChanged.Check(t, expectSecretHint("AAAA"))
+	versionBumped.Check(t, expectSecretHint("BBBB"))
 }
 
 // scheduleTriggerConfig declares a schedule trigger that sets only its cron
@@ -140,27 +165,62 @@ resource "multica_autopilot_trigger" "test" {
 `, os.Getenv(e2eRuntimeEnv), cron)
 }
 
-// editAutopilotTriggerInMultica disables the trigger and changes its label
-// and time zone through the CLI, as a user would in the UI.
-func editAutopilotTriggerInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_autopilot_trigger.test")
-		if err != nil {
-			return err
-		}
-		autopilotID, err := testlib.Attribute(state, "multica_autopilot_trigger.test", "autopilot_id")
-		if err != nil {
-			return err
-		}
-		return cli.AutopilotTriggerUpdate(context.Background(), autopilotID, id,
+// editAutopilotTriggerInMultica disables the trigger *id of the autopilot
+// *autopilotID and changes its label and time zone through the CLI, as a
+// user would in the UI.
+func editAutopilotTriggerInMultica(t *testing.T, cli *multicacli.CLI, autopilotID, id *string) func() {
+	t.Helper()
+	return func() {
+		err := cli.AutopilotTriggerUpdate(t.Context(), *autopilotID, *id,
 			"--enabled=false", "--label", "set in the UI", "--timezone", "Europe/Madrid")
+		if err != nil {
+			t.Fatalf("editing the trigger in Multica: %v", err)
+		}
 	}
 }
 
 func TestAutopilotTrigger_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
-	editsKept := checkAutopilotTrigger(cli, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
+	var autopilotID, id string
+	reapplying := multicatest.NewPlan("reapplying")
+	rescheduling := multicatest.NewPlan("rescheduling")
+	rescheduled := newTriggerSnapshot("rescheduled")
+	steps := []resource.TestStep{
+		{
+			Config: scheduleTriggerConfig("0 9 * * 1-5"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				testlib.CaptureID("multica_autopilot_trigger.test", &id),
+				captureAttr("multica_autopilot_trigger.test", "autopilot_id", &autopilotID),
+			},
+		},
+		{
+			// The edits are not drift: the attributes are unmanaged.
+			PreConfig:        editAutopilotTriggerInMultica(t, cli, &autopilotID, &id),
+			Config:           scheduleTriggerConfig("0 9 * * 1-5"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reapplying.Record()}},
+		},
+		{
+			// A new cron expression is an update in place, which must not
+			// send the attributes the configuration leaves unset.
+			Config:            scheduleTriggerConfig("30 8 * * *"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{rescheduling.Record()}},
+			ConfigStateChecks: rescheduled.Record(cli),
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// No destroy assertion: the CLI reads a trigger only through its
+	// autopilot, which destroy deletes too.
+	reapplying.Check(t, plancheck.ExpectEmptyPlan())
+	rescheduling.Check(t, expectUpdateInPlace("multica_autopilot_trigger.test")...)
+	rescheduled.Check(t, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
 		return []testlib.Field{
 			{Name: "cron_expression", Got: testlib.Optional(trigger.CronExpression), Want: "30 8 * * *"},
 			{Name: "enabled", Got: fmt.Sprint(trigger.Enabled), Want: "false"},
@@ -168,35 +228,4 @@ func TestAutopilotTrigger_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t
 			{Name: "timezone", Got: testlib.Optional(trigger.Timezone), Want: "Europe/Madrid"},
 		}
 	})
-	steps := []resource.TestStep{
-		{
-			Config: scheduleTriggerConfig("0 9 * * 1-5"),
-			Check:  editAutopilotTriggerInMultica(cli),
-		},
-		{
-			// The edits are not drift: the attributes are unmanaged.
-			Config: scheduleTriggerConfig("0 9 * * 1-5"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-			},
-		},
-		{
-			// A new cron expression is an update in place, which must not
-			// send the attributes the configuration leaves unset.
-			Config:           scheduleTriggerConfig("30 8 * * *"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_autopilot_trigger.test"),
-			Check:            editsKept,
-		},
-	}
-
-	//* When
-	// No CheckDestroy: the CLI reads a trigger only through its autopilot,
-	// which destroy deletes too.
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories,
-		Steps:                    steps,
-	})
-
-	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
 }

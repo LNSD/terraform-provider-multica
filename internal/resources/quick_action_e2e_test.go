@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // heredocPrompt ends in a newline, which Multica removes, so a second plan
@@ -46,15 +47,13 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("qa")
+	created := multicatest.NewState("created")
+	updating := multicatest.NewPlan("updating")
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{
-			Config: quickActionConfig(runtimeID, name, heredocPrompt, `description = "Ask for a review"`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("public")),
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("active")),
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("Ask for a review")),
-			},
+			Config:            quickActionConfig(runtimeID, name, heredocPrompt, `description = "Ask for a review"`),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{
 			// Clearing the description, archiving and a new prompt are an
@@ -63,16 +62,8 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			Config: quickActionConfig(runtimeID, name, `"Summarize this issue."`, `
   description = ""
   status      = "archived"`),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_quick_action.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("prompt"), knownvalue.StringExact("Summarize this issue.")),
-			},
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_quick_action.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_quick_action.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
@@ -81,13 +72,23 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks, and the empty plan after each
-	// apply, and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("public")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("active")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("Ask for a review")),
+	)
+	updating.Check(t, plancheck.ExpectResourceAction("multica_quick_action.test", plancheck.ResourceActionUpdate))
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("prompt"), knownvalue.StringExact("Summarize this issue.")),
+	)
+	assertDestroyed(t, updated, "multica_quick_action", getQuickAction)
 }
 
 func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T) {
@@ -97,24 +98,21 @@ func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T
 	config := quickActionConfig(runtimeID, name, heredocPrompt, `
   visibility = "private"
   status     = "archived"`)
-
-	steps := []resource.TestStep{{
-		Config: config,
-		ConfigStateChecks: []statecheck.StateCheck{
-			statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-			statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
-		},
-	}}
+	created := multicatest.NewState("created")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{created.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the state checks held and the next plan was empty.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
+	)
+	assertDestroyed(t, created, "multica_quick_action", getQuickAction)
 }
 
 func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
@@ -135,11 +133,9 @@ func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 			t.Fatalf("QuickActions.Update() error = %v", err)
 		}
 	}
-	keptInState := []statecheck.StateCheck{
-		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("Set in Multica")),
-		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
-	}
+	edited := multicatest.NewPlan("edited")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := multicatest.NewState("renamed")
 	steps := []resource.TestStep{
 		{
 			Config: quickActionConfig(runtimeID, name, heredocPrompt, ""),
@@ -148,47 +144,41 @@ func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 			},
 		},
 		{
-			PreConfig: editInMultica,
-			Config:    quickActionConfig(runtimeID, name, heredocPrompt, ""),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-			},
+			PreConfig:        editInMultica,
+			Config:           quickActionConfig(runtimeID, name, heredocPrompt, ""),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{edited.Record()}},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config: quickActionConfig(runtimeID, name+"-renamed", heredocPrompt, ""),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_quick_action.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: keptInState,
+			Config:            quickActionConfig(runtimeID, name+"-renamed", heredocPrompt, ""),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
+	edited.Check(t, plancheck.ExpectEmptyPlan())
+	renaming.Check(t, plancheck.ExpectResourceAction("multica_quick_action.test", plancheck.ResourceActionUpdate))
+	renamed.Check(t,
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("Set in Multica")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
+	)
+	assertDestroyed(t, renamed, "multica_quick_action", getQuickAction)
 }
 
-// getQuickAction is the lookup checkDestroyed runs for multica_quick_action.
+// getQuickAction is the lookup assertDestroyed runs for multica_quick_action.
 // An action the client cannot find is reported as a 404.
 func getQuickAction(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.QuickActions.Get(ctx, client.QuickActionID(id))
 	return err
-}
-
-// checkQuickActionDestroyed is the CheckDestroy of every multica_quick_action test.
-func checkQuickActionDestroyed(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkDestroyed(t, "multica_quick_action", getQuickAction)
 }
 
 func TestAccQuickAction_TemplateVariableInPrompt_FailsThePlan(t *testing.T) {
@@ -201,20 +191,19 @@ resource "multica_quick_action" "test" {
   prompt        = "Summarize {{issue.title}}"
 }
 `
-
-	steps := []resource.TestStep{
-		{Config: config, PlanOnly: true, ExpectError: regexp.MustCompile("Template variable in quick action prompt")},
-	}
+	var failed multicatest.Errors
+	steps := []resource.TestStep{{Config: config, PlanOnly: true}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the plan failed with that error.
+	// No destroy assertion: the plan fails, so the test creates nothing.
+	failed.Match(t, regexp.MustCompile("Template variable in quick action prompt"))
 }
 
 func TestAccQuickAction_Query_FindsAction(t *testing.T) {
@@ -222,24 +211,27 @@ func TestAccQuickAction_Query_FindsAction(t *testing.T) {
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("qa-query")
 	var id string
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: quickActionConfig(runtimeID, name, heredocPrompt, ""),
 			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
-		queryFinds("multica_quick_action", idOf(&id)),
+		queryStep("multica_quick_action", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_quick_action", idOf(&id))...)
+	assertDestroyed(t, created, "multica_quick_action", getQuickAction)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // Two 1x1 PNG images, one black and one white.
@@ -47,6 +48,9 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("file")
+	uploaded := multicatest.NewState("uploaded")
+	replacing := multicatest.NewPlan("replacing")
+	replaced := multicatest.NewState("replaced")
 	steps := []resource.TestStep{
 		{
 			Config: agentWithUploadedAvatar(uploadedAvatarFixture{
@@ -54,11 +58,7 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 				agentName:     name,
 				contentBase64: blackPixelPNG,
 			}),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_file.avatar", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_file.avatar", tfjsonpath.New("content_type"), knownvalue.StringExact("image/png")),
-				statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{uploaded.Record()},
 		},
 		{
 			// New content uploads a new file and points the agent at it.
@@ -67,12 +67,8 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 				agentName:     name,
 				contentBase64: whitePixelPNG,
 			}),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_file.avatar", plancheck.ResourceActionDestroyBeforeCreate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame())},
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{replacing.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{replaced.Record()},
 		},
 		{
 			// The server does not return the content, so the import has none
@@ -94,23 +90,22 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkFileDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch,
-	// and a plan after each step that was not empty.
+	uploaded.Check(t,
+		statecheck.ExpectKnownValue("multica_file.avatar", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_file.avatar", tfjsonpath.New("content_type"), knownvalue.StringExact("image/png")),
+		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()),
+	)
+	replacing.Check(t, plancheck.ExpectResourceAction("multica_file.avatar", plancheck.ResourceActionDestroyBeforeCreate))
+	replaced.Check(t, statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()))
+	assertDestroyed(t, replaced, "multica_file", getFile)
 }
 
-// getFile is the lookup checkDestroyed runs for multica_file.
+// getFile is the lookup assertDestroyed runs for multica_file.
 func getFile(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Files.Get(ctx, client.FileID(id))
 	return err
-}
-
-// checkFileDestroyed is the CheckDestroy of every multica_file test.
-func checkFileDestroyed(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkDestroyed(t, "multica_file", getFile)
 }

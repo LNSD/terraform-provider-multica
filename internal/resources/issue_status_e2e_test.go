@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func issueStatusConfig(name, icon string) string {
@@ -31,16 +32,11 @@ func TestAccIssueStatus_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
 	name := testName("status")
+	created := multicatest.NewState("created")
+	updating := multicatest.NewPlan("updating")
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
-		{
-			Config: issueStatusConfig(name, "half"),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("key"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("category"), knownvalue.StringExact("started")),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
-			},
-		},
+		{Config: issueStatusConfig(name, "half"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		{
 			Config: fmt.Sprintf(`
 resource "multica_issue_status" "test" {
@@ -49,18 +45,8 @@ resource "multica_issue_status" "test" {
   color    = "#ef4444"
 }
 `, name+"-renamed"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_issue_status.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
-				// Left unset, description and icon keep what the server holds.
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("color"), knownvalue.StringExact("#ef4444")),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
-			},
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_issue_status.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_issue_status.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
@@ -68,48 +54,56 @@ resource "multica_issue_status" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an issue status and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	// No destroy assertion: the API archives an issue status and never deletes it.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("key"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("category"), knownvalue.StringExact("started")),
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
+	)
+	updating.Check(t, plancheck.ExpectResourceAction("multica_issue_status.test", plancheck.ResourceActionUpdate))
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
+		// Left unset, description and icon keep what the server holds.
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("color"), knownvalue.StringExact("#ef4444")),
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
+	)
 }
 
 func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
 	name := testName("status-again")
-	// The archived status keeps its key, so the new one gets another.
-	keyDiffers := statecheck.CompareValue(compare.ValuesDiffer())
+	created := multicatest.NewState("created")
+	recreated := multicatest.NewState("recreated")
 	steps := []resource.TestStep{
-		{
-			Config: issueStatusConfig(name, ""),
-			ConfigStateChecks: []statecheck.StateCheck{
-				keyDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("key")),
-			},
-		},
+		{Config: issueStatusConfig(name, ""), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		// An empty configuration destroys (archives) the status.
 		{Config: ` `},
-		{
-			Config: issueStatusConfig(name, ""),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("name"), knownvalue.StringExact(name)),
-				keyDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("key")),
-			},
-		},
+		{Config: issueStatusConfig(name, ""), ConfigStateChecks: []statecheck.StateCheck{recreated.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an issue status and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	// No destroy assertion: the API archives an issue status and never deletes it.
+	// The archived status keeps its key, so the new one gets another.
+	keyDiffers := statecheck.CompareValue(compare.ValuesDiffer())
+	created.Check(t, keyDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("key")))
+	recreated.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("name"), knownvalue.StringExact(name)),
+		keyDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("key")),
+	)
 }
 
 func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
@@ -117,43 +111,43 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	requireServerEnv(t)
 	name := testName("status-archived")
 	var firstID string
-	idDiffers := statecheck.CompareValue(compare.ValuesDiffer())
+	created := multicatest.NewState("created")
+	recreating := multicatest.NewPlan("recreating")
+	recreated := multicatest.NewState("recreated")
 	steps := []resource.TestStep{
 		{
 			Config: issueStatusConfig(name, ""),
 			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), captureString{&firstID}),
-				idDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("id")),
 			},
 		},
 		{
-			PreConfig: func() { archiveIssueStatus(t, firstID) },
-			Config:    issueStatusConfig(name, ""),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_issue_status.test", plancheck.ResourceActionCreate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				idDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("id")),
-			},
+			PreConfig:         func() { archiveIssueStatus(t, firstID) },
+			Config:            issueStatusConfig(name, ""),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{recreating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{recreated.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an issue status and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	// No destroy assertion: the API archives an issue status and never deletes it.
+	idDiffers := statecheck.CompareValue(compare.ValuesDiffer())
+	created.Check(t, idDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("id")))
+	recreating.Check(t, plancheck.ExpectResourceAction("multica_issue_status.test", plancheck.ResourceActionCreate))
+	recreated.Check(t, idDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("id")))
 }
 
 func TestAccIssueStatus_ImportBuiltIn_Refuses(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
 			// An import block, so the import needs no earlier step.
@@ -168,19 +162,19 @@ resource "multica_issue_status" "test" {
   category = "unstarted"
 }
 `, builtInIssueStatusID(t, "todo")),
-			ExpectError: regexp.MustCompile(`Built-in issue status cannot be managed`),
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an issue status and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the import was refused.
+	// No destroy assertion: the import is refused, so the test creates nothing.
+	failed.Match(t, regexp.MustCompile(`Built-in issue status cannot be managed`))
 }
 
 // issueStatusesClient returns a client for changes made outside Terraform.
@@ -233,6 +227,7 @@ resource "multica_issue_status" "archived" {
 }
 `, name)
 	var keptID, archivedID string
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: kept + archived,
@@ -245,19 +240,19 @@ resource "multica_issue_status" "archived" {
 			// Destroying archived archives it on the server.
 			Config: kept,
 		},
-		queryFinds("multica_issue_status", idOf(&keptID), idOf(&archivedID)),
+		queryStep("multica_issue_status", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		TerraformVersionChecks: queryVersionChecks,
-		// No CheckDestroy: the API archives an issue status and never deletes it.
+		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	// No destroy assertion: the API archives an issue status and never deletes it.
+	listed.Check(t, expectFinds("multica_issue_status", idOf(&keptID), idOf(&archivedID))...)
 }
 
 func TestAccIssueStatus_Query_OmitsBuiltInStatuses(t *testing.T) {
@@ -266,6 +261,7 @@ func TestAccIssueStatus_Query_OmitsBuiltInStatuses(t *testing.T) {
 	builtIn := builtInIssueStatuses(t)
 	name := testName("status-builtin-query")
 	var id string
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: fmt.Sprintf(`
@@ -278,19 +274,19 @@ resource "multica_issue_status" "test" {
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
-		queryFinds("multica_issue_status", idOf(&id), builtIn...),
+		queryStep("multica_issue_status", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		TerraformVersionChecks: queryVersionChecks,
-		// No CheckDestroy: the API archives an issue status and never deletes it.
+		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	// No destroy assertion: the API archives an issue status and never deletes it.
+	listed.Check(t, expectFinds("multica_issue_status", idOf(&id), builtIn...)...)
 }
 
 // builtInIssueStatuses returns the identities of the workspace's built-in

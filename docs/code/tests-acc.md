@@ -1,6 +1,6 @@
 ---
 name: "tests-acc"
-description: "What an acceptance test of a resource must check: create, update and import steps, CheckDestroy wherever destroy has an outcome the API exposes, state asserted with ConfigStateChecks and statecheck instead of the legacy Check, workspace names unique per run, and which CLI the suite runs under, with query tests skipping on OpenTofu. Load when writing or reviewing a TestAcc test or adding a resource"
+description: "What an acceptance test of a resource must check: create, update and import steps, a destroy assertion wherever destroy has an outcome the API exposes, state recorded in the steps and asserted with statecheck under Then instead of the legacy Check, workspace names unique per run, and which CLI the suite runs under, with query tests skipping on OpenTofu. Load when writing or reviewing a TestAcc test or adding a resource"
 type: "core"
 scope: "global"
 ---
@@ -30,49 +30,49 @@ steps := []resource.TestStep{
 }
 ```
 
-## 2. CheckDestroy Proves What Destroy Does
+## 2. Then Proves What Destroy Does
 
-A test case sets `CheckDestroy` whenever the API exposes the outcome of destroy: an object it deletes is
+`resource.Test` destroys before it returns, so `//* Then` asks the server afterwards. Wherever the API
+exposes the outcome of destroy, a test asserts it under `//* Then`, on the state recorded at its last step: an object it deletes is
 looked up and must answer 404, and a workspace setting destroy clears is read back and must be empty. A
 resource whose `Delete` archives the object, or a setting the API cannot read back as cleared, has no
-outcome to check; its test case says so in a one-line comment, so a missing check is a decision and not an
+outcome to check; its test says so in a one-line comment, so a missing check is a decision and not an
 oversight.
 
 ```go
 // ✅ Good — destroy is proven, not assumed
-resource.Test(t, resource.TestCase{
-	ProtoV6ProviderFactories: testProviderFactories,
-	CheckDestroy:             checkDestroyed(t, "multica_widget", getWidget),
-	Steps:                    steps,
-})
+//* Then
+assertDestroyed(t, updated, "multica_widget", getWidget)
 ```
 
 ```go
 // 🔶 Acceptable — the API only archives, and the comment says so
-resource.Test(t, resource.TestCase{
-	// No CheckDestroy: the API archives a widget and never deletes it.
-	ProtoV6ProviderFactories: testProviderFactories,
-	Steps:                    steps,
-})
+//* Then
+// No destroy assertion: the API archives a widget and never deletes it.
+updated.Check(t, statecheck.ExpectKnownValue("multica_widget.test", tfjsonpath.New("size"), knownvalue.Int64Exact(2)))
 ```
 
 ## 3. State Checks, Not `Check`
 
-State is asserted with `ConfigStateChecks` and the `statecheck`, `knownvalue`, `tfjsonpath` and `compare`
+Each step the test asserts on records its state with a `multicatest.State` (tests-functions §2), and the
+state is asserted under `//* Then` with the `statecheck`, `knownvalue`, `tfjsonpath` and `compare`
 packages. HashiCorp calls `Check` and the `TestCheckResourceAttr*` functions legacy: they compare flattened
 strings, so `"2"` matches a number and a list size is spelled `"members.#"`. A known value checks the type
 too.
 
-A value one step must remember for another is compared with `statecheck.CompareValue`, or captured by a
+A value compared across steps goes through `statecheck.CompareValue`, run on each recorded state in step
+order, or is captured by a
 `knownvalue.Check` when a later `PreConfig` needs it, never by a `Check` that writes a variable.
 
 ```go
-// ✅ Good — typed values, and the ID compared across steps by the framework
+// ✅ Good — typed values, and the ID compared across the recorded steps
+//* Then
 sameID := statecheck.CompareValue(compare.ValuesSame())
-ConfigStateChecks: []statecheck.StateCheck{
+created.Check(t,
 	statecheck.ExpectKnownValue("multica_widget.test", tfjsonpath.New("size"), knownvalue.Int64Exact(2)),
 	sameID.AddStateValue("multica_widget.test", tfjsonpath.New("id")),
-},
+)
+updated.Check(t, sameID.AddStateValue("multica_widget.test", tfjsonpath.New("id")))
 ```
 
 ```go
@@ -112,8 +112,8 @@ resource.Test(t, resource.TestCase{
 ## Checklist
 
 - [ ] Every resource has a test with create, update (or replace) and `ImportStateVerify` import steps
-- [ ] Each test case sets `CheckDestroy` for the outcome destroy exposes (gone, or cleared), or a comment says why there is none
-- [ ] No `Check` field: state is asserted with `ConfigStateChecks`
+- [ ] Each test asserts under `//* Then` the outcome destroy exposes (gone, or cleared), or a comment says why there is none
+- [ ] No `Check`, `CheckDestroy` or `ExpectError`: steps record, and `statecheck` values run under `//* Then`
 - [ ] Values shared between steps go through `statecheck.CompareValue` or a capturing `knownvalue.Check`
 - [ ] Every created name carries a per-run suffix
 - [ ] A test that needs one CLI skips on the other through `TerraformVersionChecks`

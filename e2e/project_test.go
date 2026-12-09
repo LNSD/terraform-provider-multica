@@ -9,10 +9,12 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 const projectFullConfig = `
@@ -55,15 +57,19 @@ func expectMinimalProject(project multicacli.Project) []testlib.Field {
 func TestProject_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	final := multicatest.NewState("updated")
+	updating := multicatest.NewPlan("updating")
+	created := testlib.NewSnapshot[multicacli.Project]("created")
+	updated := testlib.NewSnapshot[multicacli.Project]("updated")
 	steps := []resource.TestStep{
 		{
-			Config: projectFullConfig,
-			Check:  testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectFullProject),
+			Config:            projectFullConfig,
+			ConfigStateChecks: []statecheck.StateCheck{created.Record("multica_project.test", cli.ProjectGet)},
 		},
 		{
-			Config:           projectMinimalConfig,
-			ConfigPlanChecks: expectUpdateInPlace("multica_project.test"),
-			Check:            testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectMinimalProject),
+			Config:            projectMinimalConfig,
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record("multica_project.test", cli.ProjectGet), final.Record()},
 		},
 	}
 
@@ -71,12 +77,13 @@ func TestProject_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_project", cli.ProjectGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	created.Check(t, expectFullProject)
+	updating.Check(t, expectUpdateInPlace("multica_project.test")...)
+	updated.Check(t, expectMinimalProject)
+	testlib.AssertDestroyed(t, final, "multica_project", cli.ProjectGet)
 }
 
 // projectTitleOnlyConfig declares a project that sets only its title, so
@@ -90,21 +97,21 @@ resource "multica_project" "test" {
 }
 
 // editProjectInMultica changes, through the CLI, the attributes the
-// configuration leaves unset, as a user would in the UI. The CLI cannot set
-// a priority.
-func editProjectInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_project.test")
-		if err != nil {
-			return err
-		}
-		return cli.ProjectUpdate(context.Background(), id,
+// configuration leaves unset on the project *id, as a user would in the UI.
+// The CLI cannot set a priority.
+func editProjectInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		err := cli.ProjectUpdate(t.Context(), *id,
 			"--description", "set in the UI",
 			"--icon", "🚧",
 			"--status", "in_progress",
 			"--start-date", "2027-01-01",
 			"--due-date", "2027-02-28",
 		)
+		if err != nil {
+			t.Fatalf("editing the project in Multica: %v", err)
+		}
 	}
 }
 
@@ -124,17 +131,22 @@ func expectProjectEditsKept(project multicacli.Project) []testlib.Field {
 func TestProject_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var id string
+	final := multicatest.NewState("renamed")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.Project]("renamed")
 	steps := []resource.TestStep{
 		{
-			Config: projectTitleOnlyConfig("e2e-project"),
-			Check:  editProjectInMultica(cli),
+			Config:            projectTitleOnlyConfig("e2e-project"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_project.test", &id)},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config:           projectTitleOnlyConfig("e2e-project-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_project.test"),
-			Check:            testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectProjectEditsKept),
+			PreConfig:         editProjectInMultica(t, cli, &id),
+			Config:            projectTitleOnlyConfig("e2e-project-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_project.test", cli.ProjectGet), final.Record()},
 		},
 	}
 
@@ -142,12 +154,12 @@ func TestProject_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_project", cli.ProjectGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	renaming.Check(t, expectUpdateInPlace("multica_project.test")...)
+	renamed.Check(t, expectProjectEditsKept)
+	testlib.AssertDestroyed(t, final, "multica_project", cli.ProjectGet)
 }
 
 const projectPrivateWithRepoConfig = `
@@ -168,16 +180,16 @@ resource "multica_project_resource" "test" {
 func TestProject_PrivateWithResource_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
-	expectPrivate := func(project multicacli.Project) []testlib.Field {
-		return []testlib.Field{{Name: "visibility", Got: project.Visibility, Want: "private"}}
-	}
+	final := multicatest.NewState("created")
+	project := testlib.NewSnapshot[multicacli.Project]("created")
+	attached := &projectResourceSnapshot{step: "created"}
 	steps := []resource.TestStep{
 		{
 			Config: projectPrivateWithRepoConfig,
-			Check: resource.ComposeAggregateTestCheckFunc(
-				testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectPrivate),
-				checkProjectResourceOnServer(cli, "multica_project_resource.test"),
-			),
+			ConfigStateChecks: append([]statecheck.StateCheck{
+				project.Record("multica_project.test", cli.ProjectGet),
+				final.Record(),
+			}, attached.Record(cli, "multica_project_resource.test")...),
 		},
 	}
 
@@ -185,48 +197,72 @@ func TestProject_PrivateWithResource_ServerMatchesConfig(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_project", cli.ProjectGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	project.Check(t, func(project multicacli.Project) []testlib.Field {
+		return []testlib.Field{{Name: "visibility", Got: project.Visibility, Want: "private"}}
+	})
+	attached.checkRepo(t)
+	testlib.AssertDestroyed(t, final, "multica_project", cli.ProjectGet)
 }
 
-// checkProjectResourceOnServer checks through the CLI that the project
-// resource at address is attached to its project with the github_repo URL
-// and label of projectPrivateWithRepoConfig.
-func checkProjectResourceOnServer(cli *multicacli.CLI, address string) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, address)
-		if err != nil {
-			return err
-		}
-		projectID, err := testlib.Attribute(state, address, "project_id")
-		if err != nil {
-			return err
-		}
-		return testlib.Eventually(func(ctx context.Context) error {
-			resources, err := cli.ProjectResourceList(ctx, projectID)
-			if err != nil {
-				return err
-			}
-			for _, found := range resources {
-				if found.ID != id {
-					continue
-				}
-				var ref struct {
-					URL string `json:"url"`
-				}
-				if err := json.Unmarshal(found.ResourceRef, &ref); err != nil {
-					return err
-				}
-				if ref.URL != "https://github.com/LNSD/terraform-provider-multica" || testlib.Optional(found.Label) != "provider" {
-					return fmt.Errorf("%s on the server: url = %q, label = %q", address, ref.URL, testlib.Optional(found.Label))
-				}
-				return nil
-			}
-			return fmt.Errorf("%s is not attached to project %s on the server", address, projectID)
-		})
+// projectResourceSnapshot records, at the step it is in, the project
+// resources the server lists on the project of a multica_project_resource,
+// and that resource's ID.
+type projectResourceSnapshot struct {
+	step, id, projectID string
+	resources           []multicacli.ProjectResource
+	err                 error
+}
+
+// Record captures the ID and project of the project resource at address,
+// then lists its project's resources through cli.
+func (s *projectResourceSnapshot) Record(cli *multicacli.CLI, address string) []statecheck.StateCheck {
+	return []statecheck.StateCheck{
+		testlib.CaptureID(address, &s.id),
+		captureAttr(address, "project_id", &s.projectID),
+		projectResourceRecorder{into: s, cli: cli},
 	}
+}
+
+type projectResourceRecorder struct {
+	into *projectResourceSnapshot
+	cli  *multicacli.CLI
+}
+
+func (r projectResourceRecorder) CheckState(ctx context.Context, _ statecheck.CheckStateRequest, _ *statecheck.CheckStateResponse) {
+	r.into.err = testlib.Eventually(ctx, func(ctx context.Context) error {
+		resources, err := r.cli.ProjectResourceList(ctx, r.into.projectID)
+		r.into.resources = resources
+		return err
+	})
+}
+
+// checkRepo fails t unless the recorded project resource is attached to its
+// project with the github_repo URL and label of
+// projectPrivateWithRepoConfig.
+func (s *projectResourceSnapshot) checkRepo(t *testing.T) {
+	t.Helper()
+	if s.err != nil {
+		t.Errorf("%s: %v", s.step, s.err)
+		return
+	}
+	for _, found := range s.resources {
+		if found.ID != s.id {
+			continue
+		}
+		var ref struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(found.ResourceRef, &ref); err != nil {
+			t.Errorf("%s: resource_ref: %v", s.step, err)
+			return
+		}
+		if ref.URL != "https://github.com/LNSD/terraform-provider-multica" || testlib.Optional(found.Label) != "provider" {
+			t.Errorf("%s, on the server: url = %q, label = %q, want the provider repository labelled provider", s.step, ref.URL, testlib.Optional(found.Label))
+		}
+		return
+	}
+	t.Errorf("%s: project resource %s is not attached to project %s on the server", s.step, s.id, s.projectID)
 }

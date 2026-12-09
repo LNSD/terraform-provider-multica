@@ -8,6 +8,9 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // roundTripConfig declares every resource with a free-text or JSON attribute.
@@ -58,9 +61,11 @@ resource "multica_project" "test" {
 `, runtimeID, name, text, file)
 }
 
-// testRoundTrip applies roundTripConfig with text, also written to a file, then plans it again and
-// expects an empty plan.
-func testRoundTrip(t *testing.T, label, text string) {
+// testRoundTrip applies roundTripConfig with text, also written to a file,
+// then plans it again, and returns the recorded state of the apply and the
+// recorded second plan. resource.Test has destroyed everything when it
+// returns.
+func testRoundTrip(t *testing.T, label, text string) (*multicatest.State, *multicatest.Plan) {
 	t.Helper()
 	runtimeID := requireAcceptanceEnv(t)
 	file := filepath.Join(t.TempDir(), "text.md")
@@ -68,21 +73,27 @@ func testRoundTrip(t *testing.T, label, text string) {
 		t.Fatal(err)
 	}
 	config := roundTripConfig(runtimeID, testName("roundtrip-"+label), text, file)
+	applied := multicatest.NewState("applied")
+	replanned := multicatest.NewPlan("replanned")
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy: resource.ComposeAggregateTestCheckFunc(
-			checkMCPServerDestroyed(t), checkSkillDestroyed(t), checkDocLeftInPlace(t), checkProjectDestroyed(t),
-		),
 		Steps: []resource.TestStep{
-			{Config: config},
-			{
-				Config: config,
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-				},
-			},
+			{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}},
+			{Config: config, ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{replanned.Record()}}},
 		},
 	})
+	return applied, replanned
+}
+
+// assertRoundTrip fails t unless the second plan was empty and destroy
+// removed what it deletes.
+func assertRoundTrip(t *testing.T, applied *multicatest.State, replanned *multicatest.Plan) {
+	t.Helper()
+	replanned.Check(t, plancheck.ExpectEmptyPlan())
+	assertDestroyed(t, applied, "multica_mcp_server", getMCPServer)
+	assertDestroyed(t, applied, "multica_skill", getSkill)
+	assertLeftInPlace(t, applied, "multica_doc", getDoc)
+	assertDestroyed(t, applied, "multica_project", getProject)
 }
 
 func TestAccRoundTrip_LFText_SecondPlanEmpty(t *testing.T) {
@@ -90,10 +101,10 @@ func TestAccRoundTrip_LFText_SecondPlanEmpty(t *testing.T) {
 	text := "line one\nline two\n"
 
 	//* When
-	testRoundTrip(t, "lf", text)
+	applied, replanned := testRoundTrip(t, "lf", text)
 
 	//* Then
-	// resource.Test has run the empty-plan check and failed t on a change.
+	assertRoundTrip(t, applied, replanned)
 }
 
 func TestAccRoundTrip_CRLFText_SecondPlanEmpty(t *testing.T) {
@@ -101,10 +112,10 @@ func TestAccRoundTrip_CRLFText_SecondPlanEmpty(t *testing.T) {
 	text := "line one\r\nline two\r\n"
 
 	//* When
-	testRoundTrip(t, "crlf", text)
+	applied, replanned := testRoundTrip(t, "crlf", text)
 
 	//* Then
-	// resource.Test has run the empty-plan check and failed t on a change.
+	assertRoundTrip(t, applied, replanned)
 }
 
 func TestAccRoundTrip_PaddedText_SecondPlanEmpty(t *testing.T) {
@@ -112,8 +123,8 @@ func TestAccRoundTrip_PaddedText_SecondPlanEmpty(t *testing.T) {
 	text := "  padded  \n\n"
 
 	//* When
-	testRoundTrip(t, "padded", text)
+	applied, replanned := testRoundTrip(t, "padded", text)
 
 	//* Then
-	// resource.Test has run the empty-plan check and failed t on a change.
+	assertRoundTrip(t, applied, replanned)
 }

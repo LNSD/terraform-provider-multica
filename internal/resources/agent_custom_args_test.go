@@ -1,11 +1,15 @@
 package resources_test
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func agentWithCustomArgs(name, customArgs string) string {
@@ -23,21 +27,25 @@ resource "multica_agent" "test" {
 func TestAgentPlan_WithCustomArgsUnsetAndArgsSetOutsideTerraform_PlansNoChange(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	replanned := multicatest.NewPlan("replanned")
+	steps := []resource.TestStep{
+		{Config: agentWithCustomArgs("a", "")},
+		{
+			PreConfig:        func() { fake.setAgentField("custom_args", []any{"--verbose"}) },
+			Config:           agentWithCustomArgs("a", ""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPreRefresh: []plancheck.PlanCheck{replanned.Record()}},
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: agentWithCustomArgs("a", "")},
-			{
-				PreConfig: func() { fake.setAgentField("custom_args", []any{"--verbose"}) },
-				Config:    agentWithCustomArgs("a", ""),
-				PlanOnly:  true,
-			},
-		},
+		Steps:                    steps,
 	})
+
 	//* Then
-	// The framework fails a PlanOnly step whose plan is not empty.
+	replanned.Check(t, plancheck.ExpectEmptyPlan())
 }
 
 func TestAgentUpdate_WithCustomArgsUnset_SendsNoCustomArgs(t *testing.T) {
@@ -66,12 +74,13 @@ func TestAgentUpdate_WithCustomArgsUnset_SendsNoCustomArgs(t *testing.T) {
 func TestAgentUpdate_WithEmptyCustomArgs_RemovesArgsSetOutsideTerraform(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{Config: agentWithCustomArgs("a", "[]")},
 		{
-			PreConfig: func() { fake.setAgentField("custom_args", []any{"--verbose"}) },
-			Config:    agentWithCustomArgs("a", "[]"),
-			Check:     resource.TestCheckResourceAttr("multica_agent.test", "custom_args.#", "0"),
+			PreConfig:         func() { fake.setAgentField("custom_args", []any{"--verbose"}) },
+			Config:            agentWithCustomArgs("a", "[]"),
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 	}
 
@@ -82,6 +91,7 @@ func TestAgentUpdate_WithEmptyCustomArgs_RemovesArgsSetOutsideTerraform(t *testi
 	})
 
 	//* Then
+	updated.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_args"), knownvalue.ListSizeExact(0)))
 	if args, _ := fake.agentField("custom_args").([]any); len(args) != 0 {
 		t.Errorf("server custom_args = %v, want none", args)
 	}
@@ -91,13 +101,15 @@ func TestAgentCreate_WithCustomArgsUnsetAndRedacted_StoresNull(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
 	fake.redact = true
+	created := multicatest.NewState("created")
+	replanned := multicatest.NewPlan("replanned")
 	steps := []resource.TestStep{
+		{Config: agentWithCustomArgs("a", ""), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		{
-			Config: agentWithCustomArgs("a", ""),
-			Check:  resource.TestCheckNoResourceAttr("multica_agent.test", "custom_args.#"),
+			Config:           agentWithCustomArgs("a", ""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPreRefresh: []plancheck.PlanCheck{replanned.Record()}},
 		},
-		// The framework also fails a step whose next plan is not empty.
-		{Config: agentWithCustomArgs("a", ""), PlanOnly: true},
 	}
 
 	//* When
@@ -107,7 +119,8 @@ func TestAgentCreate_WithCustomArgsUnsetAndRedacted_StoresNull(t *testing.T) {
 	})
 
 	//* Then
-	// resource.UnitTest has failed t unless custom_args stayed null.
+	created.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_args"), knownvalue.Null()))
+	replanned.Check(t, plancheck.ExpectEmptyPlan())
 }
 
 func TestAgentImport_WithCustomArgsUnsetAndRedacted_PlansNoChange(t *testing.T) {
@@ -127,10 +140,15 @@ import {
   id = "a0000000-0000-4000-8000-000000000001"
 }
 ` + agentWithCustomArgs("a", "")
+	imported := multicatest.NewState("imported")
+	replanned := multicatest.NewPlan("replanned")
 	steps := []resource.TestStep{
-		{Config: importing, Check: checkAttributeAbsent("multica_agent.test", "custom_args.#")},
-		// The framework fails a plan-only step whose plan is not empty.
-		{Config: agentWithCustomArgs("a", ""), PlanOnly: true},
+		{Config: importing, ConfigStateChecks: []statecheck.StateCheck{imported.Record()}},
+		{
+			Config:           agentWithCustomArgs("a", ""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPreRefresh: []plancheck.PlanCheck{replanned.Record()}},
+		},
 	}
 
 	//* When
@@ -140,17 +158,6 @@ import {
 	})
 
 	//* Then
-	// resource.UnitTest has failed t unless the import stored custom_args as null.
-}
-
-// checkAttributeAbsent fails unless the resource's state has no such key at
-// all; resource.TestCheckNoResourceAttr also accepts a count of "0".
-func checkAttributeAbsent(name, key string) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		attributes := state.RootModule().Resources[name].Primary.Attributes
-		if value, ok := attributes[key]; ok {
-			return fmt.Errorf("%s %s = %s, want null", name, key, value)
-		}
-		return nil
-	}
+	imported.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_args"), knownvalue.Null()))
+	replanned.Check(t, plancheck.ExpectEmptyPlan())
 }

@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAccAgents_RuntimeFilter_ListsTheAgent(t *testing.T) {
@@ -32,14 +35,20 @@ output "listed" {
 }
 `, testName("agents"), requireRuntimeID(t))
 
-	checks := []statecheck.StateCheck{
-		statecheck.ExpectKnownOutputValue("listed", knownvalue.Bool(true)),
-		statecheck.ExpectKnownValue("data.multica_agents.other_runtime", tfjsonpath.New("agents"), knownvalue.ListSizeExact(0)),
-	}
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
-	applyAndCheck(t, config, checks)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
 
 	//* Then
-	// applyAndCheck has failed t unless every check held.
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
+		statecheck.ExpectKnownOutputValue("listed", knownvalue.Bool(true)),
+		statecheck.ExpectKnownValue("data.multica_agents.other_runtime", tfjsonpath.New("agents"), knownvalue.ListSizeExact(0)),
+	)
 }

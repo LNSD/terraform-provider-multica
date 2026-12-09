@@ -7,6 +7,12 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 const (
@@ -127,30 +133,14 @@ func TestSquadPlan_WithMembersUnsetAndMemberAddedOutsideTerraform_PlansNoChange(
 	//* Given
 	fake := newSquadServer(t)
 	config := fakeSquadConfig("s", squadLeader1, "")
-
-	//* When
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config},
-			{PreConfig: fake.addOutside, Config: config, PlanOnly: true},
-		},
-	})
-	//* Then
-	// The framework fails a PlanOnly step whose plan is not empty.
-}
-
-func TestSquadUpdate_WithMembersUnsetAndLeaderChanged_KeepsPreviousLeaderAsMember(t *testing.T) {
-	//* Given
-	newSquadServer(t)
+	planned := multicatest.NewPlan("planned")
 	steps := []resource.TestStep{
-		{Config: fakeSquadConfig("s", squadLeader1, "")},
+		{Config: config},
 		{
-			Config: fakeSquadConfig("s", squadLeader2, ""),
-			Check: resource.ComposeTestCheckFunc(
-				resource.TestCheckResourceAttr("multica_squad.test", "members.#", "1"),
-				resource.TestCheckResourceAttr("multica_squad.test", "members.0.id", squadLeader1),
-			),
+			PreConfig:        fake.addOutside,
+			Config:           config,
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{planned.Record()}},
 		},
 	}
 
@@ -161,5 +151,27 @@ func TestSquadUpdate_WithMembersUnsetAndLeaderChanged_KeepsPreviousLeaderAsMembe
 	})
 
 	//* Then
-	// resource.UnitTest has failed t unless the previous leader stayed a member.
+	planned.Check(t, plancheck.ExpectEmptyPlan())
+}
+
+func TestSquadUpdate_WithMembersUnsetAndLeaderChanged_KeepsPreviousLeaderAsMember(t *testing.T) {
+	//* Given
+	newSquadServer(t)
+	updated := multicatest.NewState("updated")
+	steps := []resource.TestStep{
+		{Config: fakeSquadConfig("s", squadLeader1, "")},
+		{Config: fakeSquadConfig("s", squadLeader2, ""), ConfigStateChecks: []statecheck.StateCheck{updated.Record()}},
+	}
+
+	//* When
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+		statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("id"), knownvalue.StringExact(squadLeader1)),
+	)
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // issueViewConfig is a project view. query lists its keys out of the order
@@ -39,31 +40,20 @@ resource "multica_issue_view" "test" {
 func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	name := testName("view")
+	created := multicatest.NewState("created")
+	updating := multicatest.NewPlan("updating")
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{
-			Config: issueViewConfig(name, `"agents"`, `jsonencode({ statusFilters = ["todo"], includeNoAssignee = true })`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("definition_version"), knownvalue.Int64Exact(1)),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.StringExact("agents")),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(1)),
-			},
+			Config:            issueViewConfig(name, `"agents"`, `jsonencode({ statusFilters = ["todo"], includeNoAssignee = true })`),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{
 			// Clearing scope_variant and changing the query is an update in
 			// place that names the revision it was planned against.
-			Config: issueViewConfig(name+"-2", "null", `jsonencode({ statusFilters = ["todo", "in_progress"], includeNoAssignee = true })`),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.Null()),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(2)),
-			},
+			Config:            issueViewConfig(name+"-2", "null", `jsonencode({ statusFilters = ["todo", "in_progress"], includeNoAssignee = true })`),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_issue_view.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_issue_view.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
@@ -72,13 +62,24 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkIssueViewDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks, and the empty plan after each
-	// apply, and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("definition_version"), knownvalue.Int64Exact(1)),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.StringExact("agents")),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(1)),
+	)
+	updating.Check(t, plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate))
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.Null()),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(2)),
+	)
+	assertDestroyed(t, updated, "multica_issue_view", getIssueView)
 }
 
 // unmanagedIssueViewConfig is a workspace view that leaves visibility and
@@ -116,60 +117,56 @@ func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *te
 			t.Fatalf("IssueViews.Update() error = %v", err)
 		}
 	}
-	keptInState := []statecheck.StateCheck{
-		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact(`{"viewMode":"board"}`)),
-	}
+	created := multicatest.NewState("created")
+	editedOutside := multicatest.NewPlan("edited outside")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := multicatest.NewState("renamed")
 	steps := []resource.TestStep{
 		{
 			Config: unmanagedIssueViewConfig(name),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact("{}")),
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), captureString{&viewID}),
 			},
 		},
 		{
-			PreConfig: editInMultica,
-			Config:    unmanagedIssueViewConfig(name),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-			},
+			PreConfig:        editInMultica,
+			Config:           unmanagedIssueViewConfig(name),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{editedOutside.Record()}},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config: unmanagedIssueViewConfig(name + "-renamed"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: keptInState,
+			Config:            unmanagedIssueViewConfig(name + "-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkIssueViewDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact("{}")),
+	)
+	editedOutside.Check(t, plancheck.ExpectEmptyPlan())
+	renaming.Check(t, plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate))
+	renamed.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact(`{"viewMode":"board"}`)),
+	)
+	assertDestroyed(t, renamed, "multica_issue_view", getIssueView)
 }
 
-// getIssueView is the lookup checkDestroyed runs for multica_issue_view.
+// getIssueView is the lookup assertDestroyed runs for multica_issue_view.
 func getIssueView(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.IssueViews.Get(ctx, client.IssueViewID(id))
 	return err
-}
-
-// checkIssueViewDestroyed is the CheckDestroy of every multica_issue_view test.
-func checkIssueViewDestroyed(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkDestroyed(t, "multica_issue_view", getIssueView)
 }
 
 func TestAccIssueView_ScopeIDOnWorkspaceView_FailsThePlan(t *testing.T) {
@@ -184,43 +181,48 @@ resource "multica_issue_view" "test" {
 }
 `
 
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
-		{Config: config, PlanOnly: true, ExpectError: regexp.MustCompile("Unused scope_id")},
+		{Config: config, PlanOnly: true},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the plan failed with that error.
+	failed.Match(t, regexp.MustCompile("Unused scope_id"))
+	// No destroy assertion: the plan fails, so the test creates nothing.
 }
 
 func TestAccIssueView_Query_FindsView(t *testing.T) {
 	//* Given
 	name := testName("view-query")
 	var id string
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: issueViewConfig(name, "null", `jsonencode({})`),
 			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
-		queryFinds("multica_issue_view", idOf(&id)),
+		queryStep("multica_issue_view", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkIssueViewDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_issue_view", idOf(&id))...)
+	assertDestroyed(t, created, "multica_issue_view", getIssueView)
 }

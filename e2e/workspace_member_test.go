@@ -8,8 +8,9 @@ import (
 	"os"
 	"testing"
 
+	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
@@ -29,71 +30,92 @@ resource "multica_workspace_member" "test" {
 func TestWorkspaceMember_AcceptChangeRoleDestroy_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var invitationID string
+	accepted := testlib.NewSnapshot[string]("accepted")
+	demoted := testlib.NewSnapshot[string]("demoted")
 	steps := []resource.TestStep{
 		{
-			Config: workspaceMemberConfig("admin"),
-			Check:  acceptInvitationInMultica(workspaceMemberEmail),
+			Config:            workspaceMemberConfig("admin"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureAttribute("multica_workspace_member.test", "invitation_id", &invitationID)},
 		},
 		{
-			// The person accepted in Multica; the provider only reads it.
-			Config: workspaceMemberConfig("admin"),
-			Check:  checkMemberRole(cli, "admin"),
+			// The person accepts in Multica; the provider only reads it.
+			PreConfig:         acceptInvitationInMultica(t, workspaceMemberEmail, &invitationID),
+			Config:            workspaceMemberConfig("admin"),
+			ConfigStateChecks: []statecheck.StateCheck{accepted.RecordFunc(readMemberRole(cli))},
 		},
 		{
-			Config: workspaceMemberConfig("member"),
-			Check:  checkMemberRole(cli, "member"),
+			Config:            workspaceMemberConfig("member"),
+			ConfigStateChecks: []statecheck.StateCheck{demoted.RecordFunc(readMemberRole(cli))},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
-		CheckDestroy:             checkMemberRole(cli, ""),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
-}
-
-// checkMemberRole polls the CLI's member list until workspaceMemberEmail has
-// role, or is absent when role is "".
-func checkMemberRole(cli *multicacli.CLI, role string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		return testlib.Eventually(func(ctx context.Context) error {
-			members, err := cli.WorkspaceMemberList(ctx)
-			if err != nil {
-				return err
-			}
-			got := ""
-			for _, member := range members {
-				if member.Email == workspaceMemberEmail {
-					got = member.Role
-				}
-			}
-			if got != role {
-				return fmt.Errorf("role of %s on the server = %q, want %q", workspaceMemberEmail, got, role)
-			}
-			return nil
-		})
+	accepted.Check(t, expectMemberRole("admin"))
+	demoted.Check(t, expectMemberRole("member"))
+	if err := testlib.Eventually(t.Context(), memberHasRole(cli, "")); err != nil {
+		t.Errorf("after destroy: %v", err)
 	}
 }
 
-// acceptInvitationInMultica signs in as email and accepts the invitation of
-// multica_workspace_member.test as that person, which the provider cannot
-// do.
-func acceptInvitationInMultica(email string) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		invitationID, err := testlib.Attribute(state, "multica_workspace_member.test", "invitation_id")
+// readMemberRole reads, through the CLI, the role of workspaceMemberEmail,
+// or "" when it is not a member.
+func readMemberRole(cli *multicacli.CLI) func(context.Context, *tfjson.State) (string, error) {
+	return func(ctx context.Context, _ *tfjson.State) (string, error) {
+		members, err := cli.WorkspaceMemberList(ctx)
+		if err != nil {
+			return "", err
+		}
+		for _, member := range members {
+			if member.Email == workspaceMemberEmail {
+				return member.Role, nil
+			}
+		}
+		return "", nil
+	}
+}
+
+// expectMemberRole expects workspaceMemberEmail to have role.
+func expectMemberRole(role string) func(string) []testlib.Field {
+	return func(got string) []testlib.Field {
+		return []testlib.Field{{Name: "role of " + workspaceMemberEmail, Got: got, Want: role}}
+	}
+}
+
+// memberHasRole is a check for testlib.Eventually that fails until
+// workspaceMemberEmail has role, or is absent when role is "".
+func memberHasRole(cli *multicacli.CLI, role string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		got, err := readMemberRole(cli)(ctx, nil)
 		if err != nil {
 			return err
 		}
-		ctx := context.Background()
+		if got != role {
+			return fmt.Errorf("role of %s on the server = %q, want %q", workspaceMemberEmail, got, role)
+		}
+		return nil
+	}
+}
+
+// acceptInvitationInMultica signs in as email and accepts the invitation
+// *invitationID as that person, which the provider cannot do.
+func acceptInvitationInMultica(t *testing.T, email string, invitationID *string) func() {
+	t.Helper()
+	return func() {
+		ctx := t.Context()
 		serverURL := os.Getenv("MULTICA_SERVER_URL")
 		session, err := signIn(ctx, serverURL, email)
 		if err != nil {
-			return err
+			t.Fatalf("signing in as %s: %v", email, err)
 		}
-		return post(ctx, serverURL+"/api/invitations/"+invitationID+"/accept", session, nil, nil)
+		if err := post(ctx, serverURL+"/api/invitations/"+*invitationID+"/accept", session, nil, nil); err != nil {
+			t.Fatalf("accepting the invitation: %v", err)
+		}
 	}
 }

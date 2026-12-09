@@ -8,8 +8,11 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // runtimeProfileServer is a fake Multica API that serves one runtime
@@ -90,43 +93,50 @@ resource "multica_runtime_profile" "test" {
 func TestRuntimeProfilePlan_WithFixedArgsUnsetAndArgsSetOutsideTerraform_PlansNoChange(t *testing.T) {
 	//* Given
 	fake := newRuntimeProfileServer(t)
+	planned := multicatest.NewPlan("planned")
+	steps := []resource.TestStep{
+		{Config: runtimeProfileConfig("")},
+		{
+			PreConfig:        func() { fake.setFixedArgs("--verbose") },
+			Config:           runtimeProfileConfig(""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{planned.Record()}},
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: runtimeProfileConfig("")},
-			{
-				PreConfig: func() { fake.setFixedArgs("--verbose") },
-				Config:    runtimeProfileConfig(""),
-				PlanOnly:  true,
-			},
-		},
+		Steps:                    steps,
 	})
+
 	//* Then
-	// The framework fails a PlanOnly step whose plan is not empty.
+	planned.Check(t, plancheck.ExpectEmptyPlan())
 }
 
 func TestRuntimeProfileUpdate_WithFixedArgsUnset_SendsNoFixedArgs(t *testing.T) {
 	//* Given
 	fake := newRuntimeProfileServer(t)
+	updated := multicatest.NewState("updated")
+	steps := []resource.TestStep{
+		{Config: runtimeProfileConfig("")},
+		{
+			PreConfig:         func() { fake.setFixedArgs("--verbose") },
+			Config:            runtimeProfileConfig(`description = "changed"`),
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: runtimeProfileConfig("")},
-			{
-				PreConfig: func() { fake.setFixedArgs("--verbose") },
-				Config:    runtimeProfileConfig(`description = "changed"`),
-				ConfigStateChecks: []statecheck.StateCheck{
-					statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListExact([]knownvalue.Check{knownvalue.StringExact("--verbose")})),
-				},
-			},
-		},
+		Steps:                    steps,
 	})
 
 	//* Then
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListExact([]knownvalue.Check{knownvalue.StringExact("--verbose")})),
+	)
 	if value, sent := fake.lastUpdateField("fixed_args"); sent {
 		t.Errorf("update sent fixed_args = %v, want no fixed_args field", value)
 	}
@@ -135,23 +145,24 @@ func TestRuntimeProfileUpdate_WithFixedArgsUnset_SendsNoFixedArgs(t *testing.T) 
 func TestRuntimeProfileUpdate_WithFixedArgsEmpty_RemovesArgsSetOutsideTerraform(t *testing.T) {
 	//* Given
 	fake := newRuntimeProfileServer(t)
+	updated := multicatest.NewState("updated")
+	steps := []resource.TestStep{
+		{Config: runtimeProfileConfig("fixed_args = []")},
+		{
+			PreConfig:         func() { fake.setFixedArgs("--verbose") },
+			Config:            runtimeProfileConfig("fixed_args = []"),
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: runtimeProfileConfig("fixed_args = []")},
-			{
-				PreConfig: func() { fake.setFixedArgs("--verbose") },
-				Config:    runtimeProfileConfig("fixed_args = []"),
-				ConfigStateChecks: []statecheck.StateCheck{
-					statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(0)),
-				},
-			},
-		},
+		Steps:                    steps,
 	})
 
 	//* Then
+	updated.Check(t, statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(0)))
 	value, _ := fake.lastUpdateField("fixed_args")
 	if args, ok := value.([]any); !ok || len(args) != 0 {
 		t.Errorf("update sent fixed_args = %v, want []", value)

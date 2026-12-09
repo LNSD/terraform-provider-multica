@@ -14,8 +14,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func workspaceMemberConfig(email, role, projects string) string {
@@ -37,22 +38,22 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 	email := testName("member") + "@example.com"
 	address := "multica_workspace_member.test"
 	var invitationID string
+	invited := multicatest.NewState("invited")
+	reinviting := multicatest.NewPlan("reinviting")
+	reinvited := multicatest.NewState("reinvited")
+	accepting := multicatest.NewPlan("accepting")
+	accepted := multicatest.NewState("accepted")
+	guesting := multicatest.NewPlan("made guest")
+	guest := multicatest.NewState("made guest")
+	member := multicatest.NewState("made member")
 	steps := []resource.TestStep{
-		{
-			Config: workspaceMemberConfig(email, "member", "null"),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("status"), knownvalue.StringExact("invited")),
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("member_id"), knownvalue.Null()),
-			},
-		},
+		{Config: workspaceMemberConfig(email, "member", "null"), ConfigStateChecks: []statecheck.StateCheck{invited.Record()}},
 		{
 			// An invitation cannot be changed, so it is sent again.
-			Config: workspaceMemberConfig(email, "admin", "null"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionReplace)},
-			},
+			Config:           workspaceMemberConfig(email, "admin", "null"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reinviting.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("admin")),
+				reinvited.Record(),
 				statecheck.ExpectKnownValue(address, tfjsonpath.New("invitation_id"), captureString{into: &invitationID}),
 			},
 		},
@@ -67,50 +68,54 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 		{
 			// Accepting is the person's step, outside the provider. The
 			// refresh then finds a member, and the plan stays empty.
-			PreConfig: func() { acceptInvitation(t, email, invitationID) },
-			Config:    workspaceMemberConfig(email, "admin", "null"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("status"), knownvalue.StringExact("member")),
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("member_id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("invitation_id"), knownvalue.Null()),
-			},
+			PreConfig:         func() { acceptInvitation(t, email, invitationID) },
+			Config:            workspaceMemberConfig(email, "admin", "null"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{accepting.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{accepted.Record()},
 		},
 		{
-			Config: workspaceMemberConfig(email, "guest", "[multica_project.test.id]"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("guest")),
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("project_ids"), knownvalue.SetSizeExact(1)),
-			},
+			Config:            workspaceMemberConfig(email, "guest", "[multica_project.test.id]"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{guesting.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{guest.Record()},
 		},
-		{
-			Config: workspaceMemberConfig(email, "member", "null"),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("member")),
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("project_ids"), knownvalue.Null()),
-			},
-		},
+		{Config: workspaceMemberConfig(email, "member", "null"), ConfigStateChecks: []statecheck.StateCheck{member.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkNotInWorkspace(t, email),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	invited.Check(t,
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("status"), knownvalue.StringExact("invited")),
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("member_id"), knownvalue.Null()),
+	)
+	reinviting.Check(t, plancheck.ExpectResourceAction(address, plancheck.ResourceActionReplace))
+	reinvited.Check(t, statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("admin")))
+	accepting.Check(t, plancheck.ExpectEmptyPlan())
+	accepted.Check(t,
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("status"), knownvalue.StringExact("member")),
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("member_id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("invitation_id"), knownvalue.Null()),
+	)
+	guesting.Check(t, plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate))
+	guest.Check(t,
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("guest")),
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("project_ids"), knownvalue.SetSizeExact(1)),
+	)
+	member.Check(t,
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("member")),
+		statecheck.ExpectKnownValue(address, tfjsonpath.New("project_ids"), knownvalue.Null()),
+	)
+	assertNotInWorkspace(t, email)
 }
 
 func TestAccWorkspaceMember_Query_FindsInvitation(t *testing.T) {
 	//* Given
 	email := testName("member-query") + "@example.com"
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: fmt.Sprintf(`
@@ -120,49 +125,43 @@ resource "multica_workspace_member" "test" {
 }
 `, email),
 		},
-		queryFinds("multica_workspace_member", map[string]knownvalue.Check{"email": knownvalue.StringExact(email)}),
+		queryStep("multica_workspace_member", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkNotInWorkspace(t, email),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query step's checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_workspace_member", map[string]knownvalue.Check{"email": knownvalue.StringExact(email)})...)
+	assertNotInWorkspace(t, email)
 }
 
-// checkNotInWorkspace is a CheckDestroy that fails while email is a member
-// of the workspace or has a pending invitation.
-func checkNotInWorkspace(t *testing.T, email string) resource.TestCheckFunc {
+// assertNotInWorkspace fails t while email is a member of the workspace or
+// has a pending invitation, after resource.Test has destroyed them.
+func assertNotInWorkspace(t *testing.T, email string) {
 	t.Helper()
-	return func(_ *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
+	multicaClient := requireAcceptanceClient(t)
+	members, err := multicaClient.WorkspaceMembers.List(t.Context())
+	if err != nil {
+		t.Fatalf("WorkspaceMembers.List() error = %v", err)
+	}
+	for _, member := range members {
+		if member.Email == email {
+			t.Errorf("%s is still a member after destroy", email)
 		}
-		members, err := multicaClient.WorkspaceMembers.List(t.Context())
-		if err != nil {
-			return err
+	}
+	invitations, err := multicaClient.WorkspaceMembers.ListInvitations(t.Context())
+	if err != nil {
+		t.Fatalf("WorkspaceMembers.ListInvitations() error = %v", err)
+	}
+	for _, invitation := range invitations {
+		if invitation.InviteeEmail == email {
+			t.Errorf("%s is still invited after destroy", email)
 		}
-		for _, member := range members {
-			if member.Email == email {
-				return fmt.Errorf("%s is still a member after destroy", email)
-			}
-		}
-		invitations, err := multicaClient.WorkspaceMembers.ListInvitations(t.Context())
-		if err != nil {
-			return err
-		}
-		for _, invitation := range invitations {
-			if invitation.InviteeEmail == email {
-				return fmt.Errorf("%s is still invited after destroy", email)
-			}
-		}
-		return nil
 	}
 }
 
