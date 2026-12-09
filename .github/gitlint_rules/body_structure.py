@@ -4,6 +4,8 @@ A body is absent, for a mechanical change, a one-line summary alone, or a one-li
 to 5 bullets of one line each. A block of trailers may follow, after a blank line. The summary and each bullet are
 one physical line because wrapping is the display's job: a line broken at some width shows up ragged on GitHub and
 in a pull request description.
+
+feat, fix and breaking commits always carry at least the summary, because the release changelog publishes them.
 """
 
 import re
@@ -12,6 +14,10 @@ from gitlint.git import GitCommit
 from gitlint.rules import CommitRule, RuleViolation
 
 TRAILER: re.Pattern[str] = re.compile(r'^[A-Za-z-]+: ')
+# Titles the release changelog publishes. Mirrors the BREAKING, FEATURES and BUG FIXES parsers in `cliff.toml`;
+# keep them in step.
+BREAKING_TITLE: re.Pattern[str] = re.compile(r'^[a-z]+(\([^)]*\))?!: ')
+FEATURE_OR_FIX_TITLE: re.Pattern[str] = re.compile(r'^(feat|fix)(\([^)]*\))?!?: ')
 BULLET_PREFIX: str = '- '
 MIN_BULLETS: int = 2
 MAX_BULLETS: int = 5
@@ -55,6 +61,10 @@ class BodyStructure(CommitRule):
 
         # A title-only commit, trailers aside.
         if not paragraphs:
+            title = commit.message.title
+            if BREAKING_TITLE.match(title) or FEATURE_OR_FIX_TITLE.match(title):
+                message = 'Body is required for feat, fix and breaking commits, which the changelog publishes'
+                return [RuleViolation(self.id, message, title, 1)]
             return []
 
         first_number, first_line = paragraphs[0][0]
