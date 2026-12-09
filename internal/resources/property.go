@@ -419,8 +419,7 @@ func (r *propertyResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 
 	id := client.PropertyID(state.ID.ValueString())
-	archived := true
-	_, err := r.client.Properties.Update(ctx, id, client.UpdatePropertyRequest{Archived: &archived})
+	err := r.client.Properties.Archive(ctx, id)
 	// A property already gone is what Delete wants.
 	if client.IsNotFound(err) {
 		return

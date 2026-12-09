@@ -78,7 +78,7 @@ type RuntimeProfilesService struct {
 }
 
 func (s *RuntimeProfilesService) basePath() string {
-	return "/api/workspaces/" + url.PathEscape(string(s.client.workspaceID)) + "/runtime-profiles"
+	return workspacePath(s.client.workspaceID) + "/runtime-profiles"
 }
 
 func (s *RuntimeProfilesService) path(id RuntimeProfileID) string {

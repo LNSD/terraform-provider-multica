@@ -19,8 +19,8 @@ func TestSinceAttributesNameTheirRelease(t *testing.T) {
 		attribute string
 		since     string
 	}{
-		{NewAgentResource(), "tool_details_visibility", client.ToolDetailsVisibilitySince},
-		{NewSquadResource(), "handoff_mode", client.SquadHandoffModeSince},
+		{NewAgentResource(), "tool_details_visibility", client.ToolDetailsVisibilitySince.Original()},
+		{NewSquadResource(), "handoff_mode", client.SquadHandoffModeSince.Original()},
 	}
 	for _, c := range cases {
 		var resp resource.SchemaResponse

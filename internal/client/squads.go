@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+
+	"github.com/hashicorp/go-version"
 )
 
 // SquadHandoffMode is how the members of a squad pass an issue to each
@@ -12,7 +14,7 @@ import (
 type SquadHandoffMode string
 
 // SquadHandoffModeSince is the release that added Squad.HandoffMode.
-const SquadHandoffModeSince = "v0.13.0"
+var SquadHandoffModeSince = version.Must(version.NewVersion("v0.13.0"))
 
 const (
 	// SquadHandoffLeader routes every handoff through the squad leader.

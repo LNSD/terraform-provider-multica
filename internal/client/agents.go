@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/hashicorp/go-version"
 )
 
 // MinMaxConcurrentTasks and MaxMaxConcurrentTasks bound an agent's
@@ -23,7 +25,7 @@ const (
 //
 // The server never returns the agent's environment variables here, only
 // whether it has any (HasCustomEnv). They have their own endpoints (see
-// AgentsService.Env and AgentsService.SetEnv).
+// AgentsService.GetEnv and AgentsService.SetEnv).
 //
 //upstream:type AgentResponse
 type Agent struct {
@@ -121,7 +123,7 @@ type Agent struct {
 
 // ToolDetailsVisibilitySince is the release that added
 // Agent.ToolDetailsVisibility.
-const ToolDetailsVisibilitySince = "v0.14.0"
+var ToolDetailsVisibilitySince = version.Must(version.NewVersion("v0.14.0"))
 
 // The values of Agent.ToolDetailsVisibility.
 //

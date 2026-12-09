@@ -73,12 +73,12 @@ type WorkspaceMembersService struct {
 	client *Client
 }
 
-func (s *WorkspaceMembersService) workspacePath() string {
-	return "/api/workspaces/" + url.PathEscape(string(s.client.workspaceID))
+func (s *WorkspaceMembersService) basePath() string {
+	return workspacePath(s.client.workspaceID)
 }
 
 func (s *WorkspaceMembersService) memberPath(id MembershipID) string {
-	return s.workspacePath() + "/members/" + url.PathEscape(string(id))
+	return s.basePath() + "/members/" + url.PathEscape(string(id))
 }
 
 // List returns every member of the workspace, guests included. It is the
@@ -90,7 +90,7 @@ func (s *WorkspaceMembersService) memberPath(id MembershipID) string {
 //upstream:handler ListMembersWithUser
 func (s *WorkspaceMembersService) List(ctx context.Context) ([]Member, error) {
 	var members []Member
-	request := rawRequest{method: http.MethodGet, path: s.workspacePath() + "/members", clientCapabilities: guestsCapability}
+	request := rawRequest{method: http.MethodGet, path: s.basePath() + "/members", clientCapabilities: guestsCapability}
 	if err := s.client.send(ctx, request, &members); err != nil {
 		return nil, fmt.Errorf("list members of workspace %q: %w", s.client.workspaceID, err)
 	}
@@ -105,7 +105,7 @@ func (s *WorkspaceMembersService) List(ctx context.Context) ([]Member, error) {
 //upstream:handler ListWorkspaceInvitations
 func (s *WorkspaceMembersService) ListInvitations(ctx context.Context) ([]Invitation, error) {
 	var invitations []Invitation
-	request := rawRequest{method: http.MethodGet, path: s.workspacePath() + "/invitations", clientCapabilities: guestsCapability}
+	request := rawRequest{method: http.MethodGet, path: s.basePath() + "/invitations", clientCapabilities: guestsCapability}
 	if err := s.client.send(ctx, request, &invitations); err != nil {
 		return nil, fmt.Errorf("list invitations of workspace %q: %w", s.client.workspaceID, err)
 	}
@@ -122,7 +122,7 @@ func (s *WorkspaceMembersService) ListInvitations(ctx context.Context) ([]Invita
 //upstream:handler CreateInvitation
 func (s *WorkspaceMembersService) Invite(ctx context.Context, request InvitationRequest) (*Invitation, error) {
 	var invitation Invitation
-	if err := s.client.do(ctx, http.MethodPost, s.workspacePath()+"/members", request, &invitation); err != nil {
+	if err := s.client.do(ctx, http.MethodPost, s.basePath()+"/members", request, &invitation); err != nil {
 		return nil, fmt.Errorf("invite %q to workspace %q: %w", request.Email, s.client.workspaceID, err)
 	}
 	return &invitation, nil
@@ -135,7 +135,7 @@ func (s *WorkspaceMembersService) Invite(ctx context.Context, request Invitation
 //
 //upstream:handler RevokeInvitation
 func (s *WorkspaceMembersService) RevokeInvitation(ctx context.Context, id InvitationID) error {
-	path := s.workspacePath() + "/invitations/" + url.PathEscape(string(id))
+	path := s.basePath() + "/invitations/" + url.PathEscape(string(id))
 	if err := s.client.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
 		return fmt.Errorf("revoke invitation %q: %w", id, err)
 	}

@@ -156,6 +156,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `UpdateProjectRequest` (projects.go) | type | [`UpdateProjectRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project.go#L266) |
 | `projectMemberJSON` (projects.go) | type | [`ProjectMemberResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/project_member.go#L31) |
 | `CreatePropertyRequest` (properties.go) | type | [`CreatePropertyRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L149) |
+| `PropertiesService.Archive` (properties.go) | handler | [`UpdateProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L613) |
 | `PropertiesService.Create` (properties.go) | handler | [`CreateProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L536) |
 | `PropertiesService.Get` (properties.go) | handler | [`GetProperty`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L513) |
 | `PropertiesService.List` (properties.go) | handler | [`ListProperties`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/property.go#L390) |
@@ -181,7 +182,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `UpdateRuntimeProfileRequest` (runtime_profiles.go) | type | [`updateRuntimeProfileRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime_profile.go#L310) |
 | `Runtime` (runtimes.go) | type | [`AgentRuntimeResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L28) |
 | `RuntimesService.List` (runtimes.go) | handler | [`ListAgentRuntimes`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/runtime.go#L1322) |
-| `Client.GetServerVersion` (server_config.go) | handler | [`GetConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/config.go#L135) |
+| `Client.getServerVersion` (server_config.go) | handler | [`GetConfig`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/config.go#L135) |
 | `CreateSkillRequest` (skills.go) | type | [`CreateSkillRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L292) |
 | `Skill` (skills.go) | type | [`SkillResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L58) |
 | `SkillFile` (skills.go) | type | [`SkillFileResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/skill.go#L107) |

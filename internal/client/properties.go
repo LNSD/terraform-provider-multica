@@ -107,7 +107,6 @@ type UpdatePropertyRequest struct {
 	Description *string         `json:"description,omitempty"`
 	Icon        *string         `json:"icon,omitempty"`
 	Config      *PropertyConfig `json:"config,omitempty"`
-	Archived    *bool           `json:"archived,omitempty"`
 }
 
 // PropertiesService is the /api/properties endpoints. Reach it as
@@ -165,8 +164,7 @@ func (s *PropertiesService) Create(ctx context.Context, request CreatePropertyRe
 }
 
 // Update changes the non-nil fields of request and returns the property.
-// Archived true retires the property; false brings it back. An unknown ID
-// is a 404 (IsNotFound).
+// An unknown ID is a 404 (IsNotFound).
 //
 // PATCH /api/properties/{id}
 //
@@ -177,4 +175,20 @@ func (s *PropertiesService) Update(ctx context.Context, id PropertyID, request U
 		return nil, fmt.Errorf("update property %q: %w", id, err)
 	}
 	return &property, nil
+}
+
+// Archive retires a property; there is no delete endpoint. An unknown ID is
+// a 404 (IsNotFound).
+//
+// PATCH /api/properties/{id} with archived
+//
+//upstream:handler UpdateProperty
+func (s *PropertiesService) Archive(ctx context.Context, id PropertyID) error {
+	body := struct {
+		Archived bool `json:"archived"`
+	}{Archived: true}
+	if err := s.client.do(ctx, http.MethodPatch, propertyPath(id), body, nil); err != nil {
+		return fmt.Errorf("archive property %q: %w", id, err)
+	}
+	return nil
 }
