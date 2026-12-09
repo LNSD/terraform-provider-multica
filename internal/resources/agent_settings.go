@@ -82,7 +82,7 @@ func agentSettingsAttributes() map[string]schema.Attribute {
 		"tool_details_visibility": schema.StringAttribute{
 			Description: fmt.Sprintf("Who may read the inputs and outputs of the agent's tool calls: `%s` or `%s`. "+
 				"Left unset, the setting on the server is not managed. Only a person may change it, so applying it with an agent's task token fails. "+
-				"Needs Multica %s or later.", client.ToolDetailsEveryone, client.ToolDetailsRestricted, client.ToolDetailsVisibilitySince),
+				"Requires Multica %s or later.", client.ToolDetailsEveryone, client.ToolDetailsRestricted, client.ToolDetailsVisibilitySince),
 			Optional:      true,
 			Computed:      true,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

@@ -85,7 +85,7 @@ variable "github_token" {
 - `service_tier` (String) Service tier the runtime requests from its model provider, an ID from the Codex catalog. Left unset, the tier on the server is not managed; `""` resets it to the default.
 - `skill_ids` (Set of String) Authoritative. UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. Left unset, the bindings on the server are not managed; `[]` unbinds every skill.
 - `thinking_level` (String) Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime. Left unset, Terraform does not manage it, so a level picked in Multica is kept; `""` resets it to the runtime default.
-- `tool_details_visibility` (String) Who may read the inputs and outputs of the agent's tool calls: `everyone` or `restricted`. Left unset, the setting on the server is not managed. Only a person may change it, so applying it with an agent's task token fails. Needs Multica v0.14.0 or later.
+- `tool_details_visibility` (String) Who may read the inputs and outputs of the agent's tool calls: `everyone` or `restricted`. Left unset, the setting on the server is not managed. Only a person may change it, so applying it with an agent's task token fails. Requires Multica v0.14.0 or later.
 - `visibility` (String, Deprecated) Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.
 
 ### Read-Only
