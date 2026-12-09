@@ -17,7 +17,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -85,7 +84,7 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A saved issue view: a filter over the workspace's issues and the layout it opens in, such as a board per project or a triage list. " +
 			"The view belongs to the user of the provider's token. A `private` view is visible to that user only, so a token of another user reads it as deleted. " +
-			"An edit made in the app shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. " +
+			"An edit made in the app to `name` or `query` shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. " +
 			"Destroying the view deletes it for everyone who uses it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -118,10 +117,11 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Optional:            true,
 			},
 			"visibility": schema.StringAttribute{
-				MarkdownDescription: "`workspace` (the default) shares the view with every member; `private` keeps it to the user of the provider's token.",
-				Optional:            true,
-				Computed:            true,
-				Default:             stringdefault.StaticString("workspace"),
+				MarkdownDescription: "`workspace` shares the view with every member; `private` keeps it to the user of the provider's token. " +
+					"Left unset, Terraform does not manage it, so a visibility set in Multica is kept; a new view is `workspace`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"definition_version": schema.Int64Attribute{
 				MarkdownDescription: "Format `query` and `display` are written in, `1` (the default) on current Multica servers. Changing it replaces the view, since Multica refuses to rewrite a view in another format.",
@@ -139,11 +139,12 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Required: true,
 			},
 			"display": schema.StringAttribute{
-				CustomType:          jsontypes.NormalizedType{},
-				MarkdownDescription: "Layout, grouping and columns the view opens in, as a JSON object. Use `jsonencode` to write it. Defaults to `{}`, the app's default layout.",
-				Optional:            true,
-				Computed:            true,
-				Default:             stringdefault.StaticString("{}"),
+				CustomType: jsontypes.NormalizedType{},
+				MarkdownDescription: "Layout, grouping and columns the view opens in, as a JSON object. Use `jsonencode` to write it. " +
+					"Left unset, Terraform does not manage it, so a layout saved in Multica is kept; a new view has `{}`, the app's default layout, and `jsonencode({})` resets it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"owner_id": schema.StringAttribute{
 				Description: "UUID of the user who owns the view: the user of the token that created it.",
@@ -216,15 +217,31 @@ func (r *issueViewResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
+	var config issueViewModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Left unset, visibility and display are created with the values the
+	// app gives a new view; the request has no way to leave them out.
+	visibility := "workspace"
+	if !config.Visibility.IsNull() {
+		visibility = config.Visibility.ValueString()
+	}
+	display := "{}"
+	if !config.Display.IsNull() {
+		display = config.Display.ValueString()
+	}
 	request := client.CreateIssueViewRequest{
 		Name:              plan.Name.ValueString(),
 		ScopeType:         plan.ScopeType.ValueString(),
 		ScopeID:           (*client.ProjectID)(plan.ScopeID.ValueStringPointer()),
 		ScopeVariant:      plan.ScopeVariant.ValueStringPointer(),
-		Visibility:        plan.Visibility.ValueString(),
+		Visibility:        visibility,
 		DefinitionVersion: plan.DefinitionVersion.ValueInt64(),
 		Query:             json.RawMessage(plan.Query.ValueString()),
-		Display:           json.RawMessage(plan.Display.ValueString()),
+		Display:           json.RawMessage(display),
 	}
 	view, err := r.client.IssueViews.Create(ctx, request)
 	if err != nil {
@@ -268,22 +285,29 @@ func (r *issueViewResource) Read(ctx context.Context, req resource.ReadRequest, 
 }
 
 func (r *issueViewResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state issueViewModel
+	var plan, state, config issueViewModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	// Left unset, visibility and display are not sent, so the server keeps
+	// what was set in Multica.
+	var display json.RawMessage
+	if !config.Display.IsNull() {
+		display = json.RawMessage(config.Display.ValueString())
+	}
 	id := client.IssueViewID(state.ID.ValueString())
 	// An empty scope_variant clears it, as nil would leave it unchanged.
 	scopeVariant := plan.ScopeVariant.ValueString()
 	request := client.UpdateIssueViewRequest{
 		Name:              plan.Name.ValueStringPointer(),
-		Visibility:        plan.Visibility.ValueStringPointer(),
+		Visibility:        config.Visibility.ValueStringPointer(),
 		ScopeVariant:      &scopeVariant,
 		Query:             json.RawMessage(plan.Query.ValueString()),
-		Display:           json.RawMessage(plan.Display.ValueString()),
+		Display:           display,
 		ExpectedRevision:  state.Revision.ValueInt64(),
 		DefinitionVersion: state.DefinitionVersion.ValueInt64Pointer(),
 	}

@@ -2,6 +2,7 @@ package resources_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -87,6 +89,84 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Then
 	// resource.Test has run every step's checks, and the empty plan after each
 	// apply, and failed t on a mismatch.
+}
+
+// unmanagedIssueViewConfig is a workspace view that leaves visibility and
+// display unset.
+func unmanagedIssueViewConfig(name string) string {
+	return fmt.Sprintf(`
+resource "multica_issue_view" "test" {
+  name       = %q
+  scope_type = "workspace"
+  query      = jsonencode({})
+}
+`, name)
+}
+
+func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	name := fmt.Sprintf("tf-acc-view-ui-%d", os.Getpid())
+	// editInMultica makes the view private and saves a layout, as a user
+	// would in the app.
+	editInMultica := func(state *terraform.State) error {
+		multicaClient, err := acceptanceClient()
+		if err != nil {
+			return err
+		}
+		id := client.IssueViewID(state.RootModule().Resources["multica_issue_view.test"].Primary.ID)
+		view, err := multicaClient.IssueViews.Get(t.Context(), id)
+		if err != nil {
+			return err
+		}
+		_, err = multicaClient.IssueViews.Update(t.Context(), id, client.UpdateIssueViewRequest{
+			Visibility:        new("private"),
+			Display:           json.RawMessage(`{"viewMode":"board"}`),
+			ExpectedRevision:  view.Revision,
+			DefinitionVersion: &view.DefinitionVersion,
+		})
+		return err
+	}
+	keptInState := []statecheck.StateCheck{
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact(`{"viewMode":"board"}`)),
+	}
+	steps := []resource.TestStep{
+		{
+			Config: unmanagedIssueViewConfig(name),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact("{}")),
+			},
+			Check: editInMultica,
+		},
+		{
+			Config: unmanagedIssueViewConfig(name),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			Config: unmanagedIssueViewConfig(name + "-renamed"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate),
+				},
+			},
+			ConfigStateChecks: keptInState,
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_issue_view", getIssueView),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's checks and failed t on a mismatch.
 }
 
 // getIssueView is the lookup checkDestroyed runs for multica_issue_view.
