@@ -3,12 +3,12 @@
 page_title: "multica_issue_view Resource - multica"
 subcategory: ""
 description: |-
-  A saved issue view: a filter over the workspace's issues and the layout it opens in, such as a board per project or a triage list. The view belongs to the user of the provider's token. A private view is visible to that user only, so a token of another user reads it as deleted. An edit made in the app shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. Destroying the view deletes it for everyone who uses it.
+  A saved issue view: a filter over the workspace's issues and the layout it opens in, such as a board per project or a triage list. The view belongs to the user of the provider's token. A private view is visible to that user only, so a token of another user reads it as deleted. An edit made in the app to name or query shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. Destroying the view deletes it for everyone who uses it.
 ---
 
 # multica_issue_view (Resource)
 
-A saved issue view: a filter over the workspace's issues and the layout it opens in, such as a board per project or a triage list. The view belongs to the user of the provider's token. A `private` view is visible to that user only, so a token of another user reads it as deleted. An edit made in the app shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. Destroying the view deletes it for everyone who uses it.
+A saved issue view: a filter over the workspace's issues and the layout it opens in, such as a board per project or a triage list. The view belongs to the user of the provider's token. A `private` view is visible to that user only, so a token of another user reads it as deleted. An edit made in the app to `name` or `query` shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. Destroying the view deletes it for everyone who uses it.
 
 ## Example Usage
 
@@ -52,10 +52,10 @@ resource "multica_issue_view" "agent_board" {
 ### Optional
 
 - `definition_version` (Number) Format `query` and `display` are written in, `1` (the default) on current Multica servers. Changing it replaces the view, since Multica refuses to rewrite a view in another format.
-- `display` (String) Layout, grouping and columns the view opens in, as a JSON object. Use `jsonencode` to write it. Defaults to `{}`, the app's default layout.
+- `display` (String) Layout, grouping and columns the view opens in, as a JSON object. Use `jsonencode` to write it. Left unset, Terraform does not manage it, so a layout saved in Multica is kept; a new view has `{}`, the app's default layout, and `jsonencode({})` resets it.
 - `scope_id` (String) UUID of the project, required when `scope_type` is `project` and not allowed otherwise. Changing it replaces the view.
 - `scope_variant` (String) Narrows the view to issues assigned to `members` or to `agents`. Unset shows all.
-- `visibility` (String) `workspace` (the default) shares the view with every member; `private` keeps it to the user of the provider's token.
+- `visibility` (String) `workspace` shares the view with every member; `private` keeps it to the user of the provider's token. Left unset, Terraform does not manage it, so a visibility set in Multica is kept; a new view is `workspace`.
 
 ### Read-Only
 

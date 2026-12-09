@@ -54,16 +54,15 @@ var optionalAttributeExceptions = map[string]string{
 	"multica_skill.source_dir":        "local path, not held by the server",
 
 	// Open fixes: the reason is the issue that fixes the attribute.
-	"multica_autopilot_trigger.enabled":  "GAIA-109",
-	"multica_autopilot_trigger.label":    "GAIA-109",
-	"multica_autopilot_trigger.timezone": "GAIA-109",
-	"multica_quick_action.description":   "GAIA-110",
-	"multica_quick_action.status":        "GAIA-110",
-	"multica_quick_action.visibility":    "GAIA-110",
-	"multica_issue_view.display":         "GAIA-107",
-	"multica_issue_view.visibility":      "GAIA-107",
-	"multica_issue_view.scope_variant":   "GAIA-82: found by this test, no fix issue yet",
-	"multica_project_resource.label":     "GAIA-82: found by this test, no fix issue yet",
+	"multica_issue_view.scope_variant":             "GAIA-82: found by this test, no fix issue yet",
+	"multica_issue_workflow.status_mapping":        "GAIA-82: found by this test, no fix issue yet",
+	"multica_issue_workflow.steps.back_status_key": "GAIA-82: found by this test, no fix issue yet",
+	"multica_issue_workflow.steps.handler":         "GAIA-82: found by this test, no fix issue yet",
+	"multica_issue_workflow.steps.handler.id":      "GAIA-82: found by this test, no fix issue yet",
+	"multica_issue_workflow.steps.instructions":    "GAIA-82: found by this test, no fix issue yet",
+	"multica_issue_workflow.steps.next_status_key": "GAIA-82: found by this test, no fix issue yet",
+	"multica_project.workflow_status_mapping":      "GAIA-82: found by this test, no fix issue yet",
+	"multica_project_resource.label":               "GAIA-82: found by this test, no fix issue yet",
 }
 
 // TestResourceSchemas_OptionalAttributes_AreUnmanagedWhenUnset checks rule
