@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -59,17 +60,19 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			},
 		},
 		{
-			// Removing the description, archiving and a new prompt are an
+			// Clearing the description, archiving and a new prompt are an
 			// update in place. The prompt has no final newline, so an import
 			// reads it back as configured.
-			Config: quickActionConfig(runtimeID, name, `"Summarize this issue."`, `status = "archived"`),
+			Config: quickActionConfig(runtimeID, name, `"Summarize this issue."`, `
+  description = ""
+  status      = "archived"`),
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction("multica_quick_action.test", plancheck.ResourceActionUpdate),
 				},
 			},
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
 				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
 				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("prompt"), knownvalue.StringExact("Summarize this issue.")),
 			},
@@ -119,6 +122,65 @@ func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T
 			},
 		}},
 	})
+}
+
+func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := fmt.Sprintf("tf-acc-qa-ui-%d", os.Getpid())
+	// editInMultica archives the action, makes it private and describes it,
+	// as a user would in the app.
+	editInMultica := func(state *terraform.State) error {
+		multicaClient, err := acceptanceClient()
+		if err != nil {
+			return err
+		}
+		id := client.QuickActionID(state.RootModule().Resources["multica_quick_action.test"].Primary.ID)
+		_, err = multicaClient.QuickActions.Update(t.Context(), id, client.UpdateQuickActionRequest{
+			Description: new("Set in Multica"),
+			Visibility:  new("private"),
+			Status:      new("archived"),
+		})
+		return err
+	}
+	keptInState := []statecheck.StateCheck{
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("Set in Multica")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
+	}
+	steps := []resource.TestStep{
+		{
+			Config: quickActionConfig(runtimeID, name, heredocPrompt, ""),
+			Check:  editInMultica,
+		},
+		{
+			Config: quickActionConfig(runtimeID, name, heredocPrompt, ""),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			Config: quickActionConfig(runtimeID, name+"-renamed", heredocPrompt, ""),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("multica_quick_action.test", plancheck.ResourceActionUpdate),
+				},
+			},
+			ConfigStateChecks: keptInState,
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDestroyed(t, "multica_quick_action", getQuickAction),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's checks and failed t on a mismatch.
 }
 
 // getQuickAction is the lookup checkDestroyed runs for multica_quick_action.
