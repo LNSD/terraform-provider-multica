@@ -34,13 +34,13 @@ resource "multica_autopilot" "triage" {
 
 ### Optional
 
-- `assignee_type` (String) What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`.
+- `assignee_type` (String) What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`. It keeps a default because it is sent with `assignee_id`, which Terraform always manages: the two must name the same assignee.
 - `deletion_protection` (Boolean) While `true`, destroying the autopilot fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. To refactor without destroying, use a `moved` block; to stop managing the autopilot and keep it in Multica, use `removed { lifecycle { destroy = false } }`.
-- `description` (String) Prompt given to the assignee on each run.
-- `execution_mode` (String) `create_issue` (each run files an issue) or `run_only`. Defaults to `create_issue`.
-- `issue_title_template` (String) Title of the issues the autopilot files.
-- `project_id` (String) UUID of the project the autopilot's issues are filed in.
-- `status` (String) `active` (fires on its triggers) or `paused`. Defaults to `active`.
+- `description` (String) Prompt given to the assignee on each run. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `execution_mode` (String) `create_issue` (each run files an issue) or `run_only`. Left unset, Terraform does not manage it, so a mode set in Multica is kept; a new autopilot is `create_issue`.
+- `issue_title_template` (String) Title of the issues the autopilot files. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `project_id` (String) UUID of the project the autopilot's issues are filed in. Left unset, Terraform does not manage it, so a project set in Multica is kept; `""` removes it.
+- `status` (String) `active` (fires on its triggers) or `paused`. Left unset, Terraform does not manage it, so the autopilot can be paused and resumed in Multica and an apply keeps that; a new autopilot is `active`.
 
 ### Read-Only
 

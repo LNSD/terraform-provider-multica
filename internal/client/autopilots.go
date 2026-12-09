@@ -89,21 +89,21 @@ type CreateAutopilotRequest struct {
 
 // UpdateAutopilotRequest is the body of PATCH /api/autopilots/{id}.
 //
-// It is the whole autopilot: every field is sent. The server clears a
-// nullable field it receives as null, so a nil Description, ProjectID or
-// IssueTitleTemplate clears it. Subscribers are not sent, so they are left
-// unchanged.
+// Only the fields it sets are sent; the server keeps every field it does not
+// receive. An empty Description or IssueTitleTemplate is stored as empty, and
+// an empty ProjectID removes the project. Subscribers are not sent, so they
+// are left unchanged.
 //
 //upstream:type UpdateAutopilotRequest
 type UpdateAutopilotRequest struct {
-	Title              string                 `json:"title"`
-	Description        *string                `json:"description"`
-	ProjectID          *ProjectID             `json:"project_id"`
-	AssigneeType       AutopilotAssigneeType  `json:"assignee_type"`
-	AssigneeID         string                 `json:"assignee_id"`
-	Status             AutopilotStatus        `json:"status"`
-	ExecutionMode      AutopilotExecutionMode `json:"execution_mode"`
-	IssueTitleTemplate *string                `json:"issue_title_template"`
+	Title              *string                 `json:"title,omitempty"`
+	Description        *string                 `json:"description,omitempty"`
+	ProjectID          *ProjectID              `json:"project_id,omitempty"`
+	AssigneeType       *AutopilotAssigneeType  `json:"assignee_type,omitempty"`
+	AssigneeID         *string                 `json:"assignee_id,omitempty"`
+	Status             *AutopilotStatus        `json:"status,omitempty"`
+	ExecutionMode      *AutopilotExecutionMode `json:"execution_mode,omitempty"`
+	IssueTitleTemplate *string                 `json:"issue_title_template,omitempty"`
 }
 
 // AutopilotsService is the /api/autopilots endpoints. Reach it as
