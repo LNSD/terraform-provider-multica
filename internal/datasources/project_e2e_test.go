@@ -25,12 +25,16 @@ data "multica_project" "test" {
 }
 `, testName("project"))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_project.test", "multica_project.test"),
 		statecheck.ExpectKnownValue("data.multica_project.test", tfjsonpath.New("status"), knownvalue.StringExact("in_progress")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }
 
 func TestAccProject_TitleSharedByTwo_Fails(t *testing.T) {
@@ -51,16 +55,19 @@ data "multica_project" "test" {
 }
 `, testName("project-twice"))
 
+	steps := []resource.TestStep{
+		{Config: config, ExpectError: regexp.MustCompile("Several projects found")},
+	}
+
 	//* When
 	resource.Test(t, resource.TestCase{
 		// No CheckDestroy: the project resource's own test proves its destroy.
 		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []resource.TestStep{{
-			Config: config,
-			//* Then
-			ExpectError: regexp.MustCompile("Several projects found"),
-		}},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.Test has failed t unless the plan failed with that error.
 }
 
 func TestAccProject_UnknownTitle_Fails(t *testing.T) {
@@ -71,14 +78,17 @@ data "multica_project" "test" {
 }
 `
 
+	steps := []resource.TestStep{
+		{Config: config, ExpectError: regexp.MustCompile("No project found")},
+	}
+
 	//* When
 	resource.Test(t, resource.TestCase{
 		// No CheckDestroy: a data source creates nothing.
 		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []resource.TestStep{{
-			Config: config,
-			//* Then
-			ExpectError: regexp.MustCompile("No project found"),
-		}},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.Test has failed t unless the plan failed with that error.
 }

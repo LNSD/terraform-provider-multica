@@ -16,10 +16,14 @@ data "multica_system_wakeup" "test" {
 }
 `
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		statecheck.ExpectKnownValue("data.multica_system_wakeup.test", tfjsonpath.New("rule"), knownvalue.StringExact("child_done")),
 		statecheck.ExpectKnownValue("data.multica_system_wakeup.test", tfjsonpath.New("builtin_instruction"), knownvalue.NotNull()),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

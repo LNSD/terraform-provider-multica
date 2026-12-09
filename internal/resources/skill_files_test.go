@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 const fakeSkillID = "s0000000-0000-4000-8000-000000000001"
@@ -120,55 +119,49 @@ func TestSkillPlan_WithFilesUnsetAndFileAddedOutsideTerraform_PlansNoChange(t *t
 func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {
 	//* Given
 	fake := newSkillServer(t)
+	steps := []resource.TestStep{
+		{Config: skillWithFiles("a", "")},
+		{
+			PreConfig: fake.addFile("ui.md", "from the UI"),
+			Config:    skillWithFiles("b", ""),
+			Check:     resource.TestCheckResourceAttr("multica_skill.test", "files.ui.md", "from the UI"),
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: skillWithFiles("a", "")},
-			{
-				PreConfig: fake.addFile("ui.md", "from the UI"),
-				Config:    skillWithFiles("b", ""),
-				//* Then
-				Check: resource.ComposeTestCheckFunc(
-					func(*terraform.State) error {
-						if files, sent := fake.lastUpdateField("files"); sent {
-							t.Errorf("update sent files: %v", files)
-						}
-						return nil
-					},
-					resource.TestCheckResourceAttr("multica_skill.test", "files.ui.md", "from the UI"),
-				),
-			},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	if files, sent := fake.lastUpdateField("files"); sent {
+		t.Errorf("update sent files: %v", files)
+	}
 }
 
 func TestSkillUpdate_WithEmptyFiles_DeletesFileAddedOutsideTerraform(t *testing.T) {
 	//* Given
 	fake := newSkillServer(t)
+	steps := []resource.TestStep{
+		{Config: skillWithFiles("a", "  files = {}")},
+		{
+			PreConfig: fake.addFile("ui.md", "from the UI"),
+			Config:    skillWithFiles("a", "  files = {}"),
+			Check:     resource.TestCheckResourceAttr("multica_skill.test", "files.%", "0"),
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: skillWithFiles("a", "  files = {}")},
-			{
-				PreConfig: fake.addFile("ui.md", "from the UI"),
-				Config:    skillWithFiles("a", "  files = {}"),
-				//* Then
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("multica_skill.test", "files.%", "0"),
-					func(*terraform.State) error {
-						if files := fake.files(); len(files) != 0 {
-							t.Errorf("server still has files: %v", files)
-						}
-						return nil
-					},
-				),
-			},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	if files := fake.files(); len(files) != 0 {
+		t.Errorf("server still has files: %v", files)
+	}
 }
 
 func TestSkillUpdate_RemovingSourceDirWithFilesUnset_KeepsFiles(t *testing.T) {
@@ -179,17 +172,20 @@ func TestSkillUpdate_RemovingSourceDirWithFilesUnset_KeepsFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	withDir := skillWithFiles("a", `  source_dir = "`+filepath.ToSlash(dir)+`"`)
+	steps := []resource.TestStep{
+		{Config: withDir},
+		{
+			Config: skillWithFiles("a", ""),
+			Check:  resource.TestCheckResourceAttr("multica_skill.test", "files.run.sh", "echo"),
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: withDir},
-			{
-				Config: skillWithFiles("a", ""),
-				//* Then
-				Check: resource.TestCheckResourceAttr("multica_skill.test", "files.run.sh", "echo"),
-			},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.UnitTest has failed t unless the files stayed in state.
 }

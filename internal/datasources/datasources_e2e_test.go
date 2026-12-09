@@ -47,7 +47,7 @@ func testName(object string) string {
 
 // applyAndCheck applies config, which creates objects with resources and
 // looks them up with data sources, and runs checks on the result.
-func applyAndCheck(t *testing.T, config string, checks ...statecheck.StateCheck) {
+func applyAndCheck(t *testing.T, config string, checks []statecheck.StateCheck) {
 	t.Helper()
 	resource.Test(t, resource.TestCase{
 		// No CheckDestroy: each resource's own test proves its destroy; these

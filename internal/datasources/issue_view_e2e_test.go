@@ -25,11 +25,15 @@ data "multica_issue_view" "test" {
 }
 `, testName("view"))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_issue_view.test", "multica_issue_view.test"),
 		statecheck.ExpectKnownValue("data.multica_issue_view.test", tfjsonpath.New("scope_type"), knownvalue.StringExact("workspace")),
 		statecheck.ExpectKnownValue("data.multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

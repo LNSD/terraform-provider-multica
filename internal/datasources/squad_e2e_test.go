@@ -28,10 +28,14 @@ data "multica_squad" "test" {
 }
 `, testName("squad"), requireRuntimeID(t))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_squad.test", "multica_squad.test"),
 		statecheck.CompareValuePairs("data.multica_squad.test", tfjsonpath.New("leader_id"), "multica_agent.leader", tfjsonpath.New("id"), compare.ValuesSame()),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

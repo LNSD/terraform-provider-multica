@@ -25,9 +25,13 @@ output "listed" {
 }
 `, testName("skills"))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		statecheck.ExpectKnownOutputValue("listed", knownvalue.Bool(true)),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

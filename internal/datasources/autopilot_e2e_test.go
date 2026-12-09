@@ -31,10 +31,14 @@ data "multica_autopilot" "test" {
 }
 `, testName("autopilot"), requireRuntimeID(t))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_autopilot.test", "multica_autopilot.test"),
 		statecheck.ExpectKnownValue("data.multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("active")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

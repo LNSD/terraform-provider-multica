@@ -64,6 +64,48 @@ func TestValueOrEnv_WithNullValue_ReturnsEnvironmentVariable(t *testing.T) {
 }
 ```
 
+The test reads top to bottom. Each marker appears once, at the indent of the function body, in the order
+Given, When, Then; never inside a call, a literal, a loop or a function literal. `just lint` fails on a
+marker indented deeper than the body.
+
+What the call under `//* When` receives is built under `//* Given` and passed by name: for
+`resource.Test`, the steps with their checks and expected errors. The framework runs a step's checks inside
+the call, so they cannot follow it. `//* Then` holds what can be asserted after the call, such as a fake
+server's recorded requests, and otherwise one comment saying what the framework checked. A check is never a
+function literal written in a step: it is a `statecheck.StateCheck` or a named function that returns the
+framework's check type.
+
+```go
+// ❌ Bad — Then inside the arguments of the When call
+//* When
+resource.Test(t, resource.TestCase{
+	ProtoV6ProviderFactories: providerFactories(),
+	Steps: []resource.TestStep{{
+		Config: config,
+		//* Then
+		ExpectError: regexp.MustCompile("No member found"),
+	}},
+})
+```
+
+```go
+// ✅ Good — three markers at the function's indent, in order
+//* Given
+steps := []resource.TestStep{
+	{Config: config, ExpectError: regexp.MustCompile("No member found")},
+}
+
+//* When
+resource.Test(t, resource.TestCase{
+	// No CheckDestroy: a data source creates nothing.
+	ProtoV6ProviderFactories: providerFactories(),
+	Steps:                    steps,
+})
+
+//* Then
+// resource.Test has failed t unless the plan failed with that error.
+```
+
 ## 3. One Behaviour Per Test
 
 A test exercises one behaviour. Several checks of that one outcome are fine; a second call the test also
@@ -102,6 +144,8 @@ Before committing a test, verify:
 
 - [ ] Every test is named `Test<Unit>_<Condition>_<Expectation>`; only a unit with no varying input omits the condition
 - [ ] Every test has `//* Given`, `//* When` and `//* Then`, each alone on its line
+- [ ] Each marker appears once, at the function body's indent, in order; none inside the When call
+- [ ] Steps and their checks are built under `//* Given`; no check is a function literal in a step
 - [ ] `//* When` holds exactly one call to the unit under test, its arguments names or literals
 - [ ] No test exercises a second behaviour it also checks
 - [ ] No table of cases and no `t.Run` loop; each case is its own named test function

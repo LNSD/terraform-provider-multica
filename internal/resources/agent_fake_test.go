@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
@@ -175,13 +176,6 @@ func (f *agentServer) setEnvOutside() {
 	f.envCalls = 0
 }
 
-// resetEnvCalls resets the count of calls to the env endpoint.
-func (f *agentServer) resetEnvCalls() {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	f.envCalls = 0
-}
-
 // refuseEnvCalls makes the env endpoint refuse every later call.
 func (f *agentServer) refuseEnvCalls() {
 	f.mutex.Lock()
@@ -189,25 +183,18 @@ func (f *agentServer) refuseEnvCalls() {
 	f.refuseEnv = true
 }
 
-func (f *agentServer) checkEnvCalls(t *testing.T, want int) func(*terraform.State) error {
-	t.Helper()
-	return func(*terraform.State) error {
-		f.mutex.Lock()
-		defer f.mutex.Unlock()
-		if f.envCalls != want {
-			t.Errorf("env endpoint calls = %d, want %d", f.envCalls, want)
-		}
-		return nil
-	}
+// envCallCount returns the number of calls to the env endpoint.
+func (f *agentServer) envCallCount() int {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.envCalls
 }
 
-func (f *agentServer) checkMcpConfig(t *testing.T, wantSet bool) func(*terraform.State) error {
-	t.Helper()
+// recordWrites returns a check that stores the number of writes so far in
+// count, for a test that compares it with the writes after a later step.
+func (f *agentServer) recordWrites(count *int) resource.TestCheckFunc {
 	return func(*terraform.State) error {
-		mcpConfig := f.agentField("mcp_config")
-		if got := mcpConfig != nil; got != wantSet {
-			t.Errorf("server mcp_config = %v, want set = %v", mcpConfig, wantSet)
-		}
+		*count = f.writes()
 		return nil
 	}
 }

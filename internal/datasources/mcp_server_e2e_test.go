@@ -23,10 +23,14 @@ data "multica_mcp_server" "test" {
 }
 `, testName("mcp"))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_mcp_server.test", "multica_mcp_server.test"),
 		statecheck.ExpectKnownValue("data.multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

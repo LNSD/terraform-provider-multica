@@ -129,8 +129,17 @@ go-fmt-check:
 # Lint Go code, formatting and import grouping included (golangci-lint, .golangci.yml)
 [group: 'check']
 lint:
-    @echo "🔎 Linting code..."
+    #!/usr/bin/env bash
+    set -e # Exit on error
+    echo "🔎 Linting code..."
     golangci-lint run ./...
+    # docs/code/tests-functions.md §2: each marker at the test body's indent,
+    # never nested inside the call under //* When.
+    if nested="$(grep -rnE '^\s{2,}//\* (Given|When|Then)$' --include='*_test.go' .)"; then
+        >&2 echo "Test phase markers nested below the function body (docs/code/tests-functions.md §2):"
+        >&2 echo "$nested"
+        exit 1
+    fi
 
 # Vet Go code (go vet)
 [group: 'check']

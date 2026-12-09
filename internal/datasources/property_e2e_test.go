@@ -25,10 +25,14 @@ data "multica_property" "test" {
 }
 `, name)
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_property.test", "multica_property.test"),
 		statecheck.ExpectKnownValue("data.multica_property.test", tfjsonpath.New("type"), knownvalue.StringExact("text")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }
