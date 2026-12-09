@@ -10,29 +10,45 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
-// TestSinceAttributesNameTheirRelease checks that each attribute backed by a
-// client field marked //upstream:since tells the user, in its description,
-// which Multica release it needs. Add a row when a new such attribute appears.
-func TestSinceAttributesNameTheirRelease(t *testing.T) {
-	cases := []struct {
-		resource  resource.Resource
-		attribute string
-		since     string
-	}{
-		{NewAgentResource(), "tool_details_visibility", client.ToolDetailsVisibilitySince.Original()},
-		{NewSquadResource(), "handoff_mode", client.SquadHandoffModeSince.Original()},
+// Each attribute backed by a client field marked //upstream:since tells the
+// user, in its description, which Multica release it needs. Add a test when a
+// new such attribute appears.
+
+func TestAgentSchema_ToolDetailsVisibility_NamesItsRelease(t *testing.T) {
+	//* Given
+	want := "Requires Multica " + client.ToolDetailsVisibilitySince.Original() + " or later."
+
+	//* When
+	description := stringAttributeDescription(t, NewAgentResource(), "tool_details_visibility")
+
+	//* Then
+	if !strings.Contains(description, want) {
+		t.Errorf("tool_details_visibility description = %q, want it to contain %q", description, want)
 	}
-	for _, c := range cases {
-		var resp resource.SchemaResponse
-		c.resource.Schema(t.Context(), resource.SchemaRequest{}, &resp)
-		attribute, ok := resp.Schema.Attributes[c.attribute].(schema.StringAttribute)
-		if !ok {
-			t.Errorf("%s: no string attribute", c.attribute)
-			continue
-		}
-		want := "Requires Multica " + c.since + " or later."
-		if !strings.Contains(attribute.Description, want) {
-			t.Errorf("%s: description %q lacks %q", c.attribute, attribute.Description, want)
-		}
+}
+
+func TestSquadSchema_HandoffMode_NamesItsRelease(t *testing.T) {
+	//* Given
+	want := "Requires Multica " + client.SquadHandoffModeSince.Original() + " or later."
+
+	//* When
+	description := stringAttributeDescription(t, NewSquadResource(), "handoff_mode")
+
+	//* Then
+	if !strings.Contains(description, want) {
+		t.Errorf("handoff_mode description = %q, want it to contain %q", description, want)
 	}
+}
+
+// stringAttributeDescription returns the description of the string attribute
+// name in r's schema.
+func stringAttributeDescription(t *testing.T, r resource.Resource, name string) string {
+	t.Helper()
+	var resp resource.SchemaResponse
+	r.Schema(t.Context(), resource.SchemaRequest{}, &resp)
+	attribute, ok := resp.Schema.Attributes[name].(schema.StringAttribute)
+	if !ok {
+		t.Fatalf("schema has no string attribute %s", name)
+	}
+	return attribute.Description
 }

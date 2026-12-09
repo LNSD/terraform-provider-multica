@@ -101,9 +101,13 @@ func TestProjectUpdate_MemberReadFails_StateHoldsWrittenTitle(t *testing.T) {
 	config.WorkflowID = types.StringNull()
 
 	//* When
-	state := runUpdate(t, &projectResource{client: c}, &prior, &planned, &config).State
+	resp := runUpdate(t, &projectResource{client: c}, &prior, &planned, &config)
+	state := resp.State
 
 	//* Then
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update reported no error, want the failed call reported")
+	}
 	if got := stateString(t, state, "title"); got != "new" {
 		t.Errorf("title in state = %q, want the written title new", got)
 	}

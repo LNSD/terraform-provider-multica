@@ -3,6 +3,8 @@ package client
 import (
 	"errors"
 	"net/http"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
@@ -145,5 +147,29 @@ func TestClientDo_WhenServerAnswers400_ReturnsAPIErrorWithMessageAndCode(t *test
 	}
 	if IsNotFound(err) {
 		t.Errorf("IsNotFound(%v) = true, want false", err)
+	}
+}
+
+// A service New forgets to set is a nil-pointer panic at its first use.
+func TestNew_WithValidConfig_SetsEveryService(t *testing.T) {
+	//* Given
+	config := Config{ServerURL: "http://127.0.0.1", Token: "mul_test", WorkspaceID: "ws-1"}
+
+	//* When
+	c, err := New(config)
+
+	//* Then
+	if err != nil {
+		t.Fatalf("New() error = %v, want nil", err)
+	}
+	value := reflect.ValueOf(c).Elem()
+	for i := range value.NumField() {
+		field := value.Type().Field(i)
+		if field.Type.Kind() != reflect.Pointer || !strings.HasSuffix(field.Type.Elem().Name(), "Service") {
+			continue
+		}
+		if value.Field(i).IsNil() {
+			t.Errorf("New().%s = nil, want a service", field.Name)
+		}
 	}
 }

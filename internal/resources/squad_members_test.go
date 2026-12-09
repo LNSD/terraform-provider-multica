@@ -124,8 +124,11 @@ resource "multica_squad" "test" {
 }
 
 func TestSquadPlan_WithMembersUnsetAndMemberAddedOutsideTerraform_PlansNoChange(t *testing.T) {
+	//* Given
 	fake := newSquadServer(t)
 	config := fakeSquadConfig("s", squadLeader1, "")
+
+	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
@@ -133,16 +136,22 @@ func TestSquadPlan_WithMembersUnsetAndMemberAddedOutsideTerraform_PlansNoChange(
 			{PreConfig: fake.addOutside, Config: config, PlanOnly: true},
 		},
 	})
+	//* Then
+	// The framework fails a PlanOnly step whose plan is not empty.
 }
 
 func TestSquadUpdate_WithMembersUnsetAndLeaderChanged_KeepsPreviousLeaderAsMember(t *testing.T) {
+	//* Given
 	newSquadServer(t)
+
+	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: fakeSquadConfig("s", squadLeader1, "")},
 			{
 				Config: fakeSquadConfig("s", squadLeader2, ""),
+				//* Then
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("multica_squad.test", "members.#", "1"),
 					resource.TestCheckResourceAttr("multica_squad.test", "members.0.id", squadLeader1),

@@ -103,6 +103,8 @@ func TestRuntimeProfilePlan_WithFixedArgsUnsetAndArgsSetOutsideTerraform_PlansNo
 			},
 		},
 	})
+	//* Then
+	// The framework fails a PlanOnly step whose plan is not empty.
 }
 
 func TestRuntimeProfileUpdate_WithFixedArgsUnset_SendsNoFixedArgs(t *testing.T) {

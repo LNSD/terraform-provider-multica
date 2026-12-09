@@ -113,6 +113,8 @@ func TestSkillPlan_WithFilesUnsetAndFileAddedOutsideTerraform_PlansNoChange(t *t
 			},
 		},
 	})
+	//* Then
+	// The framework fails a PlanOnly step whose plan is not empty.
 }
 
 func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {

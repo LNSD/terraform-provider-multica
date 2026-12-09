@@ -61,9 +61,13 @@ func TestDocUpdate_MoveFails_StateHoldsWrittenTitle(t *testing.T) {
 	config.Revision = types.Int64Null()
 
 	//* When
-	state := runUpdate(t, &docResource{client: c}, &prior, &planned, &config).State
+	resp := runUpdate(t, &docResource{client: c}, &prior, &planned, &config)
+	state := resp.State
 
 	//* Then
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update reported no error, want the failed call reported")
+	}
 	if got := stateString(t, state, "title"); got != "new" {
 		t.Errorf("title in state = %q, want the written title new", got)
 	}
@@ -90,9 +94,13 @@ func TestDocFolderUpdate_MoveFails_StateHoldsRename(t *testing.T) {
 	config.ID = types.StringNull()
 
 	//* When
-	state := runUpdate(t, &docFolderResource{client: c}, &prior, &planned, &config).State
+	resp := runUpdate(t, &docFolderResource{client: c}, &prior, &planned, &config)
+	state := resp.State
 
 	//* Then
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update reported no error, want the failed call reported")
+	}
 	if got := stateString(t, state, "title"); got != "new" {
 		t.Errorf("title in state = %q, want the written title new", got)
 	}

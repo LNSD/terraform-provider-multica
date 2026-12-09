@@ -50,7 +50,7 @@ func TestSend_GetAfterTransientStatuses_Retries(t *testing.T) {
 	}
 }
 
-func TestSend_PatchResendsBody(t *testing.T) {
+func TestSend_PatchAfterRetryableStatus_ResendsBody(t *testing.T) {
 	//* Given
 	var calls atomic.Int32
 	c := newRetryTestClient(t, func(w http.ResponseWriter, r *http.Request) {

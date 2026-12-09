@@ -37,3 +37,16 @@ func TestReposDelete_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
 		t.Errorf("Delete() diagnostics = %v, want an error", resp.Diagnostics)
 	}
 }
+
+func TestReposModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
+	//* Given
+	object := NewReposResource()
+
+	//* When
+	diags := readNullStateInto(t, object, &reposModel{})
+
+	//* Then
+	if diags.HasError() {
+		t.Errorf("reposModel does not match the schema: %v", diags)
+	}
+}
