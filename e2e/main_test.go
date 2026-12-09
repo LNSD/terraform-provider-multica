@@ -15,6 +15,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/network"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -55,7 +57,7 @@ func run(ctx context.Context, m *testing.M) int {
 	}
 	defer stop()
 
-	workspaceID, token, runtimeID, err := createWorkspace(ctx, serverURL)
+	workspace, err := createWorkspace(ctx, serverURL)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "creating the test workspace:", err)
 		return 1
@@ -66,11 +68,11 @@ func run(ctx context.Context, m *testing.M) int {
 	// too, so the CLI talks to the same workspace.
 	env := map[string]string{
 		"MULTICA_SERVER_URL": serverURL,
-		"MULTICA_TOKEN":      token,
-		"MULTICA_WORKSPACE":  workspaceID,
+		"MULTICA_TOKEN":      workspace.Token,
+		"MULTICA_WORKSPACE":  workspace.ID,
 		"TF_ACC":             "1",
 		// Not read by the provider: tests put agents on this runtime.
-		e2eRuntimeEnv: runtimeID,
+		e2eRuntimeEnv: workspace.RuntimeID,
 	}
 	for name, value := range env {
 		if err := os.Setenv(name, value); err != nil {
@@ -93,6 +95,17 @@ func newCLI(t *testing.T) *multicacli.CLI {
 		WorkspaceID: os.Getenv("MULTICA_WORKSPACE"),
 		Home:        t.TempDir(),
 	}
+}
+
+// expectUpdateInPlace expects the plan to update each resource at addresses
+// in place, not replace it, so the provider's Update is what changes the
+// server.
+func expectUpdateInPlace(addresses ...string) resource.ConfigPlanChecks {
+	var checks []plancheck.PlanCheck
+	for _, address := range addresses {
+		checks = append(checks, plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate))
+	}
+	return resource.ConfigPlanChecks{PreApply: checks}
 }
 
 // startServer starts PostgreSQL and the Multica backend release the client
@@ -170,43 +183,40 @@ func startServer(ctx context.Context) (string, func(), error) {
 	return endpoint, stop, nil
 }
 
-// createWorkspace signs in to a fresh server, creates a workspace, a
-// personal access token and a runtime, and returns the workspace ID, the
-// token and the runtime ID.
+// testWorkspace is what createWorkspace prepares for the suite.
+type testWorkspace struct {
+	ID string
+	// Token is a personal access token of the workspace owner.
+	Token string
+	// RuntimeID is a runtime agents can be created on.
+	RuntimeID string
+}
+
+// createWorkspace signs in to a fresh server and creates a workspace, a
+// personal access token and a runtime.
 // The runtime is registered the way a daemon registers one; no daemon runs,
 // so agents can be created on it but never execute a task.
-func createWorkspace(ctx context.Context, serverURL string) (string, string, string, error) {
-	email := "e2e@example.com"
-
-	err := post(ctx, serverURL+"/auth/send-code", "", map[string]string{"email": email}, nil)
+func createWorkspace(ctx context.Context, serverURL string) (testWorkspace, error) {
+	session, err := signIn(ctx, serverURL, "e2e@example.com")
 	if err != nil {
-		return "", "", "", err
-	}
-
-	var session struct {
-		Token string `json:"token"`
-	}
-	err = post(ctx, serverURL+"/auth/verify-code", "",
-		map[string]string{"email": email, "code": verificationCode}, &session)
-	if err != nil {
-		return "", "", "", err
+		return testWorkspace{}, err
 	}
 
 	var workspace struct {
 		ID string `json:"id"`
 	}
-	err = post(ctx, serverURL+"/api/workspaces", session.Token,
+	err = post(ctx, serverURL+"/api/workspaces", session,
 		map[string]string{"name": "E2E", "slug": "e2e"}, &workspace)
 	if err != nil {
-		return "", "", "", err
+		return testWorkspace{}, err
 	}
 
 	var token struct {
 		Token string `json:"token"`
 	}
-	err = post(ctx, serverURL+"/api/tokens", session.Token, map[string]string{"name": "e2e"}, &token)
+	err = post(ctx, serverURL+"/api/tokens", session, map[string]string{"name": "e2e"}, &token)
 	if err != nil {
-		return "", "", "", err
+		return testWorkspace{}, err
 	}
 
 	var daemon struct {
@@ -214,22 +224,46 @@ func createWorkspace(ctx context.Context, serverURL string) (string, string, str
 			ID string `json:"id"`
 		} `json:"runtimes"`
 	}
-	err = post(ctx, serverURL+"/api/daemon/register", token.Token, map[string]any{
-		"workspace_id": workspace.ID,
-		"daemon_id":    "e2e",
-		"device_name":  "e2e",
-		"runtimes": []map[string]string{
+	type registration struct {
+		WorkspaceID string              `json:"workspace_id"`
+		DaemonID    string              `json:"daemon_id"`
+		DeviceName  string              `json:"device_name"`
+		Runtimes    []map[string]string `json:"runtimes"`
+	}
+	err = post(ctx, serverURL+"/api/daemon/register", token.Token, registration{
+		WorkspaceID: workspace.ID,
+		DaemonID:    "e2e",
+		DeviceName:  "e2e",
+		Runtimes: []map[string]string{
 			{"name": "e2e", "type": "claude", "version": "0", "status": "online"},
 		},
 	}, &daemon)
 	if err != nil {
-		return "", "", "", err
+		return testWorkspace{}, err
 	}
 	if len(daemon.Runtimes) == 0 {
-		return "", "", "", fmt.Errorf("registering the runtime: the server returned none")
+		return testWorkspace{}, fmt.Errorf("registering the runtime: the server returned none")
 	}
 
-	return workspace.ID, token.Token, daemon.Runtimes[0].ID, nil
+	return testWorkspace{ID: workspace.ID, Token: token.Token, RuntimeID: daemon.Runtimes[0].ID}, nil
+}
+
+// signIn signs in to the server as email with verificationCode, creating
+// the user on first sign-in, and returns the session token.
+func signIn(ctx context.Context, serverURL, email string) (string, error) {
+	err := post(ctx, serverURL+"/auth/send-code", "", map[string]string{"email": email}, nil)
+	if err != nil {
+		return "", err
+	}
+	var session struct {
+		Token string `json:"token"`
+	}
+	err = post(ctx, serverURL+"/auth/verify-code", "",
+		map[string]string{"email": email, "code": verificationCode}, &session)
+	if err != nil {
+		return "", err
+	}
+	return session.Token, nil
 }
 
 // post sends body as JSON to url and decodes the response into out, unless

@@ -29,20 +29,15 @@ resource "multica_workspace_member" "test" {
 func TestWorkspaceMember_AcceptChangeRoleDestroy_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
-	var invitationID string
 	steps := []resource.TestStep{
 		{
 			Config: workspaceMemberConfig("admin"),
-			Check: resource.TestCheckResourceAttrWith("multica_workspace_member.test", "invitation_id", func(value string) error {
-				invitationID = value
-				return nil
-			}),
+			Check:  acceptInvitationInMultica(workspaceMemberEmail),
 		},
 		{
-			// The person accepts in Multica; the provider only reads it.
-			PreConfig: func() { acceptInvitation(t, workspaceMemberEmail, invitationID) },
-			Config:    workspaceMemberConfig("admin"),
-			Check:     checkMemberRole(cli, "admin"),
+			// The person accepted in Multica; the provider only reads it.
+			Config: workspaceMemberConfig("admin"),
+			Check:  checkMemberRole(cli, "admin"),
 		},
 		{
 			Config: workspaceMemberConfig("member"),
@@ -84,23 +79,21 @@ func checkMemberRole(cli *multicacli.CLI, role string) resource.TestCheckFunc {
 	}
 }
 
-// acceptInvitation signs in as email and accepts the invitation as that
-// person, which the provider cannot do.
-func acceptInvitation(t *testing.T, email, invitationID string) {
-	t.Helper()
-	ctx := t.Context()
-	serverURL := os.Getenv("MULTICA_SERVER_URL")
-	if err := post(ctx, serverURL+"/auth/send-code", "", map[string]string{"email": email}, nil); err != nil {
-		t.Fatal(err)
-	}
-	var session struct {
-		Token string `json:"token"`
-	}
-	err := post(ctx, serverURL+"/auth/verify-code", "", map[string]string{"email": email, "code": verificationCode}, &session)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := post(ctx, serverURL+"/api/invitations/"+invitationID+"/accept", session.Token, nil, nil); err != nil {
-		t.Fatal(err)
+// acceptInvitationInMultica signs in as email and accepts the invitation of
+// multica_workspace_member.test as that person, which the provider cannot
+// do.
+func acceptInvitationInMultica(email string) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		invitationID, err := testlib.Attribute(state, "multica_workspace_member.test", "invitation_id")
+		if err != nil {
+			return err
+		}
+		ctx := context.Background()
+		serverURL := os.Getenv("MULTICA_SERVER_URL")
+		session, err := signIn(ctx, serverURL, email)
+		if err != nil {
+			return err
+		}
+		return post(ctx, serverURL+"/api/invitations/"+invitationID+"/accept", session, nil, nil)
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -35,9 +34,12 @@ resource "multica_agent" "test" {
 func editAgentInMultica(t *testing.T, cli *multicacli.CLI) resource.TestCheckFunc {
 	t.Helper()
 	return func(state *terraform.State) error {
-		id := state.RootModule().Resources["multica_agent.test"].Primary.ID
+		id, err := testlib.ResourceID(state, "multica_agent.test")
+		if err != nil {
+			return err
+		}
 		ctx := context.Background()
-		_, err := cli.AgentUpdate(ctx, id,
+		_, err = cli.AgentUpdate(ctx, id,
 			"--description", "set in the UI",
 			"--instructions", "prompt set in the UI",
 			"--model", "claude-opus-4-1",
@@ -86,17 +88,14 @@ func TestAgent_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config: agentNameOnlyConfig("e2e-agent-renamed"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_agent.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: testlib.CheckServerState("multica_agent.test", cli.AgentGet, expectAgentEditsKept),
+			Config:           agentNameOnlyConfig("e2e-agent-renamed"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_agent.test"),
+			Check:            testlib.CheckServerState("multica_agent.test", cli.AgentGet, expectAgentEditsKept),
 		},
 	}
 
 	//* When
+	// No CheckDestroy: Multica archives an agent rather than deleting it.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
@@ -124,11 +123,17 @@ func TestAgent_CustomEnvWORemoved_KeepsServerEnv(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
 	addVariableInMultica := func(state *terraform.State) error {
-		id := state.RootModule().Resources["multica_agent.test"].Primary.ID
+		id, err := testlib.ResourceID(state, "multica_agent.test")
+		if err != nil {
+			return err
+		}
 		return cli.AgentEnvSet(context.Background(), id, map[string]string{"FROM_TF": "tf", "FROM_UI": "ui"})
 	}
 	expectEnvKept := func(state *terraform.State) error {
-		id := state.RootModule().Resources["multica_agent.test"].Primary.ID
+		id, err := testlib.ResourceID(state, "multica_agent.test")
+		if err != nil {
+			return err
+		}
 		return testlib.Eventually(func(ctx context.Context) error {
 			env, err := cli.AgentEnvGet(ctx, id)
 			if err != nil {
@@ -142,6 +147,7 @@ func TestAgent_CustomEnvWORemoved_KeepsServerEnv(t *testing.T) {
 	}
 
 	//* When
+	// No CheckDestroy: Multica archives an agent rather than deleting it.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps: []resource.TestStep{

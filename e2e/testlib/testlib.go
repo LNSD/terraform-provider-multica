@@ -42,7 +42,10 @@ type GetFunc[T any] func(ctx context.Context, id string) (T, error)
 // match or checkTimeout passes.
 func CheckServerState[T any](address string, get GetFunc[T], expect func(T) []Field) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		id := state.RootModule().Resources[address].Primary.ID
+		id, err := ResourceID(state, address)
+		if err != nil {
+			return err
+		}
 		return Eventually(func(ctx context.Context) error {
 			object, err := get(ctx, id)
 			if err != nil {
@@ -59,13 +62,16 @@ func CheckServerState[T any](address string, get GetFunc[T], expect func(T) []Fi
 }
 
 // CheckDestroyed returns a check that polls until get reports every
-// resource of resourceType in state as not found.
+// resource of resourceType in state as not found. It fails when state holds
+// no resource of resourceType, so a misspelt type cannot pass unchecked.
 func CheckDestroyed[T any](resourceType string, get GetFunc[T]) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
+		checked := 0
 		for _, res := range state.RootModule().Resources {
 			if res.Type != resourceType {
 				continue
 			}
+			checked++
 			id := res.Primary.ID
 			err := Eventually(func(ctx context.Context) error {
 				_, err := get(ctx, id)
@@ -78,8 +84,31 @@ func CheckDestroyed[T any](resourceType string, get GetFunc[T]) resource.TestChe
 				return err
 			}
 		}
+		if checked == 0 {
+			return fmt.Errorf("no %s in state to check after destroy", resourceType)
+		}
 		return nil
 	}
+}
+
+// ResourceID returns the ID of the resource at address in state, or an
+// error when state has no such resource.
+func ResourceID(state *terraform.State, address string) (string, error) {
+	return Attribute(state, address, "id")
+}
+
+// Attribute returns the attribute name of the resource at address in state,
+// or an error when state has no such resource or attribute.
+func Attribute(state *terraform.State, address, name string) (string, error) {
+	res, ok := state.RootModule().Resources[address]
+	if !ok || res.Primary == nil {
+		return "", fmt.Errorf("%s is not in state", address)
+	}
+	value, ok := res.Primary.Attributes[name]
+	if !ok {
+		return "", fmt.Errorf("%s has no attribute %s in state", address, name)
+	}
+	return value, nil
 }
 
 // Optional returns the value of a Field the server may leave null, or ""

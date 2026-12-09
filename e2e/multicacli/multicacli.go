@@ -87,6 +87,13 @@ func (c *CLI) LabelGet(ctx context.Context, id string) (Label, error) {
 	return label, err
 }
 
+// LabelUpdate runs `multica label update <id>` with flags, such as
+// "--description", "d".
+func (c *CLI) LabelUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"label", "update", id}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
 // SkillLabelList runs `multica skill label list <skill-id>`.
 func (c *CLI) SkillLabelList(ctx context.Context, skillID string) ([]Label, error) {
 	var labels []Label
@@ -99,6 +106,13 @@ func (c *CLI) ProjectGet(ctx context.Context, id string) (Project, error) {
 	var project Project
 	err := c.runJSON(ctx, &project, "project", "get", id, "--output", "json")
 	return project, err
+}
+
+// ProjectUpdate runs `multica project update <id>` with flags, such as
+// "--status", "in_progress".
+func (c *CLI) ProjectUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"project", "update", id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
 }
 
 // ProjectResourceList runs `multica project resource list <project-id>`.
@@ -203,13 +217,6 @@ func (c *CLI) QuickActionGet(ctx context.Context, id string) (QuickAction, error
 	return action, err
 }
 
-// Run runs the CLI with args and decodes its JSON output into out, or
-// discards the output when out is nil. Tests use it to change an object
-// the way a user would outside Terraform.
-func (c *CLI) Run(ctx context.Context, out any, args ...string) error {
-	return c.runJSON(ctx, out, args...)
-}
-
 // runJSON runs the CLI with args and decodes its stdout into out, unless out
 // is nil. A failure
 // names the command and carries the CLI's stderr, so a test log shows what
@@ -267,6 +274,13 @@ func (c *CLI) AutopilotGet(ctx context.Context, id string) (Autopilot, error) {
 	return out.Autopilot, err
 }
 
+// AutopilotUpdate runs `multica autopilot update <id>` with flags, such as
+// "--status", "paused".
+func (c *CLI) AutopilotUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"autopilot", "update", id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
 // AutopilotTrigger is one trigger in the JSON the CLI prints for
 // `multica autopilot trigger-list`. The CLI redacts the webhook token.
 type AutopilotTrigger struct {
@@ -289,6 +303,29 @@ func (c *CLI) AutopilotTriggerList(ctx context.Context, autopilotID string) ([]A
 	}
 	err := c.runJSON(ctx, &out, "autopilot", "trigger-list", autopilotID, "--output", "json")
 	return out.Triggers, err
+}
+
+// AutopilotTriggerGet finds the trigger with the ID in
+// `multica autopilot trigger-list <autopilot-id>`, which is the only way the
+// CLI reads a trigger.
+func (c *CLI) AutopilotTriggerGet(ctx context.Context, autopilotID, id string) (AutopilotTrigger, error) {
+	triggers, err := c.AutopilotTriggerList(ctx, autopilotID)
+	if err != nil {
+		return AutopilotTrigger{}, err
+	}
+	for _, trigger := range triggers {
+		if trigger.ID == id {
+			return trigger, nil
+		}
+	}
+	return AutopilotTrigger{}, fmt.Errorf("autopilot trigger %s: %w", id, ErrNotFound)
+}
+
+// AutopilotTriggerUpdate runs `multica autopilot trigger-update
+// <autopilot-id> <id>` with flags, such as "--label", "l".
+func (c *CLI) AutopilotTriggerUpdate(ctx context.Context, autopilotID, id string, flags ...string) error {
+	args := append([]string{"autopilot", "trigger-update", autopilotID, id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
 }
 
 // AgentEnvGet runs `multica agent env get <id> --show-values`, which prints
@@ -372,4 +409,175 @@ func (c *CLI) WorkspaceMemberList(ctx context.Context) ([]WorkspaceMember, error
 	var members []WorkspaceMember
 	err := c.runJSON(ctx, &members, "workspace", "member", "list", "--output", "json")
 	return members, err
+}
+
+// IssueStatus is the JSON the CLI prints for `multica issue-status get`.
+// Optional fields are nil when the server has no value.
+type IssueStatus struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	Color       *string `json:"color"`
+	Icon        *string `json:"icon"`
+}
+
+// IssueStatusGet runs `multica issue-status get <id>`.
+func (c *CLI) IssueStatusGet(ctx context.Context, id string) (IssueStatus, error) {
+	var status IssueStatus
+	err := c.runJSON(ctx, &status, "issue-status", "get", id, "--output", "json")
+	return status, err
+}
+
+// IssueStatusUpdate runs `multica issue-status update <id>` with flags, such
+// as "--color", "#ef4444".
+func (c *CLI) IssueStatusUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"issue-status", "update", id}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
+// Property is the JSON the CLI prints for `multica property get`. Optional
+// fields are nil when the server has no value.
+type Property struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	Icon        *string `json:"icon"`
+}
+
+// PropertyGet runs `multica property get <id>`.
+func (c *CLI) PropertyGet(ctx context.Context, id string) (Property, error) {
+	var property Property
+	err := c.runJSON(ctx, &property, "property", "get", id, "--output", "json")
+	return property, err
+}
+
+// PropertyUpdate runs `multica property update <id>` with flags, such as
+// "--icon", "flag".
+func (c *CLI) PropertyUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"property", "update", id}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
+// Skill is the JSON the CLI prints for `multica skill get`. Description is
+// nil when the server has no value.
+type Skill struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+// SkillGet runs `multica skill get <id>`.
+func (c *CLI) SkillGet(ctx context.Context, id string) (Skill, error) {
+	var skill Skill
+	err := c.runJSON(ctx, &skill, "skill", "get", id, "--output", "json")
+	return skill, err
+}
+
+// SkillUpdate runs `multica skill update <id>` with flags, such as
+// "--description", "d".
+func (c *CLI) SkillUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"skill", "update", id}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
+// RuntimeProfile is one entry the CLI prints for `multica runtime profile
+// list`. Description is nil when the server has no value.
+type RuntimeProfile struct {
+	ID          string  `json:"id"`
+	DisplayName string  `json:"display_name"`
+	Description *string `json:"description"`
+}
+
+// RuntimeProfileGet finds the profile with the ID in `multica runtime
+// profile list`; the CLI has no command that reads one profile.
+func (c *CLI) RuntimeProfileGet(ctx context.Context, id string) (RuntimeProfile, error) {
+	var profiles []RuntimeProfile
+	if err := c.runJSON(ctx, &profiles, "runtime", "profile", "list", "--output", "json"); err != nil {
+		return RuntimeProfile{}, err
+	}
+	for _, profile := range profiles {
+		if profile.ID == id {
+			return profile, nil
+		}
+	}
+	return RuntimeProfile{}, fmt.Errorf("runtime profile %s: %w", id, ErrNotFound)
+}
+
+// RuntimeProfileUpdate runs `multica runtime profile update <id>` with
+// flags, such as "--description", "d".
+func (c *CLI) RuntimeProfileUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"runtime", "profile", "update", id}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
+// Repo is one entry the CLI prints for `multica repo list`. Description is
+// nil when the server has no value.
+type Repo struct {
+	URL         string  `json:"url"`
+	Description *string `json:"description"`
+}
+
+// RepoGet finds the repository with the URL in `multica repo list`; the CLI
+// has no command that reads one repository.
+func (c *CLI) RepoGet(ctx context.Context, url string) (Repo, error) {
+	var repos []Repo
+	if err := c.runJSON(ctx, &repos, "repo", "list", "--output", "json"); err != nil {
+		return Repo{}, err
+	}
+	for _, repo := range repos {
+		if repo.URL == url {
+			return repo, nil
+		}
+	}
+	return Repo{}, fmt.Errorf("repository %s: %w", url, ErrNotFound)
+}
+
+// RepoAdd runs `multica repo add <url>` with flags, such as
+// "--description", "d".
+func (c *CLI) RepoAdd(ctx context.Context, url string, flags ...string) error {
+	args := append([]string{"repo", "add", url, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
+// RepoRemove runs `multica repo remove <url>`.
+func (c *CLI) RepoRemove(ctx context.Context, url string) error {
+	return c.runJSON(ctx, nil, "repo", "remove", url, "--output", "json")
+}
+
+// KnowledgeBaseEntry is a doc or a folder in the JSON the CLI prints for
+// `multica doc list`. FolderID is the folder a doc is in and ParentID the
+// folder a folder is in; each is nil at the top level and for the other
+// kind.
+type KnowledgeBaseEntry struct {
+	ID       string  `json:"id"`
+	FolderID *string `json:"folder_id"`
+	ParentID *string `json:"parent_id"`
+}
+
+// KnowledgeBaseEntryGet finds the doc or folder with the ID in
+// `multica doc list`, which lists both.
+func (c *CLI) KnowledgeBaseEntryGet(ctx context.Context, id string) (KnowledgeBaseEntry, error) {
+	var list struct {
+		Docs    []KnowledgeBaseEntry `json:"docs"`
+		Folders []KnowledgeBaseEntry `json:"folders"`
+	}
+	if err := c.runJSON(ctx, &list, "doc", "list", "--output", "json"); err != nil {
+		return KnowledgeBaseEntry{}, err
+	}
+	for _, entry := range append(list.Docs, list.Folders...) {
+		if entry.ID == id {
+			return entry, nil
+		}
+	}
+	return KnowledgeBaseEntry{}, fmt.Errorf("doc or folder %s: %w", id, ErrNotFound)
+}
+
+// DocMove runs `multica doc move <id> --folder <folder-id>`.
+func (c *CLI) DocMove(ctx context.Context, id, folderID string) error {
+	return c.runJSON(ctx, nil, "doc", "move", id, "--folder", folderID, "--output", "json")
+}
+
+// DocFolderMove runs `multica doc folder move <id> --parent <parent-id>`.
+func (c *CLI) DocFolderMove(ctx context.Context, id, parentID string) error {
+	return c.runJSON(ctx, nil, "doc", "folder", "move", id, "--parent", parentID, "--output", "json")
 }

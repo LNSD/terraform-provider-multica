@@ -77,8 +77,14 @@ func expectWorkflowKeys(keys ...string) func(multicacli.Workflow) []testlib.Fiel
 // status, as a user would, and records its ID in issueID.
 func createIssueOnReview(cli *multicacli.CLI, issueID *string) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		project := state.RootModule().Resources["multica_project.test"].Primary.ID
-		review := state.RootModule().Resources["multica_issue_status.review"].Primary.Attributes["key"]
+		project, err := testlib.ResourceID(state, "multica_project.test")
+		if err != nil {
+			return err
+		}
+		review, err := testlib.Attribute(state, "multica_issue_status.review", "key")
+		if err != nil {
+			return err
+		}
 		issue, err := cli.IssueCreate(context.Background(), "e2e-workflow-issue", project, review)
 		if err != nil {
 			return err
@@ -91,21 +97,26 @@ func createIssueOnReview(cli *multicacli.CLI, issueID *string) resource.TestChec
 // checkIssueStatus checks that the issue is on the status.
 func checkIssueStatus(cli *multicacli.CLI, issueID *string, status string) resource.TestCheckFunc {
 	return func(*terraform.State) error {
-		issue, err := cli.IssueGet(context.Background(), *issueID)
-		if err != nil {
-			return err
-		}
-		if issue.Status != status {
-			return fmt.Errorf("issue status = %q, want %q", issue.Status, status)
-		}
-		return nil
+		return testlib.Eventually(func(ctx context.Context) error {
+			issue, err := cli.IssueGet(ctx, *issueID)
+			if err != nil {
+				return err
+			}
+			if issue.Status != status {
+				return fmt.Errorf("issue status = %q, want %q", issue.Status, status)
+			}
+			return nil
+		})
 	}
 }
 
 // checkIssueOnReview checks that the issue is on the e2e-review status.
 func checkIssueOnReview(cli *multicacli.CLI, issueID *string) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		review := state.RootModule().Resources["multica_issue_status.review"].Primary.Attributes["key"]
+		review, err := testlib.Attribute(state, "multica_issue_status.review", "key")
+		if err != nil {
+			return err
+		}
 		return checkIssueStatus(cli, issueID, review)(state)
 	}
 }
@@ -115,15 +126,14 @@ func TestIssueWorkflow_RemoveStatusInUse_MovesIssuesOnlyWhenMapped(t *testing.T)
 	cli := newCLI(t)
 	var issueID string
 	checkProjectWorkflow := func(state *terraform.State) error {
-		workflowID := state.RootModule().Resources["multica_issue_workflow.test"].Primary.ID
-		project, err := cli.ProjectGet(context.Background(), state.RootModule().Resources["multica_project.test"].Primary.ID)
+		workflowID, err := testlib.ResourceID(state, "multica_issue_workflow.test")
 		if err != nil {
 			return err
 		}
-		if testlib.Optional(project.WorkflowID) != workflowID {
-			return fmt.Errorf("project workflow_id = %q, want %q", testlib.Optional(project.WorkflowID), workflowID)
+		expect := func(project multicacli.Project) []testlib.Field {
+			return []testlib.Field{{Name: "workflow_id", Got: testlib.Optional(project.WorkflowID), Want: workflowID}}
 		}
-		return nil
+		return testlib.CheckServerState("multica_project.test", cli.ProjectGet, expect)(state)
 	}
 	steps := []resource.TestStep{
 		{
