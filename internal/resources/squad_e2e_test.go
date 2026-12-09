@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // squadConfig declares two agents and a squad led by leader, the other
@@ -47,42 +48,44 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("squad")
+	created := multicatest.NewState("created")
+	swapped := multicatest.NewState("swapped")
+	dropped := multicatest.NewState("dropped")
 	steps := []resource.TestStep{
-		{
-			Config: squadConfig(runtimeID, name, "one", true),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("handoff_mode"), knownvalue.StringExact("direct")),
-				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
-				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("role"), knownvalue.StringExact("reviewer")),
-			},
-		},
+		{Config: squadConfig(runtimeID, name, "one", true), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		{
 			// Swapping the leader: the old leader stays a member as configured.
-			Config: squadConfig(runtimeID, name, "two", true),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("leader_id"), "multica_agent.two", tfjsonpath.New("id"), compare.ValuesSame()),
-				statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("id"), "multica_agent.one", tfjsonpath.New("id"), compare.ValuesSame()),
-			},
+			Config:            squadConfig(runtimeID, name, "two", true),
+			ConfigStateChecks: []statecheck.StateCheck{swapped.Record()},
 		},
 		{ResourceName: "multica_squad.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_squad.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Dropping the member removes it from the squad.
 			Config:            squadConfig(runtimeID, name, "two", false),
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(0))},
+			ConfigStateChecks: []statecheck.StateCheck{dropped.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives a squad and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	// No destroy assertion: the API archives a squad and never deletes it.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("handoff_mode"), knownvalue.StringExact("direct")),
+		statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+		statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("role"), knownvalue.StringExact("reviewer")),
+	)
+	swapped.Check(t,
+		statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("leader_id"), "multica_agent.two", tfjsonpath.New("id"), compare.ValuesSame()),
+		statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("id"), "multica_agent.one", tfjsonpath.New("id"), compare.ValuesSame()),
+	)
+	dropped.Check(t, statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)))
 }
 
 // squadWithAvatar declares a squad led by a new agent, its avatar the
@@ -116,34 +119,35 @@ func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("squad-avatar")
+	set := multicatest.NewState("set")
+	changed := multicatest.NewState("changed")
+	unset := multicatest.NewState("unset")
 	steps := []resource.TestStep{
-		{
-			Config:            squadWithAvatar(runtimeID, name, blackPixelPNG),
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame())},
-		},
+		{Config: squadWithAvatar(runtimeID, name, blackPixelPNG), ConfigStateChecks: []statecheck.StateCheck{set.Record()}},
 		{
 			// New content uploads a new file and points the squad at it.
 			Config:            squadWithAvatar(runtimeID, name, whitePixelPNG),
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame())},
+			ConfigStateChecks: []statecheck.StateCheck{changed.Record()},
 		},
 		{
 			// Removing avatar_url stops managing it: it leaves state and the
 			// server keeps the picture.
 			Config:            squadWithAvatar(runtimeID, name, ""),
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("avatar_url"), knownvalue.Null())},
+			ConfigStateChecks: []statecheck.StateCheck{unset.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives a squad and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch,
-	// and a plan after each step that was not empty.
+	// No destroy assertion: the API archives a squad and never deletes it.
+	set.Check(t, statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()))
+	changed.Check(t, statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()))
+	unset.Check(t, statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("avatar_url"), knownvalue.Null()))
 }
 
 // TestAccSquad_HandoffModeOnMinimumServer_FailsPlan runs only against a
@@ -176,29 +180,28 @@ resource "multica_squad" "test" {
   handoff_mode = "leader"
 }
 `, runtimeID, name)
+	var failed multicatest.Errors
+	unset := multicatest.NewState("unset")
 	steps := []resource.TestStep{
-		{
-			Config:      withMode,
-			ExpectError: regexp.MustCompile(`handoff_mode needs Multica v0\.13\.0 or later`),
-		},
+		{Config: withMode},
 		{
 			// Unset, it reads back as leader, with no drift.
-			Config: squadWithAvatar(runtimeID, name, ""),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("handoff_mode"), knownvalue.StringExact("leader")),
-			},
+			Config:            squadWithAvatar(runtimeID, name, ""),
+			ConfigStateChecks: []statecheck.StateCheck{unset.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives a squad and an agent and never deletes them.
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the first plan failed and the second converged.
+	// No destroy assertion: the API archives a squad and an agent and never deletes them.
+	failed.Match(t, regexp.MustCompile(`handoff_mode needs Multica v0\.13\.0 or later`))
+	unset.Check(t, statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("handoff_mode"), knownvalue.StringExact("leader")))
 }
 
 func TestAccSquad_Query_ListsLiveAndOmitsArchived(t *testing.T) {
@@ -223,6 +226,7 @@ resource "multica_squad" "archived" {
 }
 `, runtimeID, name)
 	var keptID, archivedID string
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: kept + archived,
@@ -235,17 +239,17 @@ resource "multica_squad" "archived" {
 			// Destroying archived archives it on the server.
 			Config: kept,
 		},
-		queryFinds("multica_squad", idOf(&keptID), idOf(&archivedID)),
+		queryStep("multica_squad", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		TerraformVersionChecks: queryVersionChecks,
-		// No CheckDestroy: the API archives a squad and never deletes it.
+		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	// No destroy assertion: the API archives a squad and never deletes it.
+	listed.Check(t, expectFinds("multica_squad", idOf(&keptID), idOf(&archivedID))...)
 }

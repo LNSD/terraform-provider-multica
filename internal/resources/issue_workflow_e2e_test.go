@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // issueWorkflowConfig declares a workflow named name whose in_progress step
@@ -43,26 +44,15 @@ func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
 	name := testName("workflow")
+	created := multicatest.NewState("created")
+	updating := multicatest.NewPlan("updating")
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
+		{Config: issueWorkflowConfig(name, "Implement the issue."), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		{
-			Config: issueWorkflowConfig(name, "Implement the issue."),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
-				statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("steps").AtSliceIndex(2).AtMapKey("handler").AtMapKey("type"), knownvalue.StringExact("project_lead")),
-			},
-		},
-		{
-			Config: issueWorkflowConfig(name+"-renamed", "Implement and test the issue."),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_issue_workflow.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
-				statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("steps").AtSliceIndex(2).AtMapKey("instructions"), knownvalue.StringExact("Implement and test the issue.")),
-			},
+			Config:            issueWorkflowConfig(name+"-renamed", "Implement and test the issue."),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_issue_workflow.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_issue_workflow.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
@@ -71,18 +61,27 @@ func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkIssueWorkflowDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks, and the plan after
-	// each apply was empty.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("steps").AtSliceIndex(2).AtMapKey("handler").AtMapKey("type"), knownvalue.StringExact("project_lead")),
+	)
+	updating.Check(t, plancheck.ExpectResourceAction("multica_issue_workflow.test", plancheck.ResourceActionUpdate))
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
+		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("steps").AtSliceIndex(2).AtMapKey("instructions"), knownvalue.StringExact("Implement and test the issue.")),
+	)
+	assertDestroyed(t, updated, "multica_issue_workflow", getIssueWorkflow)
 }
 
 func TestAccIssueWorkflow_StepsOutOfOrder_FailsPlan(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
 			// Multica would add cancelled and put todo first.
@@ -96,24 +95,25 @@ resource "multica_issue_workflow" "test" {
   ]
 }
 `,
-			ExpectError: regexp.MustCompile(`Workflow steps not in Multica's order`),
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the plan failed.
+	// No destroy assertion: the plan fails, so the test creates nothing.
+	failed.Match(t, regexp.MustCompile(`Workflow steps not in Multica's order`))
 }
 
 func TestAccIssueWorkflow_ImportDefault_Refuses(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
 			Config: fmt.Sprintf(`
@@ -127,24 +127,25 @@ resource "multica_issue_workflow" "test" {
   steps = [{ status_key = "todo" }, { status_key = "done" }, { status_key = "cancelled" }]
 }
 `, defaultIssueWorkflowID(t)),
-			ExpectError: regexp.MustCompile(`Default workflow cannot be managed`),
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the import was refused.
+	// No destroy assertion: the plan fails, so the test creates nothing.
+	failed.Match(t, regexp.MustCompile(`Default workflow cannot be managed`))
 }
 
 func TestAccProject_WorkflowIDOfDefault_FailsPlan(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
 			Config: fmt.Sprintf(`
@@ -153,19 +154,19 @@ resource "multica_project" "test" {
   workflow_id = %q
 }
 `, testName("project-default-workflow"), defaultIssueWorkflowID(t)),
-			ExpectError: regexp.MustCompile(`Default workflow named by its ID`),
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the plan failed.
+	// No destroy assertion: the plan fails, so the test creates nothing.
+	failed.Match(t, regexp.MustCompile(`Default workflow named by its ID`))
 }
 
 func TestAccProject_WorkflowID_SwitchesAndReturnsToDefault(t *testing.T) {
@@ -180,41 +181,31 @@ resource "multica_project" "test" {
 }
 `, name, workflowID)
 	}
+	onDefault := multicatest.NewState("on default")
+	switched := multicatest.NewState("switched")
+	returned := multicatest.NewState("returned")
 	steps := []resource.TestStep{
-		{
-			Config: project(`""`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("workflow_id"), knownvalue.StringExact("")),
-			},
-		},
-		{
-			Config: project("multica_issue_workflow.test.id"),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.CompareValuePairs(
-					"multica_project.test", tfjsonpath.New("workflow_id"),
-					"multica_issue_workflow.test", tfjsonpath.New("id"),
-					compare.ValuesSame(),
-				),
-			},
-		},
-		{
-			Config: project(`""`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("workflow_id"), knownvalue.StringExact("")),
-			},
-		},
+		{Config: project(`""`), ConfigStateChecks: []statecheck.StateCheck{onDefault.Record()}},
+		{Config: project("multica_issue_workflow.test.id"), ConfigStateChecks: []statecheck.StateCheck{switched.Record()}},
+		{Config: project(`""`), ConfigStateChecks: []statecheck.StateCheck{returned.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             resource.ComposeAggregateTestCheckFunc(checkProjectDestroyed(t), checkIssueWorkflowDestroyed(t)),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks, and the plan after
-	// each apply was empty.
+	onDefault.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("workflow_id"), knownvalue.StringExact("")))
+	switched.Check(t, statecheck.CompareValuePairs(
+		"multica_project.test", tfjsonpath.New("workflow_id"),
+		"multica_issue_workflow.test", tfjsonpath.New("id"),
+		compare.ValuesSame(),
+	))
+	returned.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("workflow_id"), knownvalue.StringExact("")))
+	assertDestroyed(t, returned, "multica_project", getProject)
+	assertDestroyed(t, returned, "multica_issue_workflow", getIssueWorkflow)
 }
 
 func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
@@ -222,14 +213,17 @@ func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 	name := testName("workflow-query")
 	var id string
 	defaultID := ""
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: issueWorkflowConfig(name, "Implement the issue."),
 			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
-		queryFinds("multica_issue_workflow", idOf(&id), idOf(&defaultID)),
+		queryStep("multica_issue_workflow", listed),
 	}
 	if acceptanceRun() {
 		defaultID = defaultIssueWorkflowID(t)
@@ -239,12 +233,12 @@ func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkIssueWorkflowDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_issue_workflow", idOf(&id), idOf(&defaultID))...)
+	assertDestroyed(t, created, "multica_issue_workflow", getIssueWorkflow)
 }
 
 // defaultIssueWorkflowID returns the ID of the workspace's Default workflow.
@@ -267,14 +261,8 @@ func defaultIssueWorkflowID(t *testing.T) string {
 	return ""
 }
 
-// getIssueWorkflow is the lookup checkDestroyed runs for multica_issue_workflow.
+// getIssueWorkflow is the lookup assertDestroyed runs for multica_issue_workflow.
 func getIssueWorkflow(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.IssueWorkflows.Get(ctx, client.IssueWorkflowID(id))
 	return err
-}
-
-// checkIssueWorkflowDestroyed is the CheckDestroy of every multica_issue_workflow test.
-func checkIssueWorkflowDestroyed(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkDestroyed(t, "multica_issue_workflow", getIssueWorkflow)
 }

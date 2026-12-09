@@ -8,6 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func autopilotConfig(runtimeID, title, optional string) string {
@@ -29,6 +31,9 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	title := testName("autopilot")
+	created := multicatest.NewState("created")
+	unmanaged := multicatest.NewState("unmanaged")
+	cleared := multicatest.NewState("cleared")
 	steps := []resource.TestStep{
 		{
 			Config: autopilotConfig(runtimeID, title, `
@@ -37,23 +42,15 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
   execution_mode       = "run_only"
   issue_title_template = "Run {{date}}"
 `),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("paused")),
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("execution_mode"), knownvalue.StringExact("run_only")),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{ResourceName: "multica_autopilot.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_autopilot.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Removing the optional attributes leaves them unmanaged: the
 			// server keeps them.
-			Config: autopilotConfig(runtimeID, title, ""),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("paused")),
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("Run {{date}}")),
-			},
+			Config:            autopilotConfig(runtimeID, title, ""),
+			ConfigStateChecks: []statecheck.StateCheck{unmanaged.Record()},
 		},
 		{
 			// "" clears a text.
@@ -61,22 +58,32 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
   description          = ""
   issue_title_template = ""
 `),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("")),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{cleared.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an autopilot and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("paused")),
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("execution_mode"), knownvalue.StringExact("run_only")),
+	)
+	unmanaged.Check(t,
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("paused")),
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("Run {{date}}")),
+	)
+	cleared.Check(t,
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("")),
+	)
+	// No destroy assertion: the API archives an autopilot and never deletes it.
 }
 
 func TestAccAutopilot_Query_ListsLiveAndOmitsArchived(t *testing.T) {
@@ -101,6 +108,7 @@ resource "multica_autopilot" "archived" {
 }
 `, runtimeID, name)
 	var keptID, archivedID string
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: kept + archived,
@@ -113,17 +121,17 @@ resource "multica_autopilot" "archived" {
 			// Destroying archived archives it on the server.
 			Config: kept,
 		},
-		queryFinds("multica_autopilot", idOf(&keptID), idOf(&archivedID)),
+		queryStep("multica_autopilot", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		TerraformVersionChecks: queryVersionChecks,
-		// No CheckDestroy: the API archives an autopilot and never deletes it.
+		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_autopilot", idOf(&keptID), idOf(&archivedID))...)
+	// No destroy assertion: the API archives an autopilot and never deletes it.
 }

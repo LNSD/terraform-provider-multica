@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // skillID is the lower-case ID the fake server gives every skill, as
@@ -48,18 +50,19 @@ resource "multica_agent" "test" {
 func TestAgentCreate_WithSkillIDUpperCasedAtApply_WritesNoAgent(t *testing.T) {
 	//* Given
 	fake := newAgentAndSkillServer(t)
+	var failed multicatest.Errors
 	// The skill ID is unknown at plan, so only the apply can see its case.
-	config := agentWithSkillIDs(`[upper(multica_skill.example.id)]`)
+	steps := []resource.TestStep{{Config: agentWithSkillIDs(`[upper(multica_skill.example.id)]`)}}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config, ExpectError: regexp.MustCompile(`is not a lower-case UUID`)},
-		},
+		ErrorCheck:               failed.Record,
+		Steps:                    steps,
 	})
 
 	//* Then
+	failed.Match(t, regexp.MustCompile(`is not a lower-case UUID`))
 	if writes := fake.writes(); writes != 0 {
 		t.Errorf("agent writes = %d, want 0", writes)
 	}
@@ -68,24 +71,27 @@ func TestAgentCreate_WithSkillIDUpperCasedAtApply_WritesNoAgent(t *testing.T) {
 func TestAgentUpdate_WithSkillIDUpperCasedAtApply_WritesNothing(t *testing.T) {
 	//* Given
 	fake := newAgentAndSkillServer(t)
+	var failed multicatest.Errors
 	var writesBeforeUpdate int
 	steps := []resource.TestStep{
-		{Config: agentWithSkillIDs(`[]`), Check: fake.recordWrites(&writesBeforeUpdate)},
+		{Config: agentWithSkillIDs(`[]`)},
 		{
 			// Tainting the skill makes its ID unknown at plan again.
-			Taint:       []string{"multica_skill.example"},
-			Config:      agentWithSkillIDs(`[upper(multica_skill.example.id)]`),
-			ExpectError: regexp.MustCompile(`is not a lower-case UUID`),
+			PreConfig: fake.recordWrites(&writesBeforeUpdate),
+			Taint:     []string{"multica_skill.example"},
+			Config:    agentWithSkillIDs(`[upper(multica_skill.example.id)]`),
 		},
 	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
+	failed.Match(t, regexp.MustCompile(`is not a lower-case UUID`))
 	if writes := fake.writes(); writes != writesBeforeUpdate {
 		t.Errorf("agent writes during update = %d, want 0", writes-writesBeforeUpdate)
 	}
@@ -98,24 +104,35 @@ func TestAgentPlan_WithSkillIDsUnsetAndSkillBoundOutsideTerraform_PlansNoChange(
 resource "multica_agent" "test" {
   name       = "a"
   runtime_id = "r0000000-0000-4000-8000-000000000001"
-	//* Then
-	// The framework fails a PlanOnly step whose plan is not empty.
 }
 `
+	replanned := multicatest.NewPlan("replanned")
+	steps := []resource.TestStep{
+		{Config: unset},
+		{
+			// A skill bound in the UI after the agent was created.
+			PreConfig: fake.bindSkill(skillID),
+			Config:    unset,
+			PlanOnly:  true,
+			// A PlanOnly step skips PreApply; its plan is checked here.
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPreRefresh: []plancheck.PlanCheck{replanned.Record()}},
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: unset},
-			{
-				// A skill bound in the UI after the agent was created.
-				PreConfig: func() {
-					fake.setAgentField("skills", []any{map[string]any{"id": skillID, "name": "s"}})
-				},
-				Config:   unset,
-				PlanOnly: true,
-			},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	replanned.Check(t, plancheck.ExpectEmptyPlan())
+}
+
+// bindSkill returns a PreConfig that binds the skill id to the agent on the
+// server, as the UI does.
+func (f *agentServer) bindSkill(id string) func() {
+	return func() {
+		f.setAgentField("skills", []any{map[string]any{"id": id, "name": "s"}})
+	}
 }

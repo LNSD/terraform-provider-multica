@@ -7,9 +7,12 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func issueViewConfig(name, scopeVariant, status string) string {
@@ -44,15 +47,19 @@ func expectIssueView(name, variant, status string) func(multicacli.IssueView) []
 func TestIssueView_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	final := multicatest.NewState("updated")
+	updating := multicatest.NewPlan("updating")
+	created := testlib.NewSnapshot[multicacli.IssueView]("created")
+	updated := testlib.NewSnapshot[multicacli.IssueView]("updated")
 	steps := []resource.TestStep{
 		{
-			Config: issueViewConfig("e2e-view", `"agents"`, "todo"),
-			Check:  testlib.CheckServerState("multica_issue_view.test", cli.IssueViewGet, expectIssueView("e2e-view", "agents", "todo")),
+			Config:            issueViewConfig("e2e-view", `"agents"`, "todo"),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record("multica_issue_view.test", cli.IssueViewGet)},
 		},
 		{
-			Config:           issueViewConfig("e2e-view-renamed", "null", "done"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_issue_view.test"),
-			Check:            testlib.CheckServerState("multica_issue_view.test", cli.IssueViewGet, expectIssueView("e2e-view-renamed", "", "done")),
+			Config:            issueViewConfig("e2e-view-renamed", "null", "done"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record("multica_issue_view.test", cli.IssueViewGet), final.Record()},
 		},
 	}
 
@@ -60,10 +67,11 @@ func TestIssueView_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_issue_view", cli.IssueViewGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	created.Check(t, expectIssueView("e2e-view", "agents", "todo"))
+	updating.Check(t, expectUpdateInPlace("multica_issue_view.test")...)
+	updated.Check(t, expectIssueView("e2e-view-renamed", "", "done"))
+	testlib.AssertDestroyed(t, final, "multica_issue_view", cli.IssueViewGet)
 }

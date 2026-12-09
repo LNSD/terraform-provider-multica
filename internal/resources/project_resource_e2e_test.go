@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAccProjectResource_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
@@ -30,30 +31,24 @@ resource "multica_project_resource" "test" {
 }
 `, title, ref, extra)
 	}
+	created := multicatest.NewState("created")
+	labelled := multicatest.NewState("labelled")
+	unlabelled := multicatest.NewState("unlabelled")
 	steps := []resource.TestStep{
 		{
-			Config: config(`{ url = "https://github.com/LNSD/terraform-provider-multica" }`, ""),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("position"), knownvalue.Int64Exact(0)),
-				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.Null()),
-			},
+			Config:            config(`{ url = "https://github.com/LNSD/terraform-provider-multica" }`, ""),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{
 			Config: config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `
   label    = "infra"
   position = 3`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.StringExact("infra")),
-				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("position"), knownvalue.Int64Exact(3)),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{labelled.Record()},
 		},
 		{
 			// Removing the label clears it on the server.
-			Config: config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 3`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.Null()),
-			},
+			Config:            config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 3`),
+			ConfigStateChecks: []statecheck.StateCheck{unlabelled.Record()},
 		},
 		{
 			ResourceName:      "multica_project_resource.test",
@@ -67,15 +62,24 @@ resource "multica_project_resource" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkProjectResourceDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("position"), knownvalue.Int64Exact(0)),
+		statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.Null()),
+	)
+	labelled.Check(t,
+		statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.StringExact("infra")),
+		statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("position"), knownvalue.Int64Exact(3)),
+	)
+	unlabelled.Check(t, statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.Null()))
+	assertDestroyed(t, unlabelled, "multica_project_resource", getProjectResource)
 }
 
-// getProjectResource is the lookup checkDestroyed runs for
+// getProjectResource is the lookup assertDestroyed runs for
 // multica_project_resource.
 func getProjectResource(ctx context.Context, c *client.Client, id string) error {
 	projects, err := c.Projects.List(ctx)
@@ -94,10 +98,4 @@ func getProjectResource(ctx context.Context, c *client.Client, id string) error 
 		}
 	}
 	return &client.APIError{StatusCode: 404}
-}
-
-// checkProjectResourceDestroyed is the CheckDestroy of every multica_project_resource test.
-func checkProjectResourceDestroyed(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkDestroyed(t, "multica_project_resource", getProjectResource)
 }

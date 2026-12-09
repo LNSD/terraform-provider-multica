@@ -3,15 +3,16 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // skillNameOnlyConfig declares a skill that sets only its name and content,
@@ -26,14 +27,13 @@ resource "multica_skill" "test" {
 }
 
 // editSkillInMultica changes, through the CLI, the description the
-// configuration leaves unset, as a user would in the UI.
-func editSkillInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_skill.test")
-		if err != nil {
-			return err
+// configuration leaves unset on the object *id, as a user would in the UI.
+func editSkillInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		if err := cli.SkillUpdate(t.Context(), *id, "--description", "set in the UI"); err != nil {
+			t.Fatalf("editing multica_skill.test in Multica: %v", err)
 		}
-		return cli.SkillUpdate(context.Background(), id, "--description", "set in the UI")
 	}
 }
 
@@ -49,17 +49,22 @@ func expectSkillEditsKept(skill multicacli.Skill) []testlib.Field {
 func TestSkill_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var id string
+	final := multicatest.NewState("renamed")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.Skill]("renamed")
 	steps := []resource.TestStep{
 		{
-			Config: skillNameOnlyConfig("e2e-unmanaged-skill"),
-			Check:  editSkillInMultica(cli),
+			Config:            skillNameOnlyConfig("e2e-unmanaged-skill"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_skill.test", &id)},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config:           skillNameOnlyConfig("e2e-unmanaged-skill-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_skill.test"),
-			Check:            testlib.CheckServerState("multica_skill.test", cli.SkillGet, expectSkillEditsKept),
+			PreConfig:         editSkillInMultica(t, cli, &id),
+			Config:            skillNameOnlyConfig("e2e-unmanaged-skill-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_skill.test", cli.SkillGet), final.Record()},
 		},
 	}
 
@@ -67,10 +72,10 @@ func TestSkill_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_skill", cli.SkillGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	renaming.Check(t, expectUpdateInPlace("multica_skill.test")...)
+	renamed.Check(t, expectSkillEditsKept)
+	testlib.AssertDestroyed(t, final, "multica_skill", cli.SkillGet)
 }

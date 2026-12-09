@@ -8,11 +8,13 @@ import (
 	"slices"
 	"testing"
 
+	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // skillLabelParents is a skill and a skill label, not attached.
@@ -40,52 +42,61 @@ resource "multica_skill_label" "test" {
 func TestSkillLabel_AttachDetach_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	attached := testlib.NewSnapshot[skillLabels]("attached")
+	detached := testlib.NewSnapshot[skillLabels]("detached")
 	steps := []resource.TestStep{
 		{
-			Config: skillLabelConfig,
-			Check:  checkSkillLabel(cli, true),
+			Config:            skillLabelConfig,
+			ConfigStateChecks: []statecheck.StateCheck{attached.RecordFunc(readSkillLabels(cli))},
 		},
 		{
 			// Removing only the attachment detaches the label from the skill.
-			Config: skillLabelParents,
-			Check:  checkSkillLabel(cli, false),
+			Config:            skillLabelParents,
+			ConfigStateChecks: []statecheck.StateCheck{detached.RecordFunc(readSkillLabels(cli))},
 		},
 	}
 
 	//* When
-	// No CheckDestroy: the last step already checks that removing the
-	// attachment detaches the label, and destroy deletes the skill with it.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// No destroy assertion: the detached step already checks that removing
+	// the attachment detaches the label, and destroy deletes the skill with it.
+	attached.Check(t, expectSkillLabel(true))
+	detached.Check(t, expectSkillLabel(false))
 }
 
-// checkSkillLabel returns a check that polls until the CLI lists
-// multica_label.test on multica_skill.test exactly when want is true.
-func checkSkillLabel(cli *multicacli.CLI, want bool) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		skillID, err := testlib.ResourceID(state, "multica_skill.test")
+// skillLabels is multica_label.test and the labels the CLI lists on
+// multica_skill.test.
+type skillLabels struct {
+	labelID string
+	labels  []multicacli.Label
+}
+
+// readSkillLabels reads, through the CLI, the labels on multica_skill.test.
+func readSkillLabels(cli *multicacli.CLI) func(context.Context, *tfjson.State) (skillLabels, error) {
+	return func(ctx context.Context, state *tfjson.State) (skillLabels, error) {
+		skillID, err := multicatest.StateID(state, "multica_skill.test")
 		if err != nil {
-			return err
+			return skillLabels{}, err
 		}
-		labelID, err := testlib.ResourceID(state, "multica_label.test")
+		labelID, err := multicatest.StateID(state, "multica_label.test")
 		if err != nil {
-			return err
+			return skillLabels{}, err
 		}
-		return testlib.Eventually(func(ctx context.Context) error {
-			labels, err := cli.SkillLabelList(ctx, skillID)
-			if err != nil {
-				return err
-			}
-			attached := slices.ContainsFunc(labels, func(label multicacli.Label) bool { return label.ID == labelID })
-			if attached != want {
-				return fmt.Errorf("label %s on skill %s: attached = %t, want %t", labelID, skillID, attached, want)
-			}
-			return nil
-		})
+		labels, err := cli.SkillLabelList(ctx, skillID)
+		return skillLabels{labelID: labelID, labels: labels}, err
+	}
+}
+
+// expectSkillLabel expects multica_label.test on the skill exactly when
+// want is true.
+func expectSkillLabel(want bool) func(skillLabels) []testlib.Field {
+	return func(got skillLabels) []testlib.Field {
+		attached := slices.ContainsFunc(got.labels, func(label multicacli.Label) bool { return label.ID == got.labelID })
+		return []testlib.Field{{Name: "label " + got.labelID + " attached", Got: fmt.Sprint(attached), Want: fmt.Sprint(want)}}
 	}
 }

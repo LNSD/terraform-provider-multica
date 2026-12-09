@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // The variables that name the server, token and workspace the acceptance
@@ -95,58 +96,30 @@ func importID(address string, attributes ...string) resource.ImportStateIdFunc {
 	}
 }
 
-// checkDestroyed is a CheckDestroy that fails while get still finds a
-// resource of resourceType from the final state. It fails too when the state
-// holds no such resource, so a misspelt type cannot pass unchecked.
-func checkDestroyed(t *testing.T, resourceType string, get func(context.Context, *client.Client, string) error) resource.TestCheckFunc {
+// assertDestroyed fails t while get still finds a resource of resourceType
+// from the final state, which resource.Test has destroyed before it
+// returns. It fails too when the state holds no such resource, so a
+// misspelt type cannot pass unchecked.
+func assertDestroyed(t *testing.T, final *multicatest.State, resourceType string, get func(context.Context, *client.Client, string) error) {
 	t.Helper()
-	return func(s *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
+	multicaClient := requireAcceptanceClient(t)
+	for _, id := range final.IDs(t, resourceType) {
+		if err := get(t.Context(), multicaClient, id); !client.IsNotFound(err) {
+			t.Errorf("%s %s after destroy: err = %v, want 404", resourceType, id, err)
 		}
-		checked := 0
-		for _, rs := range s.RootModule().Resources {
-			if rs.Type != resourceType {
-				continue
-			}
-			checked++
-			if err := get(t.Context(), multicaClient, rs.Primary.ID); !client.IsNotFound(err) {
-				return fmt.Errorf("%s %s after destroy: err = %v, want 404", resourceType, rs.Primary.ID, err) //nolint:errorlint // err may be nil, and the message only reports it
-			}
-		}
-		if checked == 0 {
-			return fmt.Errorf("no %s in the final state to check", resourceType)
-		}
-		return nil
 	}
 }
 
-// checkLeftInPlace is a CheckDestroy for a resource whose destroy only
-// forgets the object: it fails unless get still finds every resource of
-// resourceType from the final state. It fails too when the state holds no
-// such resource, so a misspelt type cannot pass unchecked.
-func checkLeftInPlace(t *testing.T, resourceType string, get func(context.Context, *client.Client, string) error) resource.TestCheckFunc {
+// assertLeftInPlace is assertDestroyed for a resource whose destroy only
+// forgets the object: it fails t unless get still finds every resource of
+// resourceType from the final state.
+func assertLeftInPlace(t *testing.T, final *multicatest.State, resourceType string, get func(context.Context, *client.Client, string) error) {
 	t.Helper()
-	return func(s *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
+	multicaClient := requireAcceptanceClient(t)
+	for _, id := range final.IDs(t, resourceType) {
+		if err := get(t.Context(), multicaClient, id); err != nil {
+			t.Errorf("%s %s after destroy: %v, want it left in place", resourceType, id, err)
 		}
-		checked := 0
-		for _, rs := range s.RootModule().Resources {
-			if rs.Type != resourceType {
-				continue
-			}
-			checked++
-			if err := get(t.Context(), multicaClient, rs.Primary.ID); err != nil {
-				return fmt.Errorf("%s %s after destroy: %w, want it left in place", resourceType, rs.Primary.ID, err)
-			}
-		}
-		if checked == 0 {
-			return fmt.Errorf("no %s in the final state to check", resourceType)
-		}
-		return nil
 	}
 }
 
@@ -211,18 +184,24 @@ list %q "test" {
 `, listType, includeResource)
 }
 
-// queryFinds is a query step that runs the list block for listType and
-// expects the found identity among its results, and none of the hidden ones.
-func queryFinds(listType string, found map[string]knownvalue.Check, hidden ...map[string]knownvalue.Check) resource.TestStep {
+// queryStep is a query step that runs the list block for listType, without
+// the resources' state, and records its results into listed.
+func queryStep(listType string, listed *multicatest.Query) resource.TestStep {
+	return resource.TestStep{
+		Query:             true,
+		Config:            queryConfig(listType, false),
+		QueryResultChecks: []querycheck.QueryResultCheck{listed.Record()},
+	}
+}
+
+// expectFinds expects the found identity among the results of the list
+// block for listType, and none of the hidden ones.
+func expectFinds(listType string, found map[string]knownvalue.Check, hidden ...map[string]knownvalue.Check) []querycheck.QueryResultCheck {
 	checks := []querycheck.QueryResultCheck{querycheck.ExpectIdentity(listType+".test", found)}
 	for _, identity := range hidden {
 		checks = append(checks, querycheck.ExpectNoIdentity(listType+".test", identity))
 	}
-	return resource.TestStep{
-		Query:             true,
-		Config:            queryConfig(listType, false),
-		QueryResultChecks: checks,
-	}
+	return checks
 }
 
 // idOf is the identity of an object whose ID an earlier step captured.

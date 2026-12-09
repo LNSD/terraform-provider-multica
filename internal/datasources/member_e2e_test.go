@@ -11,6 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // envMemberEmail names the email of the user who owns the acceptance
@@ -38,18 +40,24 @@ data "multica_member" "test" {
 }
 `, strings.ToUpper(email))
 
-	checks := []statecheck.StateCheck{
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("id"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("user_id"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("email"), knownvalue.StringExact(email)),
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("role"), knownvalue.StringExact("owner")),
-	}
-
-	//* When
-	applyAndCheck(t, config, checks)
-
-	//* Then
-	// applyAndCheck has failed t unless every check held.
+	)
 }
 
 func TestAccMember_UnknownEmail_Fails(t *testing.T) {
@@ -60,19 +68,21 @@ data "multica_member" "test" {
 }
 `
 
+	var failed multicatest.Errors
 	steps := []resource.TestStep{
-		{Config: config, ExpectError: regexp.MustCompile("No member found")},
+		{Config: config},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: a data source creates nothing.
+		ErrorCheck:               failed.Record,
 		ProtoV6ProviderFactories: providerFactories(),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t unless the plan failed with that error.
+	// No destroy assertion: a data source creates nothing.
+	failed.Match(t, regexp.MustCompile("No member found"))
 }
 
 func TestAccMembers_NoFilter_ListsTheOwner(t *testing.T) {
@@ -82,16 +92,22 @@ func TestAccMembers_NoFilter_ListsTheOwner(t *testing.T) {
 data "multica_members" "test" {}
 `
 
-	checks := []statecheck.StateCheck{
-		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
-		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
-	}
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
-	applyAndCheck(t, config, checks)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
 
 	//* Then
-	// applyAndCheck has failed t unless every check held.
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
+		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
+	)
 }
 
 func TestAccMembers_RoleFilter_KeepsOnlyThatRole(t *testing.T) {
@@ -107,15 +123,21 @@ data "multica_members" "admins" {
 }
 `
 
-	checks := []statecheck.StateCheck{
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
+
+	//* Then
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
 		statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
 		statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
 		statecheck.ExpectKnownValue("data.multica_members.admins", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)),
-	}
-
-	//* When
-	applyAndCheck(t, config, checks)
-
-	//* Then
-	// applyAndCheck has failed t unless every check held.
+	)
 }

@@ -1,7 +1,6 @@
 package resources_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -10,10 +9,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func reposConfig(description string) string {
@@ -31,19 +30,11 @@ resource "multica_repos" "test" {
 // a disposable workspace.
 func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
+	created := multicatest.NewState("created")
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
-		{
-			Config: reposConfig("first"),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
-				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
-				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("description"), knownvalue.StringExact("")),
-			},
-		},
-		{
-			Config:            reposConfig("second"),
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("description"), knownvalue.StringExact("second"))},
-		},
+		{Config: reposConfig("first"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
+		{Config: reposConfig("second"), ConfigStateChecks: []statecheck.StateCheck{updated.Record()}},
 		{ResourceName: "multica_repos.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_repos.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
@@ -51,12 +42,17 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkWorkspaceReposCleared,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
+		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("description"), knownvalue.StringExact("")),
+	)
+	updated.Check(t, statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("description"), knownvalue.StringExact("second")))
+	assertWorkspaceReposCleared(t)
 }
 
 // setWorkspaceRepos registers repos with the test workspace outside
@@ -92,49 +88,50 @@ func TestAccRepos_CreateOverExistingRepos_RefusesThenImportKeepsThem(t *testing.
 	existingURL := "https://example.com/tf-acc/existing.git"
 	addedURL := "https://example.com/tf-acc/added.git"
 	existing := []client.WorkspaceRepo{{URL: existingURL}}
+	var failed multicatest.Errors
+	imported := multicatest.NewState("imported")
 	steps := []resource.TestStep{
 		{
-			PreConfig:   func() { setWorkspaceRepos(t, existing) },
-			Config:      reposConfig("first"),
-			ExpectError: regexp.MustCompile(`terraform import multica_repos\.<name>`),
+			PreConfig: func() { setWorkspaceRepos(t, existing) },
+			Config:    reposConfig("first"),
 		},
-		// An import block, not an ImportState step: after an ExpectError step
-		// the ImportState step fails in the harness with an inconsistent
+		// An import block, not an ImportState step: after a failed step the
+		// ImportState step fails in the harness with an inconsistent
 		// dependency lock file.
 		{
-			Config: reposImportExistingConfig(os.Getenv(envWorkspace), existingURL, addedURL),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
-				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("url"), knownvalue.StringExact(existingURL)),
-				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("url"), knownvalue.StringExact(addedURL)),
-			},
+			Config:            reposImportExistingConfig(os.Getenv(envWorkspace), existingURL, addedURL),
+			ConfigStateChecks: []statecheck.StateCheck{imported.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkWorkspaceReposCleared,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	failed.Match(t, regexp.MustCompile(`terraform import multica_repos\.<name>`))
+	imported.Check(t,
+		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
+		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("url"), knownvalue.StringExact(existingURL)),
+		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("url"), knownvalue.StringExact(addedURL)),
+	)
+	assertWorkspaceReposCleared(t)
 }
 
-// checkWorkspaceReposCleared fails unless the workspace has no repositories,
-// which is what destroying multica_repos leaves.
-func checkWorkspaceReposCleared(_ *terraform.State) error {
-	multicaClient, err := acceptanceClient()
+// assertWorkspaceReposCleared fails t unless the workspace has no
+// repositories, which is what destroying multica_repos leaves.
+func assertWorkspaceReposCleared(t *testing.T) {
+	t.Helper()
+	multicaClient := requireAcceptanceClient(t)
+	workspace, err := multicaClient.Workspaces.Get(t.Context(), multicaClient.WorkspaceID())
 	if err != nil {
-		return err
-	}
-	workspace, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
-	if err != nil {
-		return err
+		t.Errorf("reading the workspace after destroy: %v", err)
+		return
 	}
 	if len(workspace.Repos) != 0 {
-		return fmt.Errorf("workspace repos after destroy = %d, want 0", len(workspace.Repos))
+		t.Errorf("workspace repos after destroy = %d, want 0", len(workspace.Repos))
 	}
-	return nil
 }

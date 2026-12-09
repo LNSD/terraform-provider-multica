@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // envMemberEmail names the email of the user who owns the acceptance
@@ -63,56 +64,51 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 	config := func(permission string) string {
 		return agentPermissionConfig(runtimeID, name, email, "permission", permission)
 	}
+	private := multicatest.NewState("private")
+	workspace := multicatest.NewState("workspace")
+	member := multicatest.NewState("member")
+	privateAgain := multicatest.NewState("private again")
 	steps := []resource.TestStep{
-		{
-			Config: config(privatePermission),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-			},
-		},
+		{Config: config(privatePermission), ConfigStateChecks: []statecheck.StateCheck{private.Record()}},
 		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
-		{
-			Config: config(workspacePermission),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("workspace")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), knownvalue.Null()),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
-			},
-		},
+		{Config: config(workspacePermission), ConfigStateChecks: []statecheck.StateCheck{workspace.Record()}},
 		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
-		{
-			Config: config(memberPermission),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
-				statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-			},
-		},
+		{Config: config(memberPermission), ConfigStateChecks: []statecheck.StateCheck{member.Record()}},
 		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
-		{
-			Config: config(privatePermission),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
-			},
-		},
+		{Config: config(privatePermission), ConfigStateChecks: []statecheck.StateCheck{privateAgain.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	private.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+	)
+	workspace.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("workspace")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), knownvalue.Null()),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+	)
+	member.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
+		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+	)
+	privateAgain.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
+	)
+	// No destroy assertion: the API archives an agent and never deletes it.
 }
 
 func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *testing.T) {
@@ -121,6 +117,9 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 	email := requireMemberEmail(t)
 	name := testName("agent-allow-list")
 	var agentID, ownerID string
+	edited := multicatest.NewState("edited outside")
+	settingVisibility := multicatest.NewPlan("setting visibility")
+	visibilitySet := multicatest.NewState("visibility set")
 	steps := []resource.TestStep{
 		{
 			Config: agentPermissionConfig(runtimeID, name, email, "first", ""),
@@ -131,43 +130,41 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 		},
 		{
 			// A member allow-list set in the UI, then an unrelated change.
-			PreConfig: func() { setAgentPermission(t, agentID, ownerID) },
-			Config:    agentPermissionConfig(runtimeID, name, email, "second", ""),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("description"), knownvalue.StringExact("second")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
-				statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
-			},
+			PreConfig:         func() { setAgentPermission(t, agentID, ownerID) },
+			Config:            agentPermissionConfig(runtimeID, name, email, "second", ""),
+			ConfigStateChecks: []statecheck.StateCheck{edited.Record()},
 		},
 		{
 			// The allow-list reads back as visibility "private", yet setting
 			// visibility "private" must plan the change that replaces it. The
 			// deprecated attribute still applies.
-			Config: agentPermissionConfig(runtimeID, name, email, "second", `visibility = "private"`),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_agent.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
-			},
+			Config:            agentPermissionConfig(runtimeID, name, email, "second", `visibility = "private"`),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{settingVisibility.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{visibilitySet.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	edited.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("description"), knownvalue.StringExact("second")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
+		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
+	)
+	settingVisibility.Check(t, plancheck.ExpectResourceAction("multica_agent.test", plancheck.ResourceActionUpdate))
+	visibilitySet.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
+	)
+	// No destroy assertion: the API archives an agent and never deletes it.
 }
 
 // setAgentPermission lets only the given member invoke the agent, set

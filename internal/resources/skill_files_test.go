@@ -9,6 +9,12 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 const fakeSkillID = "s0000000-0000-4000-8000-000000000001"
@@ -99,32 +105,14 @@ resource "multica_skill" "test" {
 func TestSkillPlan_WithFilesUnsetAndFileAddedOutsideTerraform_PlansNoChange(t *testing.T) {
 	//* Given
 	fake := newSkillServer(t)
-
-	//* When
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: skillWithFiles("a", "")},
-			{
-				PreConfig: fake.addFile("ui.md", "from the UI"),
-				Config:    skillWithFiles("a", ""),
-				PlanOnly:  true,
-			},
-		},
-	})
-	//* Then
-	// The framework fails a PlanOnly step whose plan is not empty.
-}
-
-func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {
-	//* Given
-	fake := newSkillServer(t)
+	planned := multicatest.NewPlan("planned")
 	steps := []resource.TestStep{
 		{Config: skillWithFiles("a", "")},
 		{
-			PreConfig: fake.addFile("ui.md", "from the UI"),
-			Config:    skillWithFiles("b", ""),
-			Check:     resource.TestCheckResourceAttr("multica_skill.test", "files.ui.md", "from the UI"),
+			PreConfig:        fake.addFile("ui.md", "from the UI"),
+			Config:           skillWithFiles("a", ""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{planned.Record()}},
 		},
 	}
 
@@ -135,6 +123,30 @@ func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {
 	})
 
 	//* Then
+	planned.Check(t, plancheck.ExpectEmptyPlan())
+}
+
+func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {
+	//* Given
+	fake := newSkillServer(t)
+	updated := multicatest.NewState("updated")
+	steps := []resource.TestStep{
+		{Config: skillWithFiles("a", "")},
+		{
+			PreConfig:         fake.addFile("ui.md", "from the UI"),
+			Config:            skillWithFiles("b", ""),
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
+		},
+	}
+
+	//* When
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	updated.Check(t, statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files").AtMapKey("ui.md"), knownvalue.StringExact("from the UI")))
 	if files, sent := fake.lastUpdateField("files"); sent {
 		t.Errorf("update sent files: %v", files)
 	}
@@ -143,12 +155,13 @@ func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {
 func TestSkillUpdate_WithEmptyFiles_DeletesFileAddedOutsideTerraform(t *testing.T) {
 	//* Given
 	fake := newSkillServer(t)
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{Config: skillWithFiles("a", "  files = {}")},
 		{
-			PreConfig: fake.addFile("ui.md", "from the UI"),
-			Config:    skillWithFiles("a", "  files = {}"),
-			Check:     resource.TestCheckResourceAttr("multica_skill.test", "files.%", "0"),
+			PreConfig:         fake.addFile("ui.md", "from the UI"),
+			Config:            skillWithFiles("a", "  files = {}"),
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 	}
 
@@ -159,6 +172,7 @@ func TestSkillUpdate_WithEmptyFiles_DeletesFileAddedOutsideTerraform(t *testing.
 	})
 
 	//* Then
+	updated.Check(t, statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files"), knownvalue.MapSizeExact(0)))
 	if files := fake.files(); len(files) != 0 {
 		t.Errorf("server still has files: %v", files)
 	}
@@ -172,12 +186,10 @@ func TestSkillUpdate_RemovingSourceDirWithFilesUnset_KeepsFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	withDir := skillWithFiles("a", `  source_dir = "`+filepath.ToSlash(dir)+`"`)
+	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{Config: withDir},
-		{
-			Config: skillWithFiles("a", ""),
-			Check:  resource.TestCheckResourceAttr("multica_skill.test", "files.run.sh", "echo"),
-		},
+		{Config: skillWithFiles("a", ""), ConfigStateChecks: []statecheck.StateCheck{updated.Record()}},
 	}
 
 	//* When
@@ -187,5 +199,5 @@ func TestSkillUpdate_RemovingSourceDirWithFilesUnset_KeepsFiles(t *testing.T) {
 	})
 
 	//* Then
-	// resource.UnitTest has failed t unless the files stayed in state.
+	updated.Check(t, statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files").AtMapKey("run.sh"), knownvalue.StringExact("echo")))
 }

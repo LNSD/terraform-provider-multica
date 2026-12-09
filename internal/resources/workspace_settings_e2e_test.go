@@ -7,14 +7,15 @@ import (
 	"os"
 	"testing"
 
+	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // seededSettings holds keys the resource does not manage: one it does not
@@ -49,17 +50,9 @@ func setWorkspaceSettingsDocument(t *testing.T, settings client.WorkspaceSetting
 	}
 }
 
-// workspaceStored fails unless the workspace holds issuePrefix and the
+// workspaceStored fails unless workspace holds issuePrefix and its
 // settings document holds every key in want, byte for byte as JSON values.
-func workspaceStored(ctx context.Context, issuePrefix string, want client.WorkspaceSettings) error {
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		return err
-	}
-	workspace, err := multicaClient.Workspaces.Get(ctx, multicaClient.WorkspaceID())
-	if err != nil {
-		return err
-	}
+func workspaceStored(workspace *client.Workspace, issuePrefix string, want client.WorkspaceSettings) error {
 	if workspace.IssuePrefix != issuePrefix {
 		return fmt.Errorf("issue prefix is %q, want %q", workspace.IssuePrefix, issuePrefix)
 	}
@@ -71,16 +64,31 @@ func workspaceStored(ctx context.Context, issuePrefix string, want client.Worksp
 	return nil
 }
 
-// expectWorkspaceStored is a statecheck.StateCheck that runs workspaceStored
-// after a step.
-type expectWorkspaceStored struct {
-	issuePrefix string
-	want        client.WorkspaceSettings
+// getWorkspace reads the acceptance workspace from Multica.
+func getWorkspace(ctx context.Context) (*client.Workspace, error) {
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		return nil, err
+	}
+	return multicaClient.Workspaces.Get(ctx, multicaClient.WorkspaceID())
 }
 
-// CheckState reads the workspace from Multica.
-func (e expectWorkspaceStored) CheckState(ctx context.Context, _ statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
-	resp.Error = workspaceStored(ctx, e.issuePrefix, e.want)
+// readWorkspace is getWorkspace as a multicatest.Snapshot read.
+func readWorkspace(ctx context.Context, _ *tfjson.State) (*client.Workspace, error) {
+	return getWorkspace(ctx)
+}
+
+// assertWorkspaceStored fails t unless the recorded workspace passes
+// workspaceStored.
+func assertWorkspaceStored(t *testing.T, recorded *multicatest.Snapshot[*client.Workspace], issuePrefix string, want client.WorkspaceSettings) {
+	t.Helper()
+	workspace, ok := recorded.Object(t)
+	if !ok {
+		return
+	}
+	if err := workspaceStored(workspace, issuePrefix, want); err != nil {
+		t.Errorf("%s: %v", recorded.Step(), err)
+	}
 }
 
 func jsonEqual(a, b json.RawMessage) bool {
@@ -127,15 +135,20 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	// A heredoc or file() ends in a newline, and CRLF must survive too.
 	agentContext := "Answer in English.\r\nKeep PRs small.\n"
 	resourceName := "multica_workspace_settings.test"
+	emptied := multicatest.NewState("settings emptied")
+	oneSet := multicatest.NewState("one setting set")
+	oneSetStored := multicatest.NewSnapshot[*client.Workspace]("one setting set")
+	oneSetAgain := multicatest.NewPlan("one setting set again")
+	allSet := multicatest.NewState("every setting set")
+	allSetStored := multicatest.NewSnapshot[*client.Workspace]("every setting set")
+	allSetAgain := multicatest.NewPlan("every setting set again")
+	restoredStored := multicatest.NewSnapshot[*client.Workspace]("prefix restored")
 	steps := []resource.TestStep{
 		// An empty settings document: both imports plan no change.
 		{
-			PreConfig: func() { setWorkspaceSettingsDocument(t, client.WorkspaceSettings{}) },
-			Config:    `resource "multica_workspace_settings" "test" {}`,
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("co_authored_by_enabled"), knownvalue.Bool(true)),
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
-			},
+			PreConfig:         func() { setWorkspaceSettingsDocument(t, client.WorkspaceSettings{}) },
+			Config:            `resource "multica_workspace_settings" "test" {}`,
+			ConfigStateChecks: []statecheck.StateCheck{emptied.Record()},
 		},
 		{ResourceName: resourceName, ImportState: true, ImportStateVerify: true},
 		{ResourceName: resourceName, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
@@ -145,42 +158,22 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 			Config: `resource "multica_workspace_settings" "test" {
   github_pr_sidebar_enabled = false
 }`,
-			ConfigStateChecks: []statecheck.StateCheck{
-				expectWorkspaceStored{original.IssuePrefix, client.WorkspaceSettings{
-					"tf_acc_unknown":            seededSettings["tf_acc_unknown"],
-					"system_wakeup_child_done":  seededSettings["system_wakeup_child_done"],
-					"github_pr_sidebar_enabled": json.RawMessage(`false`),
-				}},
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("name"), knownvalue.StringExact(original.Name)),
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_enabled"), knownvalue.Bool(true)),
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{oneSet.Record(), oneSetStored.Record(readWorkspace)},
 		},
 		{
 			// A second apply plans nothing, so it sends no request.
 			Config: `resource "multica_workspace_settings" "test" {
   github_pr_sidebar_enabled = false
 }`,
-			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{oneSetAgain.Record()}},
 		},
 		{
-			Config: workspaceSettingsFullConfig("TFACC", agentContext),
-			ConfigStateChecks: []statecheck.StateCheck{
-				expectWorkspaceStored{"TFACC", client.WorkspaceSettings{
-					"tf_acc_unknown":  seededSettings["tf_acc_unknown"],
-					"github_enabled":  json.RawMessage(`false`),
-					"pr_merge_status": json.RawMessage(`"none"`),
-				}},
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("description"), knownvalue.StringExact("")),
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("context"), knownvalue.StringExact(agentContext)),
-				// The master switch off does not hide the stored sidebar value.
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_pr_sidebar_enabled"), knownvalue.Bool(true)),
-			},
+			Config:            workspaceSettingsFullConfig("TFACC", agentContext),
+			ConfigStateChecks: []statecheck.StateCheck{allSet.Record(), allSetStored.Record(readWorkspace)},
 		},
 		{
 			Config:           workspaceSettingsFullConfig("TFACC", agentContext),
-			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{allSetAgain.Record()}},
 		},
 		// Every managed key is set: both imports plan no change.
 		{ResourceName: resourceName, ImportState: true, ImportStateVerify: true},
@@ -188,21 +181,50 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		{
 			// The prefix set back restores the original keys.
 			Config:            workspaceSettingsFullConfig(original.IssuePrefix, agentContext),
-			ConfigStateChecks: []statecheck.StateCheck{expectWorkspaceStored{original.IssuePrefix, nil}},
+			ConfigStateChecks: []statecheck.StateCheck{restoredStored.Record(readWorkspace)},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Destroy changes nothing, so the workspace keeps the last prefix.
-		CheckDestroy: func(*terraform.State) error {
-			return workspaceStored(t.Context(), original.IssuePrefix, nil)
-		},
-		Steps: steps,
+		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and CheckDestroy, and failed t
-	// on a mismatch.
+	emptied.Check(t,
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("co_authored_by_enabled"), knownvalue.Bool(true)),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
+	)
+	assertWorkspaceStored(t, oneSetStored, original.IssuePrefix, client.WorkspaceSettings{
+		"tf_acc_unknown":            seededSettings["tf_acc_unknown"],
+		"system_wakeup_child_done":  seededSettings["system_wakeup_child_done"],
+		"github_pr_sidebar_enabled": json.RawMessage(`false`),
+	})
+	oneSet.Check(t,
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("name"), knownvalue.StringExact(original.Name)),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_enabled"), knownvalue.Bool(true)),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
+	)
+	oneSetAgain.Check(t, plancheck.ExpectEmptyPlan())
+	assertWorkspaceStored(t, allSetStored, "TFACC", client.WorkspaceSettings{
+		"tf_acc_unknown":  seededSettings["tf_acc_unknown"],
+		"github_enabled":  json.RawMessage(`false`),
+		"pr_merge_status": json.RawMessage(`"none"`),
+	})
+	allSet.Check(t,
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("description"), knownvalue.StringExact("")),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("context"), knownvalue.StringExact(agentContext)),
+		// The master switch off does not hide the stored sidebar value.
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_pr_sidebar_enabled"), knownvalue.Bool(true)),
+	)
+	allSetAgain.Check(t, plancheck.ExpectEmptyPlan())
+	assertWorkspaceStored(t, restoredStored, original.IssuePrefix, nil)
+	// Destroy changes nothing, so the workspace keeps the last prefix.
+	if workspace, err := getWorkspace(t.Context()); err != nil {
+		t.Errorf("destroyed: reading the workspace: %v", err)
+	} else if err := workspaceStored(workspace, original.IssuePrefix, nil); err != nil {
+		t.Errorf("destroyed: %v", err)
+	}
 }

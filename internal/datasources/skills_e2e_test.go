@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAccSkills_NoFilter_ListsTheSkill(t *testing.T) {
@@ -25,13 +28,19 @@ output "listed" {
 }
 `, testName("skills"))
 
-	checks := []statecheck.StateCheck{
-		statecheck.ExpectKnownOutputValue("listed", knownvalue.Bool(true)),
-	}
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
-	applyAndCheck(t, config, checks)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
 
 	//* Then
-	// applyAndCheck has failed t unless every check held.
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
+		statecheck.ExpectKnownOutputValue("listed", knownvalue.Bool(true)),
+	)
 }

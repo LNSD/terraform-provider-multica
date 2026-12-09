@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // agentFixture holds the attributes the acceptance steps vary.
@@ -54,7 +56,9 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("agent")
-	// Each step's Check holds that step's expectations.
+	created := multicatest.NewState("created")
+	updated := multicatest.NewState("updated")
+	avatarRemoved := multicatest.NewState("avatar removed")
 	steps := []resource.TestStep{
 		{
 			Config: agentConfig(agentFixture{
@@ -63,15 +67,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				visibility: "private",
 				envValue:   "one",
 			}),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("name"), knownvalue.StringExact(name)),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("max_concurrent_tasks"), knownvalue.Int64Exact(2)),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("TEST_VALUE"), knownvalue.StringExact("one")),
-				// Multica gives the agent a random emoji, which is the default.
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null()),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{
 			Config: agentConfig(agentFixture{
@@ -81,12 +77,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				envValue:   "two",
 				avatarURL:  "https://example.com/two.png",
 			}),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("TEST_VALUE"), knownvalue.StringExact("two")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/two.png")),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{
 			ResourceName:      "multica_agent.test",
@@ -115,19 +106,34 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				visibility: "workspace",
 				envValue:   "two",
 			}),
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null())},
+			ConfigStateChecks: []statecheck.StateCheck{avatarRemoved.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	// No destroy assertion: the API archives an agent and never deletes it.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("name"), knownvalue.StringExact(name)),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("max_concurrent_tasks"), knownvalue.Int64Exact(2)),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("TEST_VALUE"), knownvalue.StringExact("one")),
+		// Multica gives the agent a random emoji, which is the default.
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null()),
+	)
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("TEST_VALUE"), knownvalue.StringExact("two")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/two.png")),
+	)
+	avatarRemoved.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null()))
 }
 
 func TestAccAgent_ToggleDeletionProtection_ConvergesWithConfig(t *testing.T) {
@@ -143,27 +149,31 @@ resource "multica_agent" "test" {
 }
 `, name, runtimeID, protected)
 	}
-	protection := func(want bool) []statecheck.StateCheck {
-		return []statecheck.StateCheck{
-			statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("deletion_protection"), knownvalue.Bool(want)),
-		}
+	protection := func(want bool) statecheck.StateCheck {
+		return statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("deletion_protection"), knownvalue.Bool(want))
+	}
+	unprotected := multicatest.NewState("unprotected")
+	protected := multicatest.NewState("protected")
+	unprotectedAgain := multicatest.NewState("unprotected again")
+	// Agent Update saves the state it built itself, not the plan, so both
+	// transitions on an existing agent are checked.
+	steps := []resource.TestStep{
+		{Config: config(false), ConfigStateChecks: []statecheck.StateCheck{unprotected.Record()}},
+		{Config: config(true), ConfigStateChecks: []statecheck.StateCheck{protected.Record()}},
+		{Config: config(false), ConfigStateChecks: []statecheck.StateCheck{unprotectedAgain.Record()}},
 	}
 
 	//* When
-	// Agent Update saves the state it built itself, not the plan, so both
-	// transitions on an existing agent are checked.
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config(false), ConfigStateChecks: protection(false)},
-			{Config: config(true), ConfigStateChecks: protection(true)},
-			{Config: config(false), ConfigStateChecks: protection(false)},
-		},
+		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has failed t on an inconsistent result or a state mismatch.
+	// No destroy assertion: the API archives an agent and never deletes it.
+	unprotected.Check(t, protection(false))
+	protected.Check(t, protection(true))
+	unprotectedAgain.Check(t, protection(false))
 }
 
 func agentWriteOnlyConfig(runtimeID, name, secret string, version int) string {
@@ -185,70 +195,75 @@ func TestAccAgent_WriteOnlySecrets_ReachServerNotState(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("agent-wo")
+	secrets := []string{"wo-secret-one", "wo-secret-two"}
+	states := []*multicatest.State{multicatest.NewState("first secret"), multicatest.NewState("second secret")}
+	servers := []*multicatest.Snapshot[agentSecrets]{multicatest.NewSnapshot[agentSecrets]("first secret"), multicatest.NewSnapshot[agentSecrets]("second secret")}
 	steps := []resource.TestStep{}
-	for version, secret := range []string{"wo-secret-one", "wo-secret-two"} {
+	for version, secret := range secrets {
 		steps = append(steps, resource.TestStep{
-			Config: agentWriteOnlyConfig(runtimeID, name, secret, version+1),
-			ConfigStateChecks: []statecheck.StateCheck{
-				expectNotInState{"multica_agent.test", secret},
-				expectAgentSecrets{secret},
-			},
+			Config:            agentWriteOnlyConfig(runtimeID, name, secret, version+1),
+			ConfigStateChecks: []statecheck.StateCheck{states[version].Record(), servers[version].Record(readAgentSecrets)},
 		})
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks, and its post-apply plan was
-	// empty, so reading the agent back shows no drift.
-}
-
-// expectAgentSecrets is a statecheck.StateCheck that fails unless
-// multica_agent.test on the server holds secret in its env and its MCP
-// configuration.
-type expectAgentSecrets struct {
-	secret string
-}
-
-// CheckState reads the agent's env and MCP configuration from Multica.
-func (e expectAgentSecrets) CheckState(ctx context.Context, req statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
-	var id client.AgentID
-	for _, r := range req.State.Values.RootModule.Resources {
-		if r.Address == "multica_agent.test" {
-			value, _ := r.AttributeValues["id"].(string)
-			id = client.AgentID(value)
-		}
+	// No destroy assertion: the API archives an agent and never deletes it.
+	for i, secret := range secrets {
+		states[i].Check(t, expectNotInState{"multica_agent.test", secret})
+		assertAgentHoldsSecret(t, servers[i], secret)
 	}
-	resp.Error = agentHoldsSecret(ctx, id, e.secret)
 }
 
-// agentHoldsSecret fails unless the agent id on the server holds secret in
-// its env and its MCP configuration.
-func agentHoldsSecret(ctx context.Context, id client.AgentID, secret string) error {
+// agentSecrets is the env and MCP configuration an agent holds on the
+// server.
+type agentSecrets struct {
+	envValue  string
+	mcpConfig string
+}
+
+// readAgentSecrets reads the env and MCP configuration of
+// multica_agent.test from Multica.
+func readAgentSecrets(ctx context.Context, state *tfjson.State) (agentSecrets, error) {
+	value, err := multicatest.StateID(state, "multica_agent.test")
+	if err != nil {
+		return agentSecrets{}, err
+	}
+	id := client.AgentID(value)
 	multicaClient, err := acceptanceClient()
 	if err != nil {
-		return err
+		return agentSecrets{}, err
 	}
 	env, err := multicaClient.Agents.GetEnv(ctx, id)
 	if err != nil {
-		return err
-	}
-	if env["TEST_VALUE"] != secret {
-		return fmt.Errorf("server env TEST_VALUE does not hold the configured secret")
+		return agentSecrets{}, err
 	}
 	agent, err := multicaClient.Agents.Get(ctx, id)
 	if err != nil {
-		return err
+		return agentSecrets{}, err
 	}
-	if !strings.Contains(string(agent.McpConfig), secret) {
-		return fmt.Errorf("server mcp_config does not hold the configured secret")
+	return agentSecrets{envValue: env["TEST_VALUE"], mcpConfig: string(agent.McpConfig)}, nil
+}
+
+// assertAgentHoldsSecret fails t unless the recorded env and MCP
+// configuration hold secret.
+func assertAgentHoldsSecret(t *testing.T, server *multicatest.Snapshot[agentSecrets], secret string) {
+	t.Helper()
+	secrets, ok := server.Object(t)
+	if !ok {
+		return
 	}
-	return nil
+	if secrets.envValue != secret {
+		t.Errorf("%s: server env TEST_VALUE does not hold the configured secret", server.Step())
+	}
+	if !strings.Contains(secrets.mcpConfig, secret) {
+		t.Errorf("%s: server mcp_config does not hold the configured secret", server.Step())
+	}
 }
 
 func TestAccAgent_Query_ListsLiveAndOmitsArchived(t *testing.T) {
@@ -268,6 +283,7 @@ resource "multica_agent" "archived" {
 }
 `, runtimeID, name)
 	var keptID, archivedID string
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: kept + archived,
@@ -280,17 +296,17 @@ resource "multica_agent" "archived" {
 			// Destroying archived archives it on the server.
 			Config: kept,
 		},
-		queryFinds("multica_agent", idOf(&keptID), idOf(&archivedID)),
+		queryStep("multica_agent", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		TerraformVersionChecks: queryVersionChecks,
-		// No CheckDestroy: the API archives an agent and never deletes it.
+		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	// No destroy assertion: the API archives an agent and never deletes it.
+	listed.Check(t, expectFinds("multica_agent", idOf(&keptID), idOf(&archivedID))...)
 }

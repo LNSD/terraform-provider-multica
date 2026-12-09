@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func mcpServerConfig(name, config string) string {
@@ -27,28 +28,15 @@ func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testi
 	//* Given
 	requireServerEnv(t)
 	name := testName("mcp")
-	sameID := statecheck.CompareValue(compare.ValuesSame())
+	created := multicatest.NewState("created")
+	renamed := multicatest.NewState("renamed")
+	reconfigured := multicatest.NewState("reconfigured")
 	steps := []resource.TestStep{
+		{Config: mcpServerConfig(name, `{ url = "https://example.com/mcp" }`), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
+		{Config: mcpServerConfig(name+"-2", `{ url = "https://example.com/mcp" }`), ConfigStateChecks: []statecheck.StateCheck{renamed.Record()}},
 		{
-			Config: mcpServerConfig(name, `{ url = "https://example.com/mcp" }`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
-				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
-			},
-		},
-		{
-			Config: mcpServerConfig(name+"-2", `{ url = "https://example.com/mcp" }`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
-				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
-			},
-		},
-		{
-			Config: mcpServerConfig(name+"-2", `{ command = "npx", args = ["-y", "example-mcp"] }`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
-				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("stdio")),
-			},
+			Config:            mcpServerConfig(name+"-2", `{ command = "npx", args = ["-y", "example-mcp"] }`),
+			ConfigStateChecks: []statecheck.StateCheck{reconfigured.Record()},
 		},
 		{
 			ResourceName:      "multica_mcp_server.test",
@@ -69,32 +57,40 @@ func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testi
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkMCPServerDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	sameID := statecheck.CompareValue(compare.ValuesSame())
+	created.Check(t,
+		sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
+		statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
+	)
+	renamed.Check(t,
+		sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
+		statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
+	)
+	reconfigured.Check(t,
+		sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
+		statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("stdio")),
+	)
+	assertDestroyed(t, reconfigured, "multica_mcp_server", getMCPServer)
 }
 
-// getMCPServer is the lookup checkDestroyed runs for multica_mcp_server.
+// getMCPServer is the lookup assertDestroyed runs for multica_mcp_server.
 func getMCPServer(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.MCPServers.Get(ctx, client.MCPServerID(id))
 	return err
-}
-
-// checkMCPServerDestroyed is the CheckDestroy of every multica_mcp_server test.
-func checkMCPServerDestroyed(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkDestroyed(t, "multica_mcp_server", getMCPServer)
 }
 
 func TestAccMCPServer_WriteOnlyConfig_StaysOutOfState(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
 	name := testName("mcp-wo")
+	secrets := []string{"wo-secret-one", "wo-secret-two"}
+	applied := []*multicatest.State{multicatest.NewState("version 1"), multicatest.NewState("version 2")}
 	steps := []resource.TestStep{}
-	for version, secret := range []string{"wo-secret-one", "wo-secret-two"} {
+	for version, secret := range secrets {
 		steps = append(steps, resource.TestStep{
 			Config: fmt.Sprintf(`
 resource "multica_mcp_server" "test" {
@@ -103,46 +99,51 @@ resource "multica_mcp_server" "test" {
   config_wo_version = %d
 }
 `, name, secret, version+1),
-			ConfigStateChecks: []statecheck.StateCheck{
-				expectNotInState{"multica_mcp_server.test", secret},
-				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
-			},
+			ConfigStateChecks: []statecheck.StateCheck{applied[version].Record()},
 		})
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkMCPServerDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
+	for version, secret := range secrets {
+		applied[version].Check(t,
+			expectNotInState{"multica_mcp_server.test", secret},
+			statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
+		)
+	}
+	assertDestroyed(t, applied[1], "multica_mcp_server", getMCPServer)
 }
 
 func TestAccMCPServer_Query_FindsMCPServer(t *testing.T) {
 	//* Given
 	name := testName("mcp-query")
 	var id string
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: mcpServerConfig(name, `{ url = "https://example.com/mcp" }`),
 			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
-		queryFinds("multica_mcp_server", idOf(&id)),
+		queryStep("multica_mcp_server", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkMCPServerDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_mcp_server", idOf(&id))...)
+	assertDestroyed(t, created, "multica_mcp_server", getMCPServer)
 }

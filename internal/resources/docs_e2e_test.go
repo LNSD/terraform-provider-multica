@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // docConfig declares a folder and a doc, inside the folder when inFolder.
@@ -51,43 +52,23 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 	if err := os.WriteFile(contentFile, []byte("# Second"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	created := multicatest.NewState("created")
+	updating := multicatest.NewPlan("updating")
+	updated := multicatest.NewState("updated")
+	moving := multicatest.NewPlan("moving")
+	moved := multicatest.NewState("moved")
 	steps := []resource.TestStep{
-		{
-			Config: docConfig(prefix, prefix, "# First", false),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# First")),
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("folder_id"), knownvalue.StringExact("")),
-			},
-		},
+		{Config: docConfig(prefix, prefix, "# First", false), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		{
 			// The content is uploaded from a file on disk.
-			Config: docConfigContent(prefix, prefix+"-renamed", fmt.Sprintf("file(%q)", contentFile), false),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_doc.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("title"), knownvalue.StringExact(prefix+"-renamed")),
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# Second")),
-			},
+			Config:            docConfigContent(prefix, prefix+"-renamed", fmt.Sprintf("file(%q)", contentFile), false),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{
-			Config: docConfig(prefix, prefix+"-renamed", "# Second", true),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				// A move keeps the revision, so it stays known.
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("revision"), knownvalue.NotNull()),
-				},
-			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.CompareValuePairs(
-					"multica_doc.test", tfjsonpath.New("folder_id"),
-					"multica_doc_folder.test", tfjsonpath.New("id"),
-					compare.ValuesSame(),
-				),
-			},
+			Config:            docConfig(prefix, prefix+"-renamed", "# Second", true),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{moving.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{moved.Record()},
 		},
 		{ResourceName: "multica_doc.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_doc.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
@@ -96,13 +77,29 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Destroy leaves the doc in Multica: a token cannot delete it.
-		CheckDestroy: checkDocLeftInPlace(t),
-		Steps:        steps,
+		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# First")),
+		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("folder_id"), knownvalue.StringExact("")),
+	)
+	updating.Check(t, plancheck.ExpectResourceAction("multica_doc.test", plancheck.ResourceActionUpdate))
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("title"), knownvalue.StringExact(prefix+"-renamed")),
+		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# Second")),
+	)
+	// A move keeps the revision, so it stays known.
+	moving.Check(t, plancheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("revision"), knownvalue.NotNull()))
+	moved.Check(t, statecheck.CompareValuePairs(
+		"multica_doc.test", tfjsonpath.New("folder_id"),
+		"multica_doc_folder.test", tfjsonpath.New("id"),
+		compare.ValuesSame(),
+	))
+	// Destroy leaves the doc in Multica: a token cannot delete it.
+	assertLeftInPlace(t, moved, "multica_doc", getDoc)
 }
 
 func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
@@ -111,6 +108,8 @@ func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 	planned := "# Doc\n\nIntro.\n\nBody."
 	fromApp := "# Doc\n\nIntro from the app.\n\nBody."
 	fromTerraform := "# Doc\n\nIntro.\n\nBody from Terraform."
+	var failed multicatest.Errors
+	restored := multicatest.NewState("restored")
 	steps := []resource.TestStep{
 		{
 			Config: docConfig(prefix, prefix, planned, false),
@@ -121,34 +120,34 @@ func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 				// Runs after the plan and before the apply.
 				PreApply: []plancheck.PlanCheck{editDoc{address: "multica_doc.test", content: fromApp}},
 			},
-			// Multica refuses the stale revision, or, with live editing on,
-			// merges the two edits, which touch different paragraphs.
-			ExpectError: regexp.MustCompile(`resource\s+changed\s+since\s+it\s+was\s+loaded|Doc\s+changed\s+since\s+the\s+plan`),
 		},
 		{
 			// The next plan sees the edit and puts the configured content back.
-			Config: docConfig(prefix, prefix, fromTerraform, false),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact(fromTerraform)),
-			},
+			Config:            docConfig(prefix, prefix, fromTerraform, false),
+			ConfigStateChecks: []statecheck.StateCheck{restored.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Destroy leaves the doc in Multica: a token cannot delete it.
-		CheckDestroy: checkDocLeftInPlace(t),
-		Steps:        steps,
+		ErrorCheck:               failed.Record,
+		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
+	// Multica refuses the stale revision, or, with live editing on, merges
+	// the two edits, which touch different paragraphs.
+	failed.Match(t, regexp.MustCompile(`resource\s+changed\s+since\s+it\s+was\s+loaded|Doc\s+changed\s+since\s+the\s+plan`))
+	restored.Check(t, statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact(fromTerraform)))
+	// Destroy leaves the doc in Multica: a token cannot delete it.
+	assertLeftInPlace(t, restored, "multica_doc", getDoc)
 }
 
 func TestAccDoc_EditedBeforeMove_NextPlanShowsEdit(t *testing.T) {
 	//* Given
 	prefix := testName("doc-move")
+	restored := multicatest.NewState("restored")
 	steps := []resource.TestStep{
 		{
 			Config: docConfig(prefix, prefix, "# Planned", false),
@@ -164,23 +163,21 @@ func TestAccDoc_EditedBeforeMove_NextPlanShowsEdit(t *testing.T) {
 		},
 		{
 			// Applying again puts the configured content back.
-			Config: docConfig(prefix, prefix, "# Planned", true),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# Planned")),
-			},
+			Config:            docConfig(prefix, prefix, "# Planned", true),
+			ConfigStateChecks: []statecheck.StateCheck{restored.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Destroy leaves the doc in Multica: a token cannot delete it.
-		CheckDestroy: checkDocLeftInPlace(t),
-		Steps:        steps,
+		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's checks and failed t on a mismatch.
+	restored.Check(t, statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# Planned")))
+	// Destroy leaves the doc in Multica: a token cannot delete it.
+	assertLeftInPlace(t, restored, "multica_doc", getDoc)
 }
 
 // editDoc is a plan check that edits the planned doc on the server, as a
@@ -213,40 +210,37 @@ func (e editDoc) CheckPlan(ctx context.Context, req plancheck.CheckPlanRequest, 
 	resp.Error = fmt.Errorf("%s is not in the plan", e.address)
 }
 
-// getDoc is the lookup checkLeftInPlace runs for multica_doc.
+// getDoc is the lookup assertLeftInPlace runs for multica_doc.
 func getDoc(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Docs.Get(ctx, client.DocID(id))
 	return err
-}
-
-// checkDocLeftInPlace is the CheckDestroy of every multica_doc test.
-func checkDocLeftInPlace(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkLeftInPlace(t, "multica_doc", getDoc)
 }
 
 func TestAccDoc_Query_FindsDoc(t *testing.T) {
 	//* Given
 	prefix := testName("doc-query")
 	var id string
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: docConfig(prefix, prefix, "terraform acceptance test", false),
 			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
-		queryFinds("multica_doc", idOf(&id)),
+		queryStep("multica_doc", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDocLeftInPlace(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_doc", idOf(&id))...)
+	assertLeftInPlace(t, created, "multica_doc", getDoc)
 }

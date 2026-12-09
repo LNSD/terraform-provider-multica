@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func skillConfig(runtimeID, name, files, skillIDs string) string {
@@ -47,65 +48,66 @@ func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	created := multicatest.NewState("created")
+	updated := multicatest.NewState("updated")
+	fromDir := multicatest.NewState("from source_dir")
 	steps := []resource.TestStep{
 		{
-			Config: skillConfig(runtimeID, name, `files = { "a.md" = "a", "b.md" = "b" }`, `[multica_skill.test.id]`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files"), knownvalue.MapSizeExact(2)),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("skill_ids"), knownvalue.ListSizeExact(1)),
-			},
+			Config:            skillConfig(runtimeID, name, `files = { "a.md" = "a", "b.md" = "b" }`, `[multica_skill.test.id]`),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{
-			Config: skillConfig(runtimeID, name, `files = { "a.md" = "a2" }`, `[]`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files"), knownvalue.MapSizeExact(1)),
-				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files").AtMapKey("a.md"), knownvalue.StringExact("a2")),
-				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("skill_ids"), knownvalue.ListSizeExact(0)),
-			},
+			Config:            skillConfig(runtimeID, name, `files = { "a.md" = "a2" }`, `[]`),
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_skill.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_skill.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
-			Config: skillConfig(runtimeID, name, fmt.Sprintf("source_dir = %q", sourceDir), `[]`),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files"), knownvalue.MapSizeExact(0)),
-				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files_sha256"), knownvalue.MapExact(map[string]knownvalue.Check{
-					// sha256("a3") and sha256("c")
-					"a.md":         knownvalue.StringExact("f46dd28a5499d8efef0b8fb8ee1ec1c5a5e407c9381741d576ba8deb4f59ec3f"),
-					"scripts/c.sh": knownvalue.StringExact("2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"),
-				})),
-			},
+			Config:            skillConfig(runtimeID, name, fmt.Sprintf("source_dir = %q", sourceDir), `[]`),
+			ConfigStateChecks: []statecheck.StateCheck{fromDir.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkSkillDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("id"), knownvalue.NotNull()),
+		statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files"), knownvalue.MapSizeExact(2)),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("skill_ids"), knownvalue.ListSizeExact(1)),
+	)
+	updated.Check(t,
+		statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files"), knownvalue.MapSizeExact(1)),
+		statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files").AtMapKey("a.md"), knownvalue.StringExact("a2")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("skill_ids"), knownvalue.ListSizeExact(0)),
+	)
+	fromDir.Check(t,
+		statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files"), knownvalue.MapSizeExact(0)),
+		statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("files_sha256"), knownvalue.MapExact(map[string]knownvalue.Check{
+			// sha256("a3") and sha256("c")
+			"a.md":         knownvalue.StringExact("f46dd28a5499d8efef0b8fb8ee1ec1c5a5e407c9381741d576ba8deb4f59ec3f"),
+			"scripts/c.sh": knownvalue.StringExact("2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"),
+		})),
+	)
+	assertDestroyed(t, fromDir, "multica_skill", getSkill)
 }
 
-// getSkill is the lookup checkDestroyed runs for multica_skill.
+// getSkill is the lookup assertDestroyed runs for multica_skill.
 func getSkill(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Skills.Get(ctx, client.SkillID(id))
 	return err
-}
-
-// checkSkillDestroyed is the CheckDestroy of every multica_skill test.
-func checkSkillDestroyed(t *testing.T) resource.TestCheckFunc {
-	t.Helper()
-	return checkDestroyed(t, "multica_skill", getSkill)
 }
 
 func TestAccSkill_Query_FindsSkill(t *testing.T) {
 	//* Given
 	name := testName("skill-query")
 	var id string
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
 			Config: fmt.Sprintf(`
@@ -115,20 +117,21 @@ resource "multica_skill" "test" {
 }
 `, name),
 			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
 				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
-		queryFinds("multica_skill", idOf(&id)),
+		queryStep("multica_skill", listed),
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkSkillDestroyed(t),
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run the query checks and failed t on a mismatch.
+	listed.Check(t, expectFinds("multica_skill", idOf(&id))...)
+	assertDestroyed(t, created, "multica_skill", getSkill)
 }

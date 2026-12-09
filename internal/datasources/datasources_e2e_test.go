@@ -8,7 +8,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
-	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -43,18 +42,6 @@ func requireRuntimeID(t *testing.T) string {
 // shared server do not see each other's objects.
 func testName(object string) string {
 	return fmt.Sprintf("tf-acc-ds-%s-%d", object, os.Getpid())
-}
-
-// applyAndCheck applies config, which creates objects with resources and
-// looks them up with data sources, and runs checks on the result.
-func applyAndCheck(t *testing.T, config string, checks []statecheck.StateCheck) {
-	t.Helper()
-	resource.Test(t, resource.TestCase{
-		// No CheckDestroy: each resource's own test proves its destroy; these
-		// tests are about the lookup.
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps:                    []resource.TestStep{{Config: config, ConfigStateChecks: checks}},
-	})
 }
 
 // sameID checks that the data source found the object the resource created.

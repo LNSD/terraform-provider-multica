@@ -4,6 +4,12 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func agentWithCustomEnv(customEnv string) string {
@@ -21,12 +27,14 @@ resource "multica_agent" "test" {
 func TestAgentPlan_WithCustomEnvUnsetAndEnvSetOutsideTerraform_PlansNoChange(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	planned := multicatest.NewPlan("planned")
 	steps := []resource.TestStep{
 		{Config: agentWithCustomEnv("")},
 		{
-			PreConfig: fake.setEnvOutside,
-			Config:    agentWithCustomEnv(""),
-			PlanOnly:  true,
+			PreConfig:        fake.setEnvOutside,
+			Config:           agentWithCustomEnv(""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{planned.Record()}},
 		},
 		{Config: agentWithCustomEnv("")},
 	}
@@ -38,7 +46,7 @@ func TestAgentPlan_WithCustomEnvUnsetAndEnvSetOutsideTerraform_PlansNoChange(t *
 	})
 
 	//* Then
-	// The framework fails a PlanOnly step whose plan is not empty.
+	planned.Check(t, plancheck.ExpectEmptyPlan())
 	if calls := fake.envCallCount(); calls != 0 {
 		t.Errorf("env endpoint calls = %d, want 0", calls)
 	}
@@ -47,6 +55,7 @@ func TestAgentPlan_WithCustomEnvUnsetAndEnvSetOutsideTerraform_PlansNoChange(t *
 func TestAgentRead_WithCustomEnvUnsetAndEnvEndpointsRefused_Succeeds(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	refreshed := multicatest.NewPlan("refreshed")
 	steps := []resource.TestStep{
 		{Config: agentWithCustomEnv("")},
 		{
@@ -54,7 +63,8 @@ func TestAgentRead_WithCustomEnvUnsetAndEnvEndpointsRefused_Succeeds(t *testing.
 				fake.setEnvOutside()
 				fake.refuseEnvCalls()
 			},
-			RefreshState: true,
+			RefreshState:      true,
+			RefreshPlanChecks: resource.RefreshPlanChecks{PostRefresh: []plancheck.PlanCheck{refreshed.Record()}},
 		},
 	}
 
@@ -65,19 +75,22 @@ func TestAgentRead_WithCustomEnvUnsetAndEnvEndpointsRefused_Succeeds(t *testing.
 	})
 
 	//* Then
-	// resource.UnitTest has failed t unless the refresh succeeded.
+	refreshed.Check(t, plancheck.ExpectEmptyPlan())
 }
 
 func TestAgentUpdate_WithCustomEnvRemovedFromConfig_PlansNoChangeAndWritesNothing(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	planned := multicatest.NewPlan("planned")
+	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{
 		{Config: agentWithCustomEnv(`{ A = "1" }`)},
-		{Config: agentWithCustomEnv(""), PlanOnly: true},
 		{
-			Config: agentWithCustomEnv(""),
-			Check:  resource.TestCheckResourceAttr("multica_agent.test", "custom_env.A", "1"),
+			Config:           agentWithCustomEnv(""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{planned.Record()}},
 		},
+		{Config: agentWithCustomEnv(""), ConfigStateChecks: []statecheck.StateCheck{applied.Record()}},
 	}
 
 	//* When
@@ -87,6 +100,8 @@ func TestAgentUpdate_WithCustomEnvRemovedFromConfig_PlansNoChangeAndWritesNothin
 	})
 
 	//* Then
+	planned.Check(t, plancheck.ExpectEmptyPlan())
+	applied.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("A"), knownvalue.StringExact("1")))
 	// A write would have sent {} and cleared it.
 	if value := fake.envValue("A"); value != "1" {
 		t.Errorf("server custom_env.A = %v, want 1", value)
@@ -110,12 +125,15 @@ import {
   id = "a0000000-0000-4000-8000-000000000001"
 }
 ` + agentWithCustomEnv("")
+	imported := multicatest.NewState("imported")
+	planned := multicatest.NewPlan("planned")
 	steps := []resource.TestStep{
+		{Config: importing, ConfigStateChecks: []statecheck.StateCheck{imported.Record()}},
 		{
-			Config: importing,
-			Check:  resource.TestCheckNoResourceAttr("multica_agent.test", "custom_env.%"),
+			Config:           agentWithCustomEnv(""),
+			PlanOnly:         true,
+			ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{planned.Record()}},
 		},
-		{Config: agentWithCustomEnv(""), PlanOnly: true},
 	}
 
 	//* When
@@ -125,6 +143,8 @@ import {
 	})
 
 	//* Then
+	imported.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env"), knownvalue.Null()))
+	planned.Check(t, plancheck.ExpectEmptyPlan())
 	if calls := fake.envCallCount(); calls != 0 {
 		t.Errorf("env endpoint calls = %d, want 0", calls)
 	}

@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAccProperty_LookupByName_FindsTheProperty(t *testing.T) {
@@ -25,14 +28,20 @@ data "multica_property" "test" {
 }
 `, name)
 
-	checks := []statecheck.StateCheck{
-		sameID("data.multica_property.test", "multica_property.test"),
-		statecheck.ExpectKnownValue("data.multica_property.test", tfjsonpath.New("type"), knownvalue.StringExact("text")),
-	}
+	applied := multicatest.NewState("applied")
+	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
-	applyAndCheck(t, config, checks)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories(),
+		Steps:                    steps,
+	})
 
 	//* Then
-	// applyAndCheck has failed t unless every check held.
+	// No destroy assertion: each resource's own test proves its destroy;
+	// this test is about the lookup.
+	applied.Check(t,
+		sameID("data.multica_property.test", "multica_property.test"),
+		statecheck.ExpectKnownValue("data.multica_property.test", tfjsonpath.New("type"), knownvalue.StringExact("text")),
+	)
 }

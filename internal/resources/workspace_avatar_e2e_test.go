@@ -1,7 +1,6 @@
 package resources_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -11,8 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func workspaceAvatarConfig(avatarURL string) string {
@@ -36,22 +36,20 @@ resource "multica_workspace_avatar" "test" {
 `, contentBase64)
 }
 
-// checkWorkspaceAvatarCleared fails unless the workspace has no picture,
-// which is what destroying the resource leaves.
-func checkWorkspaceAvatarCleared(_ *terraform.State) error {
-	multicaClient, err := acceptanceClient()
+// assertWorkspaceAvatarCleared fails t unless the workspace has no
+// picture, which is what destroying the resource leaves.
+func assertWorkspaceAvatarCleared(t *testing.T) {
+	t.Helper()
+	multicaClient := requireAcceptanceClient(t)
+	workspace, err := multicaClient.Workspaces.Get(t.Context(), multicaClient.WorkspaceID())
 	if err != nil {
-		return err
-	}
-	workspace, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
-	if err != nil {
-		return err
+		t.Errorf("reading the workspace after destroy: %v", err)
+		return
 	}
 	if workspace.AvatarURL != nil && *workspace.AvatarURL != "" {
 		// The URL may carry a download signature, so it is not quoted.
-		return fmt.Errorf("workspace avatar is still set after destroy, want it cleared")
+		t.Errorf("workspace avatar is still set after destroy, want it cleared")
 	}
-	return nil
 }
 
 // The test changes the workspace's picture, so run it only against a
@@ -59,40 +57,36 @@ func checkWorkspaceAvatarCleared(_ *terraform.State) error {
 func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
+	set := multicatest.NewState("set")
+	changed := multicatest.NewState("changed")
+	uploaded := multicatest.NewState("uploaded")
 	steps := []resource.TestStep{
-		{
-			Config: workspaceAvatarConfig("https://example.com/tf-acc/one.png"),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
-				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/one.png")),
-			},
-		},
-		{
-			Config:            workspaceAvatarConfig("https://example.com/tf-acc/two.png"),
-			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/two.png"))},
-		},
+		{Config: workspaceAvatarConfig("https://example.com/tf-acc/one.png"), ConfigStateChecks: []statecheck.StateCheck{set.Record()}},
+		{Config: workspaceAvatarConfig("https://example.com/tf-acc/two.png"), ConfigStateChecks: []statecheck.StateCheck{changed.Record()}},
 		{ResourceName: "multica_workspace_avatar.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_workspace_avatar.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// An upload in private storage is served under a signed URL,
 			// which must not show as a change.
-			Config: workspaceUploadedAvatarConfig(blackPixelPNG),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.CompareValuePairs("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), "multica_file.logo", tfjsonpath.New("url"), compare.ValuesSame()),
-			},
+			Config:            workspaceUploadedAvatarConfig(blackPixelPNG),
+			ConfigStateChecks: []statecheck.StateCheck{uploaded.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkWorkspaceAvatarCleared,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and CheckDestroy, and failed t
-	// on a mismatch.
+	set.Check(t,
+		statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/one.png")),
+	)
+	changed.Check(t, statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/two.png")))
+	uploaded.Check(t, statecheck.CompareValuePairs("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), "multica_file.logo", tfjsonpath.New("url"), compare.ValuesSame()))
+	assertWorkspaceAvatarCleared(t)
 }
 
 // setWorkspaceAvatar sets the workspace's picture outside Terraform.
@@ -118,30 +112,31 @@ import {
 func TestAccWorkspaceAvatar_CreateOverExistingAvatar_RefusesThenImportKeepsIt(t *testing.T) {
 	//* Given
 	existingURL := "https://example.com/tf-acc/existing.png"
+	var failed multicatest.Errors
+	imported := multicatest.NewState("imported")
 	steps := []resource.TestStep{
 		{
-			PreConfig:   func() { setWorkspaceAvatar(t, existingURL) },
-			Config:      workspaceAvatarConfig("https://example.com/tf-acc/configured.png"),
-			ExpectError: regexp.MustCompile(`terraform import multica_workspace_avatar\.<name>`),
+			PreConfig: func() { setWorkspaceAvatar(t, existingURL) },
+			Config:    workspaceAvatarConfig("https://example.com/tf-acc/configured.png"),
 		},
-		// An import block, not an ImportState step: after an ExpectError step
-		// the ImportState step fails in the harness with an inconsistent
+		// An import block, not an ImportState step: after a failed step the
+		// ImportState step fails in the harness with an inconsistent
 		// dependency lock file.
 		{
-			Config: workspaceAvatarImportExistingConfig(os.Getenv(envWorkspace), existingURL),
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact(existingURL)),
-			},
+			Config:            workspaceAvatarImportExistingConfig(os.Getenv(envWorkspace), existingURL),
+			ConfigStateChecks: []statecheck.StateCheck{imported.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkWorkspaceAvatarCleared,
+		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's state checks and failed t on a mismatch.
+	failed.Match(t, regexp.MustCompile(`terraform import multica_workspace_avatar\.<name>`))
+	imported.Check(t, statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact(existingURL)))
+	assertWorkspaceAvatarCleared(t)
 }

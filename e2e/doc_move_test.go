@@ -3,15 +3,16 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // docMoveConfig declares a destination folder, and a doc and a folder that
@@ -33,47 +34,29 @@ resource "multica_doc_folder" "test" {
 `, suffix)
 }
 
-// moveIntoDestInMultica moves the doc and the folder into
-// multica_doc_folder.dest through the CLI, as a user would in the UI.
-func moveIntoDestInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		destID, err := testlib.ResourceID(state, "multica_doc_folder.dest")
-		if err != nil {
-			return err
+// moveIntoDestInMultica moves the doc *docID and the folder *folderID into
+// the folder *destID through the CLI, as a user would in the UI.
+func moveIntoDestInMultica(t *testing.T, cli *multicacli.CLI, destID, docID, folderID *string) func() {
+	t.Helper()
+	return func() {
+		if err := cli.DocMove(t.Context(), *docID, *destID); err != nil {
+			t.Fatalf("moving the doc in Multica: %v", err)
 		}
-		docID, err := testlib.ResourceID(state, "multica_doc.test")
-		if err != nil {
-			return err
+		if err := cli.DocFolderMove(t.Context(), *folderID, *destID); err != nil {
+			t.Fatalf("moving the folder in Multica: %v", err)
 		}
-		folderID, err := testlib.ResourceID(state, "multica_doc_folder.test")
-		if err != nil {
-			return err
-		}
-		ctx := context.Background()
-		if err := cli.DocMove(ctx, docID, destID); err != nil {
-			return err
-		}
-		return cli.DocFolderMove(ctx, folderID, destID)
 	}
 }
 
-// checkInDest checks that the doc or folder at address is in
-// multica_doc_folder.dest on the server.
-func checkInDest(cli *multicacli.CLI, address string) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		destID, err := testlib.ResourceID(state, "multica_doc_folder.dest")
-		if err != nil {
-			return err
+// expectInDest expects a doc or folder to be in the folder destID: a doc in
+// its folder_id, a folder in its parent_id.
+func expectInDest(destID string) func(multicacli.KnowledgeBaseEntry) []testlib.Field {
+	return func(entry multicacli.KnowledgeBaseEntry) []testlib.Field {
+		got := testlib.Optional(entry.FolderID)
+		if entry.ParentID != nil {
+			got = *entry.ParentID
 		}
-		expect := func(entry multicacli.KnowledgeBaseEntry) []testlib.Field {
-			// A doc is in its folder_id, a folder in its parent_id.
-			got := testlib.Optional(entry.FolderID)
-			if entry.ParentID != nil {
-				got = *entry.ParentID
-			}
-			return []testlib.Field{{Name: "folder", Got: got, Want: destID}}
-		}
-		return testlib.CheckServerState(address, cli.KnowledgeBaseEntryGet, expect)(state)
+		return []testlib.Field{{Name: "folder", Got: got, Want: destID}}
 	}
 }
 
@@ -82,29 +65,40 @@ func checkInDest(cli *multicacli.CLI, address string) resource.TestCheckFunc {
 func TestDocAndFolder_MovedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var destID, docID, folderID string
+	renaming := multicatest.NewPlan("renaming")
+	renamedDoc := testlib.NewSnapshot[multicacli.KnowledgeBaseEntry]("renamed doc")
+	renamedFolder := testlib.NewSnapshot[multicacli.KnowledgeBaseEntry]("renamed folder")
 	steps := []resource.TestStep{
 		{
 			Config: docMoveConfig(""),
-			Check:  moveIntoDestInMultica(cli),
+			ConfigStateChecks: []statecheck.StateCheck{
+				testlib.CaptureID("multica_doc_folder.dest", &destID),
+				testlib.CaptureID("multica_doc.test", &docID),
+				testlib.CaptureID("multica_doc_folder.test", &folderID),
+			},
 		},
 		{
+			PreConfig:        moveIntoDestInMultica(t, cli, &destID, &docID, &folderID),
 			Config:           docMoveConfig("-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_doc.test", "multica_doc_folder.test"),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				checkInDest(cli, "multica_doc.test"),
-				checkInDest(cli, "multica_doc_folder.test"),
-			),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{
+				renamedDoc.Record("multica_doc.test", cli.KnowledgeBaseEntryGet),
+				renamedFolder.Record("multica_doc_folder.test", cli.KnowledgeBaseEntryGet),
+			},
 		},
 	}
 
 	//* When
-	// No CheckDestroy: destroy only forgets a doc or folder, as Multica lets
-	// only people signed in to the app delete them.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	// resource.Test has run every step's Check, and failed t on a mismatch.
+	// No destroy assertion: destroy only forgets a doc or folder, as Multica
+	// lets only people signed in to the app delete them.
+	renaming.Check(t, expectUpdateInPlace("multica_doc.test", "multica_doc_folder.test")...)
+	renamedDoc.Check(t, expectInDest(destID))
+	renamedFolder.Check(t, expectInDest(destID))
 }

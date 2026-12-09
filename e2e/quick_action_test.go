@@ -8,9 +8,12 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // quickActionConfig is a public quick action calling an agent every member
@@ -51,15 +54,19 @@ func expectQuickAction(name, status string) func(multicacli.QuickAction) []testl
 func TestQuickAction_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	final := multicatest.NewState("updated")
+	updating := multicatest.NewPlan("updating")
+	created := testlib.NewSnapshot[multicacli.QuickAction]("created")
+	updated := testlib.NewSnapshot[multicacli.QuickAction]("updated")
 	steps := []resource.TestStep{
 		{
-			Config: quickActionConfig("e2e-qa", "active"),
-			Check:  testlib.CheckServerState("multica_quick_action.test", cli.QuickActionGet, expectQuickAction("e2e-qa", "active")),
+			Config:            quickActionConfig("e2e-qa", "active"),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record("multica_quick_action.test", cli.QuickActionGet)},
 		},
 		{
-			Config:           quickActionConfig("e2e-qa-renamed", "archived"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_quick_action.test"),
-			Check:            testlib.CheckServerState("multica_quick_action.test", cli.QuickActionGet, expectQuickAction("e2e-qa-renamed", "archived")),
+			Config:            quickActionConfig("e2e-qa-renamed", "archived"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record("multica_quick_action.test", cli.QuickActionGet), final.Record()},
 		},
 	}
 
@@ -67,10 +74,11 @@ func TestQuickAction_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_quick_action", cli.QuickActionGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	created.Check(t, expectQuickAction("e2e-qa", "active"))
+	updating.Check(t, expectUpdateInPlace("multica_quick_action.test")...)
+	updated.Check(t, expectQuickAction("e2e-qa-renamed", "archived"))
+	testlib.AssertDestroyed(t, final, "multica_quick_action", cli.QuickActionGet)
 }

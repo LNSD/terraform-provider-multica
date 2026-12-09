@@ -3,15 +3,16 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // runtimeProfileNameOnlyConfig declares a runtime profile that leaves its
@@ -28,14 +29,13 @@ resource "multica_runtime_profile" "test" {
 }
 
 // editRuntimeProfileInMultica changes, through the CLI, the description the
-// configuration leaves unset, as a user would in the UI.
-func editRuntimeProfileInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
-	return func(state *terraform.State) error {
-		id, err := testlib.ResourceID(state, "multica_runtime_profile.test")
-		if err != nil {
-			return err
+// configuration leaves unset on the object *id, as a user would in the UI.
+func editRuntimeProfileInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		if err := cli.RuntimeProfileUpdate(t.Context(), *id, "--description", "set in the UI"); err != nil {
+			t.Fatalf("editing multica_runtime_profile.test in Multica: %v", err)
 		}
-		return cli.RuntimeProfileUpdate(context.Background(), id, "--description", "set in the UI")
 	}
 }
 
@@ -51,17 +51,22 @@ func expectRuntimeProfileEditsKept(profile multicacli.RuntimeProfile) []testlib.
 func TestRuntimeProfile_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
+	var id string
+	final := multicatest.NewState("renamed")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.RuntimeProfile]("renamed")
 	steps := []resource.TestStep{
 		{
-			Config: runtimeProfileNameOnlyConfig("e2e-unmanaged-runtime-profile"),
-			Check:  editRuntimeProfileInMultica(cli),
+			Config:            runtimeProfileNameOnlyConfig("e2e-unmanaged-runtime-profile"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_runtime_profile.test", &id)},
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config:           runtimeProfileNameOnlyConfig("e2e-unmanaged-runtime-profile-renamed"),
-			ConfigPlanChecks: expectUpdateInPlace("multica_runtime_profile.test"),
-			Check:            testlib.CheckServerState("multica_runtime_profile.test", cli.RuntimeProfileGet, expectRuntimeProfileEditsKept),
+			PreConfig:         editRuntimeProfileInMultica(t, cli, &id),
+			Config:            runtimeProfileNameOnlyConfig("e2e-unmanaged-runtime-profile-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_runtime_profile.test", cli.RuntimeProfileGet), final.Record()},
 		},
 	}
 
@@ -69,10 +74,10 @@ func TestRuntimeProfile_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
-		CheckDestroy:             testlib.CheckDestroyed("multica_runtime_profile", cli.RuntimeProfileGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and CheckDestroy, and failed t
-	// on a mismatch.
+	renaming.Check(t, expectUpdateInPlace("multica_runtime_profile.test")...)
+	renamed.Check(t, expectRuntimeProfileEditsKept)
+	testlib.AssertDestroyed(t, final, "multica_runtime_profile", cli.RuntimeProfileGet)
 }
