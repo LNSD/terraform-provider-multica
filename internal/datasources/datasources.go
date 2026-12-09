@@ -116,6 +116,9 @@ type lookup struct {
 	Attribute string
 	// Kind names the object, for example "skill".
 	Kind string
+	// Plural is the plural of Kind, for example "skills". It is set
+	// explicitly because English does not always add "s".
+	Plural string
 	// Value is the configured lookup value.
 	Value string
 }
@@ -142,8 +145,8 @@ func findOne[T any](items []T, matches func(T) bool, key lookup, diagnostics *di
 	default:
 		diagnostics.AddAttributeError(
 			path.Root(key.Attribute),
-			"Several "+key.Kind+"s found",
-			fmt.Sprintf("%d %ss have %s %q in the configured workspace. Rename one of them in Multica so the lookup names exactly one.", len(found), key.Kind, key.Attribute, key.Value),
+			"Several "+key.Plural+" found",
+			fmt.Sprintf("%d %s have %s %q in the configured workspace. Rename one of them in Multica so the lookup names exactly one.", len(found), key.Plural, key.Attribute, key.Value),
 		)
 	}
 	var zero T

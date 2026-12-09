@@ -2,7 +2,6 @@ package datasources
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -71,10 +70,7 @@ func (d *runtimesDataSource) Read(ctx context.Context, req datasource.ReadReques
 
 	runtimes, err := d.client.Runtimes.List(ctx)
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to list runtimes",
-			fmt.Sprintf("Listing runtimes from Multica failed: %s. Check that the token can access the workspace.", err),
-		)
+		listError("runtimes", err, &resp.Diagnostics)
 		return
 	}
 

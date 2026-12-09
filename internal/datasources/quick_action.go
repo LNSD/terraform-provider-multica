@@ -69,7 +69,7 @@ func (d *quickActionDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	item, ok := findOne(items, func(item client.QuickAction) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "quick action", Value: name}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.QuickAction) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "quick action", Plural: "quick actions", Value: name}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

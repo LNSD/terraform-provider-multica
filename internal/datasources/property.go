@@ -37,7 +37,7 @@ func (d *propertyDataSource) Metadata(_ context.Context, req datasource.Metadata
 
 func (d *propertyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property matches.",
+		Description: "Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property matches, or when several do.",
 		Attributes: map[string]schema.Attribute{
 			"name":        schema.StringAttribute{Description: "Name of the property. Compared case-insensitively, as the server does.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the property.", Computed: true},
@@ -65,7 +65,7 @@ func (d *propertyDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	item, ok := findOne(items, func(item client.Property) bool { return strings.EqualFold(item.Name, name) }, lookup{Attribute: "name", Kind: "property", Value: name}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.Property) bool { return strings.EqualFold(item.Name, name) }, lookup{Attribute: "name", Kind: "property", Plural: "properties", Value: name}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

@@ -69,7 +69,7 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	item, ok := findOne(items, func(item client.Project) bool { return item.Title == title }, lookup{Attribute: "title", Kind: "project", Value: title}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.Project) bool { return item.Title == title }, lookup{Attribute: "title", Kind: "project", Plural: "projects", Value: title}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

@@ -2,12 +2,10 @@ package datasources
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -42,7 +40,7 @@ func (d *memberDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 
 func (d *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one member of the workspace by email. Fails when no member matches. " + guestsNote,
+		Description: "Looks up one member of the workspace by email. Fails when no member matches, or when several do. " + guestsNote,
 		Attributes:  memberAttributes(),
 	}
 	// The lookup key is an input here; every other attribute is computed.
@@ -66,23 +64,15 @@ func (d *memberDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 
 	members, err := d.client.Workspaces.ListMembers(ctx)
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to list members",
-			fmt.Sprintf("Listing workspace members from Multica failed: %s. Check that the token can access the workspace.", err),
-		)
+		listError("members", err, &resp.Diagnostics)
 		return
 	}
 
-	for _, member := range members {
-		if strings.EqualFold(member.Email, email) {
-			resp.Diagnostics.Append(resp.State.Set(ctx, newMemberModel(member))...)
-			return
-		}
+	member, ok := findOne(members, func(member client.Member) bool {
+		return strings.EqualFold(member.Email, email)
+	}, lookup{Attribute: "email", Kind: "member", Plural: "members", Value: email}, &resp.Diagnostics)
+	if !ok {
+		return
 	}
-
-	resp.Diagnostics.AddAttributeError(
-		path.Root("email"),
-		"Member not found",
-		fmt.Sprintf("No member of the workspace has the email %q. Check the address in the Multica members page.", email),
-	)
+	resp.Diagnostics.Append(resp.State.Set(ctx, newMemberModel(member))...)
 }

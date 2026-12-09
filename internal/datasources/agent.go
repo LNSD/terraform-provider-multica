@@ -65,15 +65,13 @@ func (d *agentDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 
 	agents, err := d.client.Agents.List(ctx)
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to list agents",
-			fmt.Sprintf("Listing agents from Multica failed: %s. Check that the token can access the workspace.", err),
-		)
+		listError("agents", err, &resp.Diagnostics)
 		return
 	}
 
-	// Agent names are unique within a workspace, so the first match is the
-	// only one.
+	// The loop stays instead of findOne because the not-found detail names the
+	// archived-agent case, which findOne cannot carry. Agent names are unique
+	// within a workspace, so the first match is the only one.
 	for _, agent := range agents {
 		if agent.Name == name {
 			resp.Diagnostics.Append(resp.State.Set(ctx, newAgentModel(agent))...)
