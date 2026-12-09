@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -56,7 +55,10 @@ resource "multica_squad" "test" {
 // upload, is what is compared.
 func checkSquadAvatar(cli *multicacli.CLI) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		fileURL := state.RootModule().Resources["multica_file.avatar"].Primary.Attributes["url"]
+		fileURL, err := testlib.Attribute(state, "multica_file.avatar", "url")
+		if err != nil {
+			return err
+		}
 		expect := func(squad multicacli.Squad) []testlib.Field {
 			return []testlib.Field{
 				{Name: "avatar_url file", Got: path.Base(testlib.Optional(squad.AvatarURL)), Want: path.Base(fileURL)},
@@ -100,6 +102,7 @@ func TestSquad_SetChangeUnsetAvatar_ServerMatchesConfig(t *testing.T) {
 	}
 
 	//* When
+	// No CheckDestroy: the CLI still reads a deleted squad.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
@@ -132,8 +135,11 @@ const squadAvatarSetInMultica = "https://example.com/squad-avatar.png"
 // configuration leaves unset, as a user would in the UI.
 func editSquadInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		id := state.RootModule().Resources["multica_squad.test"].Primary.ID
-		_, err := cli.SquadUpdate(context.Background(), id,
+		id, err := testlib.ResourceID(state, "multica_squad.test")
+		if err != nil {
+			return err
+		}
+		_, err = cli.SquadUpdate(context.Background(), id,
 			"--description", "set in the UI",
 			"--instructions", "instructions set in the UI",
 			"--handoff-mode", "direct",
@@ -165,17 +171,14 @@ func TestSquad_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config: squadNameOnlyConfig("e2e-squad-unmanaged-renamed"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_squad.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: testlib.CheckServerState("multica_squad.test", cli.SquadGet, expectSquadEditsKept),
+			Config:           squadNameOnlyConfig("e2e-squad-unmanaged-renamed"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_squad.test"),
+			Check:            testlib.CheckServerState("multica_squad.test", cli.SquadGet, expectSquadEditsKept),
 		},
 	}
 
 	//* When
+	// No CheckDestroy: the CLI still reads a deleted squad.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,

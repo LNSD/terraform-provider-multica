@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -34,45 +33,47 @@ resource "multica_doc_folder" "test" {
 `, suffix)
 }
 
-// knowledgeBaseEntry is a doc or folder in `multica doc list`, with the
-// folder it is in: "" at the top level.
-type knowledgeBaseEntry struct {
-	ID       string  `json:"id"`
-	FolderID *string `json:"folder_id"`
-	ParentID *string `json:"parent_id"`
-}
-
-// getKnowledgeBaseEntry reads the doc or folder with the ID through
-// `multica doc list`, which lists both.
-func getKnowledgeBaseEntry(cli *multicacli.CLI) testlib.GetFunc[knowledgeBaseEntry] {
-	return func(ctx context.Context, id string) (knowledgeBaseEntry, error) {
-		var list struct {
-			Docs    []knowledgeBaseEntry `json:"docs"`
-			Folders []knowledgeBaseEntry `json:"folders"`
+// moveIntoDestInMultica moves the doc and the folder into
+// multica_doc_folder.dest through the CLI, as a user would in the UI.
+func moveIntoDestInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		destID, err := testlib.ResourceID(state, "multica_doc_folder.dest")
+		if err != nil {
+			return err
 		}
-		if err := cli.Run(ctx, &list, "doc", "list", "--output", "json"); err != nil {
-			return knowledgeBaseEntry{}, err
+		docID, err := testlib.ResourceID(state, "multica_doc.test")
+		if err != nil {
+			return err
 		}
-		for _, entry := range append(list.Docs, list.Folders...) {
-			if entry.ID == id {
-				return entry, nil
-			}
+		folderID, err := testlib.ResourceID(state, "multica_doc_folder.test")
+		if err != nil {
+			return err
 		}
-		return knowledgeBaseEntry{}, fmt.Errorf("doc or folder %s: %w", id, multicacli.ErrNotFound)
+		ctx := context.Background()
+		if err := cli.DocMove(ctx, docID, destID); err != nil {
+			return err
+		}
+		return cli.DocFolderMove(ctx, folderID, destID)
 	}
 }
 
-// expectIn checks that a doc or folder is in the folder destID names.
-func expectIn(destID *string) func(knowledgeBaseEntry) []testlib.Field {
-	return func(entry knowledgeBaseEntry) []testlib.Field {
-		got := ""
-		if entry.FolderID != nil {
-			got = *entry.FolderID
+// checkInDest checks that the doc or folder at address is in
+// multica_doc_folder.dest on the server.
+func checkInDest(cli *multicacli.CLI, address string) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		destID, err := testlib.ResourceID(state, "multica_doc_folder.dest")
+		if err != nil {
+			return err
 		}
-		if entry.ParentID != nil {
-			got = *entry.ParentID
+		expect := func(entry multicacli.KnowledgeBaseEntry) []testlib.Field {
+			// A doc is in its folder_id, a folder in its parent_id.
+			got := testlib.Optional(entry.FolderID)
+			if entry.ParentID != nil {
+				got = *entry.ParentID
+			}
+			return []testlib.Field{{Name: "folder", Got: got, Want: destID}}
 		}
-		return []testlib.Field{{Name: "folder", Got: got, Want: *destID}}
+		return testlib.CheckServerState(address, cli.KnowledgeBaseEntryGet, expect)(state)
 	}
 }
 
@@ -81,42 +82,24 @@ func expectIn(destID *string) func(knowledgeBaseEntry) []testlib.Field {
 func TestDocAndFolder_MovedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
-	var destID, docID, folderID string
 	steps := []resource.TestStep{
 		{
 			Config: docMoveConfig(""),
-			Check: func(state *terraform.State) error {
-				resources := state.RootModule().Resources
-				destID = resources["multica_doc_folder.dest"].Primary.ID
-				docID = resources["multica_doc.test"].Primary.ID
-				folderID = resources["multica_doc_folder.test"].Primary.ID
-				return nil
-			},
+			Check:  moveIntoDestInMultica(cli),
 		},
 		{
-			PreConfig: func() {
-				if err := cli.Run(t.Context(), nil, "doc", "move", docID, "--folder", destID, "--output", "json"); err != nil {
-					t.Fatal(err)
-				}
-				if err := cli.Run(t.Context(), nil, "doc", "folder", "move", folderID, "--parent", destID, "--output", "json"); err != nil {
-					t.Fatal(err)
-				}
-			},
-			Config: docMoveConfig("-renamed"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_doc.test", plancheck.ResourceActionUpdate),
-					plancheck.ExpectResourceAction("multica_doc_folder.test", plancheck.ResourceActionUpdate),
-				},
-			},
+			Config:           docMoveConfig("-renamed"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_doc.test", "multica_doc_folder.test"),
 			Check: resource.ComposeAggregateTestCheckFunc(
-				testlib.CheckServerState("multica_doc.test", getKnowledgeBaseEntry(cli), expectIn(&destID)),
-				testlib.CheckServerState("multica_doc_folder.test", getKnowledgeBaseEntry(cli), expectIn(&destID)),
+				checkInDest(cli, "multica_doc.test"),
+				checkInDest(cli, "multica_doc_folder.test"),
 			),
 		},
 	}
 
 	//* When
+	// No CheckDestroy: destroy only forgets a doc or folder, as Multica lets
+	// only people signed in to the app delete them.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,

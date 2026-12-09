@@ -53,6 +53,8 @@ func TestSkillLabel_AttachDetach_ServerMatchesConfig(t *testing.T) {
 	}
 
 	//* When
+	// No CheckDestroy: the last step already checks that removing the
+	// attachment detaches the label, and destroy deletes the skill with it.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
@@ -66,8 +68,14 @@ func TestSkillLabel_AttachDetach_ServerMatchesConfig(t *testing.T) {
 // multica_label.test on multica_skill.test exactly when want is true.
 func checkSkillLabel(cli *multicacli.CLI, want bool) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		skillID := state.RootModule().Resources["multica_skill.test"].Primary.ID
-		labelID := state.RootModule().Resources["multica_label.test"].Primary.ID
+		skillID, err := testlib.ResourceID(state, "multica_skill.test")
+		if err != nil {
+			return err
+		}
+		labelID, err := testlib.ResourceID(state, "multica_label.test")
+		if err != nil {
+			return err
+		}
 		return testlib.Eventually(func(ctx context.Context) error {
 			labels, err := cli.SkillLabelList(ctx, skillID)
 			if err != nil {

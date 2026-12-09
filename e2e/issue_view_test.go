@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
@@ -51,15 +50,9 @@ func TestIssueView_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 			Check:  testlib.CheckServerState("multica_issue_view.test", cli.IssueViewGet, expectIssueView("e2e-view", "agents", "todo")),
 		},
 		{
-			Config: issueViewConfig("e2e-view-renamed", "null", "done"),
-			// An update in place, not a replacement, so the provider's
-			// Update is what changed the server.
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: testlib.CheckServerState("multica_issue_view.test", cli.IssueViewGet, expectIssueView("e2e-view-renamed", "", "done")),
+			Config:           issueViewConfig("e2e-view-renamed", "null", "done"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_issue_view.test"),
+			Check:            testlib.CheckServerState("multica_issue_view.test", cli.IssueViewGet, expectIssueView("e2e-view-renamed", "", "done")),
 		},
 	}
 

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
 	"github.com/LNSD/terraform-provider-multica/e2e/testlib"
@@ -58,14 +57,9 @@ func TestQuickAction_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 			Check:  testlib.CheckServerState("multica_quick_action.test", cli.QuickActionGet, expectQuickAction("e2e-qa", "active")),
 		},
 		{
-			Config: quickActionConfig("e2e-qa-renamed", "archived"),
-			// An update in place, so the provider's Update changed the server.
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_quick_action.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: testlib.CheckServerState("multica_quick_action.test", cli.QuickActionGet, expectQuickAction("e2e-qa-renamed", "archived")),
+			Config:           quickActionConfig("e2e-qa-renamed", "archived"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_quick_action.test"),
+			Check:            testlib.CheckServerState("multica_quick_action.test", cli.QuickActionGet, expectQuickAction("e2e-qa-renamed", "archived")),
 		},
 	}
 

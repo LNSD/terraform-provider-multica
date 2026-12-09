@@ -29,7 +29,8 @@ provider through Terraform imports it from `<package>_test`, as a user's configu
 
 How an acceptance test is written is in [tests-acc](tests-acc.md). The e2e suite checks the server through
 the upstream `multica` CLI, never through the provider's state or its own client, so the two disagree only
-when the provider is wrong.
+when the provider is wrong. That is why its tests assert with `Check` functions that read the server, while
+the state checks of [tests-acc](tests-acc.md) §3 apply to acceptance tests, which assert the provider's state.
 
 ```go
 // ✅ Good — widget_e2e_test.go: the name says it needs a server, the package says it uses only the public API

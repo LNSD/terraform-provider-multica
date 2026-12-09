@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -42,60 +41,65 @@ resource "multica_autopilot" "test" {
 // autopilot.
 func editAutopilotInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		resources := state.RootModule().Resources
-		return cli.Run(context.Background(), nil, "autopilot", "update", resources["multica_autopilot.test"].Primary.ID,
+		id, err := testlib.ResourceID(state, "multica_autopilot.test")
+		if err != nil {
+			return err
+		}
+		projectID, err := testlib.ResourceID(state, "multica_project.test")
+		if err != nil {
+			return err
+		}
+		return cli.AutopilotUpdate(context.Background(), id,
 			"--description", "set in the UI",
-			"--project", resources["multica_project.test"].Primary.ID,
+			"--project", projectID,
 			"--status", "paused",
 			"--mode", "run_only",
 			"--issue-title-template", "UI {{date}}",
-			"--output", "json",
 		)
 	}
 }
 
-// expectAutopilotEditsKept expects the server to keep what
+// checkAutopilotEditsKept checks that the server keeps what
 // editAutopilotInMultica set.
-func expectAutopilotEditsKept(projectID *string) func(multicacli.Autopilot) []testlib.Field {
-	return func(autopilot multicacli.Autopilot) []testlib.Field {
-		return []testlib.Field{
-			{Name: "title", Got: autopilot.Title, Want: "e2e-autopilot-renamed"},
-			{Name: "description", Got: testlib.Optional(autopilot.Description), Want: "set in the UI"},
-			{Name: "project_id", Got: testlib.Optional(autopilot.ProjectID), Want: *projectID},
-			{Name: "status", Got: autopilot.Status, Want: "paused"},
-			{Name: "execution_mode", Got: autopilot.ExecutionMode, Want: "run_only"},
-			{Name: "issue_title_template", Got: testlib.Optional(autopilot.IssueTitleTemplate), Want: "UI {{date}}"},
+func checkAutopilotEditsKept(cli *multicacli.CLI) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		projectID, err := testlib.ResourceID(state, "multica_project.test")
+		if err != nil {
+			return err
 		}
+		expect := func(autopilot multicacli.Autopilot) []testlib.Field {
+			return []testlib.Field{
+				{Name: "title", Got: autopilot.Title, Want: "e2e-autopilot-renamed"},
+				{Name: "description", Got: testlib.Optional(autopilot.Description), Want: "set in the UI"},
+				{Name: "project_id", Got: testlib.Optional(autopilot.ProjectID), Want: projectID},
+				{Name: "status", Got: autopilot.Status, Want: "paused"},
+				{Name: "execution_mode", Got: autopilot.ExecutionMode, Want: "run_only"},
+				{Name: "issue_title_template", Got: testlib.Optional(autopilot.IssueTitleTemplate), Want: "UI {{date}}"},
+			}
+		}
+		return testlib.CheckServerState("multica_autopilot.test", cli.AutopilotGet, expect)(state)
 	}
 }
 
 func TestAutopilot_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	cli := newCLI(t)
-	var projectID string
-	captureProjectID := func(state *terraform.State) error {
-		projectID = state.RootModule().Resources["multica_project.test"].Primary.ID
-		return nil
-	}
 	steps := []resource.TestStep{
 		{
 			Config: autopilotTitleOnlyConfig("e2e-autopilot"),
-			Check:  resource.ComposeTestCheckFunc(captureProjectID, editAutopilotInMultica(cli)),
+			Check:  editAutopilotInMultica(cli),
 		},
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config: autopilotTitleOnlyConfig("e2e-autopilot-renamed"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_autopilot.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: testlib.CheckServerState("multica_autopilot.test", cli.AutopilotGet, expectAutopilotEditsKept(&projectID)),
+			Config:           autopilotTitleOnlyConfig("e2e-autopilot-renamed"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_autopilot.test"),
+			Check:            checkAutopilotEditsKept(cli),
 		},
 	}
 
 	//* When
+	// No CheckDestroy: the CLI still reads a deleted autopilot.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,

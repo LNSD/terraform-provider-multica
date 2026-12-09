@@ -41,18 +41,12 @@ resource "multica_autopilot_trigger" "test" {
 // on its autopilot, with the fields expect lists.
 func checkAutopilotTrigger(cli *multicacli.CLI, expect func(multicacli.AutopilotTrigger) []testlib.Field) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		attributes := state.RootModule().Resources["multica_autopilot_trigger.test"].Primary.Attributes
+		autopilotID, err := testlib.Attribute(state, "multica_autopilot_trigger.test", "autopilot_id")
+		if err != nil {
+			return err
+		}
 		get := func(ctx context.Context, id string) (multicacli.AutopilotTrigger, error) {
-			triggers, err := cli.AutopilotTriggerList(ctx, attributes["autopilot_id"])
-			if err != nil {
-				return multicacli.AutopilotTrigger{}, err
-			}
-			for _, found := range triggers {
-				if found.ID == id {
-					return found, nil
-				}
-			}
-			return multicacli.AutopilotTrigger{}, multicacli.ErrNotFound
+			return cli.AutopilotTriggerGet(ctx, autopilotID, id)
 		}
 		return testlib.CheckServerState("multica_autopilot_trigger.test", get, expect)(state)
 	}
@@ -113,6 +107,8 @@ func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) 
 	}
 
 	//* When
+	// No CheckDestroy: the CLI reads a trigger only through its autopilot,
+	// which destroy deletes too.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
@@ -148,9 +144,16 @@ resource "multica_autopilot_trigger" "test" {
 // and time zone through the CLI, as a user would in the UI.
 func editAutopilotTriggerInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		attributes := state.RootModule().Resources["multica_autopilot_trigger.test"].Primary.Attributes
-		return cli.Run(context.Background(), nil, "autopilot", "trigger-update", attributes["autopilot_id"], attributes["id"],
-			"--enabled=false", "--label", "set in the UI", "--timezone", "Europe/Madrid", "--output", "json")
+		id, err := testlib.ResourceID(state, "multica_autopilot_trigger.test")
+		if err != nil {
+			return err
+		}
+		autopilotID, err := testlib.Attribute(state, "multica_autopilot_trigger.test", "autopilot_id")
+		if err != nil {
+			return err
+		}
+		return cli.AutopilotTriggerUpdate(context.Background(), autopilotID, id,
+			"--enabled=false", "--label", "set in the UI", "--timezone", "Europe/Madrid")
 	}
 }
 
@@ -180,17 +183,15 @@ func TestAutopilotTrigger_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t
 		{
 			// A new cron expression is an update in place, which must not
 			// send the attributes the configuration leaves unset.
-			Config: scheduleTriggerConfig("30 8 * * *"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_autopilot_trigger.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: editsKept,
+			Config:           scheduleTriggerConfig("30 8 * * *"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_autopilot_trigger.test"),
+			Check:            editsKept,
 		},
 	}
 
 	//* When
+	// No CheckDestroy: the CLI reads a trigger only through its autopilot,
+	// which destroy deletes too.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,

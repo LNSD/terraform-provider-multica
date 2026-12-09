@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -62,15 +61,9 @@ func TestProject_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 			Check:  testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectFullProject),
 		},
 		{
-			Config: projectMinimalConfig,
-			// An update in place, not a replacement, so the provider's
-			// Update is what changed the server.
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_project.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectMinimalProject),
+			Config:           projectMinimalConfig,
+			ConfigPlanChecks: expectUpdateInPlace("multica_project.test"),
+			Check:            testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectMinimalProject),
 		},
 	}
 
@@ -101,14 +94,16 @@ resource "multica_project" "test" {
 // a priority.
 func editProjectInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		id := state.RootModule().Resources["multica_project.test"].Primary.ID
-		return cli.Run(context.Background(), nil, "project", "update", id,
+		id, err := testlib.ResourceID(state, "multica_project.test")
+		if err != nil {
+			return err
+		}
+		return cli.ProjectUpdate(context.Background(), id,
 			"--description", "set in the UI",
 			"--icon", "🚧",
 			"--status", "in_progress",
 			"--start-date", "2027-01-01",
 			"--due-date", "2027-02-28",
-			"--output", "json",
 		)
 	}
 }
@@ -137,13 +132,9 @@ func TestProject_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing
 		{
 			// Renaming is an update in place, which must not send the
 			// attributes the configuration leaves unset.
-			Config: projectTitleOnlyConfig("e2e-project-renamed"),
-			ConfigPlanChecks: resource.ConfigPlanChecks{
-				PreApply: []plancheck.PlanCheck{
-					plancheck.ExpectResourceAction("multica_project.test", plancheck.ResourceActionUpdate),
-				},
-			},
-			Check: testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectProjectEditsKept),
+			Config:           projectTitleOnlyConfig("e2e-project-renamed"),
+			ConfigPlanChecks: expectUpdateInPlace("multica_project.test"),
+			Check:            testlib.CheckServerState("multica_project.test", cli.ProjectGet, expectProjectEditsKept),
 		},
 	}
 
@@ -151,10 +142,12 @@ func TestProject_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
+		CheckDestroy:             testlib.CheckDestroyed("multica_project", cli.ProjectGet),
 	})
 
 	//* Then
-	// resource.Test has run every step's Check and failed t on a mismatch.
+	// resource.Test has run every step's Check and CheckDestroy, and failed t
+	// on a mismatch.
 }
 
 const projectPrivateWithRepoConfig = `
@@ -205,14 +198,21 @@ func TestProject_PrivateWithResource_ServerMatchesConfig(t *testing.T) {
 // and label of projectPrivateWithRepoConfig.
 func checkProjectResourceOnServer(cli *multicacli.CLI, address string) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
-		attributes := state.RootModule().Resources[address].Primary.Attributes
+		id, err := testlib.ResourceID(state, address)
+		if err != nil {
+			return err
+		}
+		projectID, err := testlib.Attribute(state, address, "project_id")
+		if err != nil {
+			return err
+		}
 		return testlib.Eventually(func(ctx context.Context) error {
-			resources, err := cli.ProjectResourceList(ctx, attributes["project_id"])
+			resources, err := cli.ProjectResourceList(ctx, projectID)
 			if err != nil {
 				return err
 			}
 			for _, found := range resources {
-				if found.ID != attributes["id"] {
+				if found.ID != id {
 					continue
 				}
 				var ref struct {
@@ -226,7 +226,7 @@ func checkProjectResourceOnServer(cli *multicacli.CLI, address string) resource.
 				}
 				return nil
 			}
-			return fmt.Errorf("%s is not attached to project %s on the server", address, attributes["project_id"])
+			return fmt.Errorf("%s is not attached to project %s on the server", address, projectID)
 		})
 	}
 }
