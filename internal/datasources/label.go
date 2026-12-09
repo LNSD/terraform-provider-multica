@@ -39,7 +39,7 @@ func (d *labelDataSource) Metadata(_ context.Context, req datasource.MetadataReq
 
 func (d *labelDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one label in the workspace by name and resource type. Fails when no label matches.",
+		Description: "Looks up one label in the workspace by name and resource type. Fails when no label matches, or when several do.",
 		Attributes: map[string]schema.Attribute{
 			"name":          schema.StringAttribute{Description: "Name of the label.", Required: true},
 			"resource_type": schema.StringAttribute{Description: "What the label attaches to: `issue` (the default), `agent` or `skill`.", Optional: true, Computed: true},
@@ -83,7 +83,7 @@ func (d *labelDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	item, ok := findOne(items, func(item client.Label) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "label", Value: name}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.Label) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "label", Plural: "labels", Value: name}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

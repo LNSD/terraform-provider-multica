@@ -64,7 +64,7 @@ func (d *autopilotDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 
-	item, ok := findOne(items, func(item client.Autopilot) bool { return item.Title == title }, lookup{Attribute: "title", Kind: "autopilot", Value: title}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.Autopilot) bool { return item.Title == title }, lookup{Attribute: "title", Kind: "autopilot", Plural: "autopilots", Value: title}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

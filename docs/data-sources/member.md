@@ -3,12 +3,12 @@
 page_title: "multica_member Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one member of the workspace by email. Fails when no member matches. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
+  Looks up one member of the workspace by email. Fails when no member matches, or when several do. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
 ---
 
 # multica_member (Data Source)
 
-Looks up one member of the workspace by email. Fails when no member matches. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
+Looks up one member of the workspace by email. Fails when no member matches, or when several do. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
 
 ## Example Usage
 

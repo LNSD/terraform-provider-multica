@@ -84,7 +84,7 @@ data "multica_member" "test" {
 		Steps: []resource.TestStep{{
 			Config: config,
 			//* Then
-			ExpectError: regexp.MustCompile("Member not found"),
+			ExpectError: regexp.MustCompile("No member found"),
 		}},
 	})
 }
