@@ -69,6 +69,10 @@ type Member struct {
 	Name string `json:"name"`
 	// Email is the user's email address.
 	Email string `json:"email"`
+	// ProjectIDs are a guest's projects that the token's user can see
+	// itself. Empty for other roles, and never sent by ListMembers, which
+	// leaves guests out.
+	ProjectIDs []ProjectID `json:"project_ids"`
 }
 
 // updateWorkspaceRepos is the part of PUT /api/workspaces/{id} that sets the
@@ -284,8 +288,9 @@ func (s *WorkspacesService) Update(ctx context.Context, update WorkspaceUpdate) 
 // ListMembers returns the members of the client's workspace.
 //
 // The server leaves out guests unless the request declares that its client
-// can show them. The client does not declare it, so guests are never
-// returned.
+// can show them. This method does not declare it, so guests are never
+// returned: the multica_member(s) data sources have always read the
+// workspace without them. WorkspaceMembersService.List includes them.
 //
 // The response is a JSON array.
 //

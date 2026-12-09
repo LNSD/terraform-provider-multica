@@ -208,6 +208,17 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `SystemWakeup` (system_wakeups.go) | type | [`workspaceSystemWakeupResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_system_wakeup.go#L254) |
 | `SystemWakeupsService.List` (system_wakeups.go) | handler | [`ListWorkspaceSystemWakeups`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_system_wakeup.go#L282) |
 | `SystemWakeupsService.Update` (system_wakeups.go) | handler | [`UpdateWorkspaceSystemWakeup`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/issue_system_wakeup.go#L297) |
+| `Invitation` (workspace_members.go) | type | [`InvitationResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/invitation.go#L25) |
+| `InvitationRequest` (workspace_members.go) | type | [`CreateMemberRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L713) |
+| `WorkspaceMembersService.Invite` (workspace_members.go) | handler | [`CreateInvitation`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/invitation.go#L63) |
+| `WorkspaceMembersService.List` (workspace_members.go) | handler | [`ListMembersWithUser`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L633) |
+| `WorkspaceMembersService.ListInvitations` (workspace_members.go) | handler | [`ListWorkspaceInvitations`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/invitation.go#L308) |
+| `WorkspaceMembersService.Remove` (workspace_members.go) | handler | [`DeleteMember`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L892) |
+| `WorkspaceMembersService.RevokeInvitation` (workspace_members.go) | handler | [`RevokeInvitation`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/invitation.go#L356) |
+| `WorkspaceMembersService.SetProjects` (workspace_members.go) | handler | [`SetMemberProjects`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/guest.go#L519) |
+| `WorkspaceMembersService.UpdateRole` (workspace_members.go) | handler | [`UpdateMember`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L760) |
+| `memberProjects` (workspace_members.go) | type | [`SetMemberProjectsRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/guest.go#L513) |
+| `memberRoleUpdate` (workspace_members.go) | type | [`UpdateMemberRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L754) |
 | `Member` (workspaces.go) | type | [`MemberWithUserResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L619) |
 | `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L101) |
 | `WorkspaceRepo` (workspaces.go) | type | [`workspaceRepoRef`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L452) |

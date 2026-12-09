@@ -75,6 +75,9 @@ type Client struct {
 	Squads *SquadsService
 	// Workspaces is the /api/workspaces endpoints (workspaces.go).
 	Workspaces *WorkspacesService
+	// WorkspaceMembers is the workspace's members and invitations
+	// (workspace_members.go).
+	WorkspaceMembers *WorkspaceMembersService
 }
 
 // Config holds the settings needed to build a Client.
@@ -157,6 +160,7 @@ func New(config Config) (*Client, error) {
 	client.Skills = &SkillsService{client: client}
 	client.Squads = &SquadsService{client: client}
 	client.Workspaces = &WorkspacesService{client: client}
+	client.WorkspaceMembers = &WorkspaceMembersService{client: client}
 	return client, nil
 }
 
@@ -193,6 +197,8 @@ type rawRequest struct {
 	// contentType is sent only with a body.
 	contentType string
 	body        []byte
+	// clientCapabilities is sent as X-Client-Capabilities when not "".
+	clientCapabilities string
 }
 
 // send sends a request and decodes a JSON response into out, as do does.
@@ -243,6 +249,9 @@ func (c *Client) sendOnce(ctx context.Context, raw rawRequest, out any) (http.He
 	request.Header.Set("Accept", "application/json")
 	if raw.body != nil {
 		request.Header.Set("Content-Type", raw.contentType)
+	}
+	if raw.clientCapabilities != "" {
+		request.Header.Set("X-Client-Capabilities", raw.clientCapabilities)
 	}
 
 	response, err := c.httpClient.Do(request)

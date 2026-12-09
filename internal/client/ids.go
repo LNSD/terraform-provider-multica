@@ -23,6 +23,9 @@ type MemberID string
 // objects refer to a member by MemberID (the user), not by this.
 type MembershipID string
 
+// InvitationID identifies an invitation to join a workspace.
+type InvitationID string
+
 // TeamID identifies a team of members.
 type TeamID string
 

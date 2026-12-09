@@ -358,3 +358,18 @@ func (c *CLI) IssueGet(ctx context.Context, id string) (Issue, error) {
 	err := c.runJSON(ctx, &issue, "issue", "get", id, "--output", "json")
 	return issue, err
 }
+
+// WorkspaceMember is one entry the CLI prints for `multica workspace member
+// list`. The CLI does not list guests.
+type WorkspaceMember struct {
+	UserID string `json:"user_id"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
+}
+
+// WorkspaceMemberList runs `multica workspace member list`.
+func (c *CLI) WorkspaceMemberList(ctx context.Context) ([]WorkspaceMember, error) {
+	var members []WorkspaceMember
+	err := c.runJSON(ctx, &members, "workspace", "member", "list", "--output", "json")
+	return members, err
+}
