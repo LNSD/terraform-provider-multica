@@ -14,7 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -138,12 +138,18 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 				Optional:            true,
 			},
 			"timezone": schema.StringAttribute{
-				MarkdownDescription: "IANA time zone of the schedule, such as `Europe/Madrid`. Left unset, UTC. Only for a `schedule` trigger.",
-				Optional:            true,
+				MarkdownDescription: "IANA time zone of the schedule, such as `Europe/Madrid`. Only for a `schedule` trigger." +
+					" Left unset, Terraform does not manage it, so a time zone set in Multica is kept; a new trigger runs in UTC. `\"\"` clears it, back to UTC.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"label": schema.StringAttribute{
-				Description: "Display name. Left unset, the trigger has none.",
-				Optional:    true,
+				MarkdownDescription: "Display name." +
+					" Left unset, Terraform does not manage it, so a label set in Multica is kept; a new trigger has none. `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"provider_name": schema.StringAttribute{
 				MarkdownDescription: "Who calls a `webhook` trigger: `generic` (the default; the URL is the credential) or `github` (signed deliveries, deduplicated by delivery ID). " +
@@ -177,10 +183,11 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 			},
 			"enabled": schema.BoolAttribute{
-				MarkdownDescription: "Whether the trigger fires. Defaults to `true`.",
-				Optional:            true,
-				Computed:            true,
-				Default:             booldefault.StaticBool(true),
+				MarkdownDescription: "Whether the trigger fires." +
+					" Left unset, Terraform does not manage it, so a trigger turned off or on in Multica stays so; a new trigger is enabled.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"signing_secret_wo": schema.StringAttribute{
 				MarkdownDescription: "Write-only HMAC secret a `webhook` trigger checks each delivery's `X-Hub-Signature-256` header against; " +
@@ -264,22 +271,13 @@ type namedValue struct {
 	value     attr.Value
 }
 
-// validateTriggerStrings rejects an empty label, time zone or cron
-// expression, which the server stores as given and returns, so "" would
-// differ from unset on every plan; and a time zone that is not IANA.
+// validateTriggerStrings rejects an empty cron expression, which a schedule
+// trigger cannot run without, and a time zone that is not IANA. An empty
+// label or time zone is allowed: it clears the value.
 func validateTriggerStrings(config autopilotTriggerModel, diags *diag.Diagnostics) {
-	for _, field := range []struct {
-		attribute string
-		value     types.String
-	}{
-		{"cron_expression", config.CronExpression},
-		{"timezone", config.Timezone},
-		{"label", config.Label},
-	} {
-		if isKnown(field.value) && strings.TrimSpace(field.value.ValueString()) == "" {
-			diags.AddAttributeError(path.Root(field.attribute), "Empty "+field.attribute,
-				fmt.Sprintf("The %s must not be empty. Leave it unset instead.", field.attribute))
-		}
+	if isKnown(config.CronExpression) && strings.TrimSpace(config.CronExpression.ValueString()) == "" {
+		diags.AddAttributeError(path.Root("cron_expression"), "Empty cron_expression",
+			"The cron_expression must not be empty.")
 	}
 	if isKnown(config.Timezone) && config.Timezone.ValueString() != "" {
 		if _, err := time.LoadLocation(config.Timezone.ValueString()); err != nil {
@@ -356,21 +354,21 @@ func validateEventFilters(ctx context.Context, value types.List, diags *diag.Dia
 }
 
 func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan autopilotTriggerModel
-	var signingSecret types.String
+	var plan, config autopilotTriggerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	// Write-only: only config holds it.
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("signing_secret_wo"), &signingSecret)...)
+	// Write-only signing_secret_wo is only in config.
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	autopilotID := client.AutopilotID(plan.AutopilotID.ValueString())
+	// An empty label or time zone means none, so it is not sent.
 	request := client.CreateAutopilotTriggerRequest{
 		Kind:           client.AutopilotTriggerKind(plan.Kind.ValueString()),
 		CronExpression: plan.CronExpression.ValueStringPointer(),
-		Timezone:       plan.Timezone.ValueStringPointer(),
-		Label:          plan.Label.ValueStringPointer(),
+		Timezone:       nonEmptyPointer(config.Timezone),
+		Label:          nonEmptyPointer(config.Label),
 	}
 	if isKnown(plan.ProviderName) {
 		request.Provider = plan.ProviderName.ValueStringPointer()
@@ -392,8 +390,6 @@ func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	// applyAutopilotTrigger overwrites plan.Enabled with the server's true.
-	wantEnabled := plan.Enabled
 	// Until the secret is set, state records no version, so a failure
 	// here sends it again on the next apply.
 	wantSecretVersion := plan.SigningSecretWOVersion
@@ -405,8 +401,8 @@ func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	if !signingSecret.IsNull() {
-		if err := r.client.Autopilots.SetTriggerSigningSecret(ctx, autopilotID, created.ID, signingSecret.ValueString()); err != nil {
+	if !config.SigningSecretWO.IsNull() {
+		if err := r.client.Autopilots.SetTriggerSigningSecret(ctx, autopilotID, created.ID, config.SigningSecretWO.ValueString()); err != nil {
 			resp.Diagnostics.AddError(
 				"Unable to set the trigger's signing secret",
 				fmt.Sprintf("Trigger %q was created, and setting its signing secret failed: %s. The next apply retries.", created.ID, err),
@@ -416,11 +412,12 @@ func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.Crea
 		plan.SigningSecretWOVersion = wantSecretVersion
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	}
-	if resp.Diagnostics.HasError() || wantEnabled.ValueBool() {
+	// The server creates every trigger enabled; it is disabled only when the
+	// configuration says so.
+	if resp.Diagnostics.HasError() || !isKnown(config.Enabled) || config.Enabled.ValueBool() {
 		return
 	}
 
-	// The server creates every trigger enabled.
 	disabled, err := r.client.Autopilots.UpdateTrigger(ctx, autopilotID, created.ID, client.UpdateAutopilotTriggerRequest{Enabled: new(false)})
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -467,32 +464,30 @@ func (r *autopilotTriggerResource) Read(ctx context.Context, req resource.ReadRe
 }
 
 func (r *autopilotTriggerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state autopilotTriggerModel
-	var configFilters types.List
-	var signingSecret types.String
+	var plan, state, config autopilotTriggerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("event_filters"), &configFilters)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("signing_secret_wo"), &signingSecret)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	autopilotID := client.AutopilotID(state.AutopilotID.ValueString())
 	id := client.AutopilotTriggerID(state.ID.ValueString())
-	// "" is how the server is told to drop a label or time zone.
+	// What the configuration leaves unset is not sent, so the server keeps
+	// a value set in Multica. "" drops a label or time zone.
 	request := client.UpdateAutopilotTriggerRequest{
-		Enabled: plan.Enabled.ValueBoolPointer(),
-		Label:   new(plan.Label.ValueString()),
+		Enabled: config.Enabled.ValueBoolPointer(),
+		Label:   config.Label.ValueStringPointer(),
 	}
 	switch client.AutopilotTriggerKind(state.Kind.ValueString()) {
 	case client.AutopilotTriggerSchedule:
 		request.CronExpression = plan.CronExpression.ValueStringPointer()
-		request.Timezone = new(plan.Timezone.ValueString())
+		request.Timezone = config.Timezone.ValueStringPointer()
 	case client.AutopilotTriggerWebhook:
 		// Unset filters are not managed, and sending them would drop
 		// payload conditions the provider does not model.
-		if !configFilters.IsNull() {
+		if !config.EventFilters.IsNull() {
 			filters, diags := eventFiltersToSend(ctx, plan.EventFilters)
 			resp.Diagnostics.Append(diags...)
 			request.EventFilters = &filters
@@ -526,8 +521,8 @@ func (r *autopilotTriggerResource) Update(ctx context.Context, req resource.Upda
 	if wantSecretVersion.Equal(state.SigningSecretWOVersion) {
 		return
 	}
-	if !signingSecret.IsNull() {
-		if err := r.client.Autopilots.SetTriggerSigningSecret(ctx, autopilotID, id, signingSecret.ValueString()); err != nil {
+	if !config.SigningSecretWO.IsNull() {
+		if err := r.client.Autopilots.SetTriggerSigningSecret(ctx, autopilotID, id, config.SigningSecretWO.ValueString()); err != nil {
 			resp.Diagnostics.AddError(
 				"Unable to set the trigger's signing secret",
 				fmt.Sprintf("Setting the signing secret of trigger %q of autopilot %q failed: %s. The next apply retries.", id, autopilotID, err),
@@ -591,8 +586,10 @@ func applyAutopilotTrigger(ctx context.Context, model *autopilotTriggerModel, fo
 	model.AutopilotID = types.StringValue(string(found.AutopilotID))
 	model.Kind = types.StringValue(string(found.Kind))
 	model.CronExpression = nonEmptyString(found.CronExpression)
-	model.Timezone = nonEmptyString(found.Timezone)
-	model.Label = nonEmptyString(found.Label)
+	// A label or time zone the trigger does not have is stored as "", the
+	// value that clears it, so a configuration holding "" plans no change.
+	model.Timezone = types.StringValue(stringOrEmpty(found.Timezone))
+	model.Label = types.StringValue(stringOrEmpty(found.Label))
 	model.ProviderName = types.StringPointerValue(found.Provider)
 	model.Enabled = types.BoolValue(found.Enabled)
 	model.WebhookPath = types.StringPointerValue(found.WebhookPath)
