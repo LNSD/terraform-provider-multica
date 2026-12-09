@@ -186,6 +186,7 @@ err = r.client.UpdateWorkspaceSettings(ctx, id, current)
 - [ ] Read stores the collection the API returns, unfiltered
 - [ ] Each collection attribute is empty or unmanaged when unset, and its description has a "Left unset" sentence saying which
 - [ ] An optional scalar the UI can change is unmanaged when unset, sent only when set in the configuration, with a "Left unset" sentence naming the value that clears it; a `Default` stays only where the description says why
+- [ ] `TestResourceSchemas_OptionalAttributes_AreUnmanagedWhenUnset` passes: every optional attribute is `Computed` with no `Default`, or sits on its allowlist with a reason
 - [ ] A relationship has one owner: an inline attribute or a separate resource, both only when the inline attribute is unmanaged when unset
 - [ ] A partly modelled JSON document: known keys are typed attributes; every write merges the managed keys into the document just read; a raw JSON attribute reads only the keys in prior state
 
