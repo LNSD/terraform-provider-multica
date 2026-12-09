@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -16,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -91,6 +93,7 @@ func (r *projectResourceResource) Schema(_ context.Context, _ resource.SchemaReq
 				},
 			},
 			"resource_type": schema.StringAttribute{
+				Validators:          []validator.String{stringvalidator.OneOf(projectResourceTypes...)},
 				MarkdownDescription: "`github_repo` or `local_directory`. Changing it replaces the resource.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
@@ -147,13 +150,6 @@ func (r *projectResourceResource) ValidateConfig(ctx context.Context, req resour
 		return
 	}
 
-	if isKnown(config.ResourceType) && !slices.Contains(projectResourceTypes, config.ResourceType.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("resource_type"),
-			"Invalid project resource type",
-			fmt.Sprintf("The resource type %q is not supported. Use one of %q.", config.ResourceType.ValueString(), projectResourceTypes),
-		)
-	}
 	// Multica trims the label and stores an empty one as none.
 	if isKnown(config.Label) && (config.Label.ValueString() == "" || hasSurroundingSpace(config.Label.ValueString())) {
 		resp.Diagnostics.AddAttributeError(

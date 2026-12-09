@@ -2,15 +2,18 @@ package datasources
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
+
+// labelResourceTypes are what a label can be attached to.
+var labelResourceTypes = []string{string(client.LabelResourceIssue), string(client.LabelResourceAgent), string(client.LabelResourceSkill)}
 
 var _ datasource.DataSourceWithConfigure = &labelDataSource{}
 
@@ -41,10 +44,11 @@ func (d *labelDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	resp.Schema = schema.Schema{
 		Description: "Looks up one label in the workspace by name and resource type. Fails when no label matches, or when several do.",
 		Attributes: map[string]schema.Attribute{
-			"name":          schema.StringAttribute{Description: "Name of the label.", Required: true},
-			"resource_type": schema.StringAttribute{Description: "What the label attaches to: `issue` (the default), `agent` or `skill`.", Optional: true, Computed: true},
-			"id":            schema.StringAttribute{Description: "UUID of the label.", Computed: true},
-			"color":         schema.StringAttribute{Description: "Hex color, lower-case `#rrggbb`.", Computed: true},
+			"name": schema.StringAttribute{Description: "Name of the label.", Required: true},
+			"resource_type": schema.StringAttribute{Description: "What the label attaches to: `issue` (the default), `agent` or `skill`.", Optional: true, Computed: true,
+				Validators: []validator.String{stringvalidator.OneOf(labelResourceTypes...)}},
+			"id":    schema.StringAttribute{Description: "UUID of the label.", Computed: true},
+			"color": schema.StringAttribute{Description: "Hex color, lower-case `#rrggbb`.", Computed: true},
 		},
 	}
 }
@@ -64,19 +68,6 @@ func (d *labelDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	if !config.ResourceType.IsNull() {
 		resourceType = client.LabelResourceType(config.ResourceType.ValueString())
 	}
-	// The server trims the type and reads "" as issue, so an unchecked value
-	// would find a label of another type than the one recorded in state.
-	switch resourceType {
-	case client.LabelResourceIssue, client.LabelResourceAgent, client.LabelResourceSkill:
-	default:
-		resp.Diagnostics.AddAttributeError(
-			path.Root("resource_type"),
-			"Invalid resource_type",
-			fmt.Sprintf("resource_type is %q. Set it to issue, agent or skill, or leave it out for issue.", resourceType),
-		)
-		return
-	}
-
 	items, err := d.client.Labels.List(ctx, resourceType)
 	if err != nil {
 		listError("labels", err, &resp.Diagnostics)

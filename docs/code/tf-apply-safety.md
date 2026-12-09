@@ -119,7 +119,8 @@ resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
 
 ## 5. What the Server Would Reject Fails the Plan
 
-Reject in schema validators, `ValidateConfig` or `ModifyPlan` whatever the server would refuse: enums,
+Reject in schema validators, `ValidateConfig` or `ModifyPlan` whatever the server would refuse (a rule on one
+attribute is a schema validator, a rule across attributes goes in `ValidateConfig`): enums,
 formats, attributes that cannot change (`RequiresReplace`), fields an older supported server ignores, and
 the server's dry runs where they exist. A workflow `dry_run` answers 200 with the status mappings the
 edit needs, so compare those with the configuration rather than trusting the status code.

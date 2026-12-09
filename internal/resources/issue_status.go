@@ -5,15 +5,29 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// The values the server accepts for an issue status's category and icon.
+var (
+	issueStatusCategories = []string{
+		string(client.IssueStatusUnstarted), string(client.IssueStatusStarted), string(client.IssueStatusDone), string(client.IssueStatusClosed),
+	}
+	// The default icon is "", which is also accepted.
+	issueStatusIcons = []string{
+		string(client.IssueStatusIconDefault), string(client.IssueStatusIconDotted), string(client.IssueStatusIconCircle), string(client.IssueStatusIconHalf),
+		string(client.IssueStatusIconThreeQuarters), string(client.IssueStatusIconCheck), string(client.IssueStatusIconSlash), string(client.IssueStatusIconCross),
+	}
 )
 
 // issueStatusDefaultColor is the color the Multica web app preselects for a
@@ -82,6 +96,7 @@ func (r *issueStatusResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Required:    true,
 			},
 			"category": schema.StringAttribute{
+				Validators:  []validator.String{stringvalidator.OneOf(issueStatusCategories...)},
 				Description: "Lifecycle category: `unstarted`, `started`, `done` or `closed`. Changing it replaces the status, which fails while any issue has the status.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
@@ -102,6 +117,7 @@ func (r *issueStatusResource) Schema(_ context.Context, _ resource.SchemaRequest
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"icon": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(issueStatusIcons...)},
 				Description: "Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. `\"\"` shows the category's default shape. " +
 					"Left unset, it is created with the default shape, then Terraform does not manage it and a change made in Multica is kept.",
 				Optional:      true,
@@ -144,18 +160,6 @@ func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.V
 		}
 	}
 
-	if isKnown(config.Category) {
-		switch category := client.IssueStatusCategory(config.Category.ValueString()); category {
-		case client.IssueStatusUnstarted, client.IssueStatusStarted, client.IssueStatusDone, client.IssueStatusClosed:
-		default:
-			resp.Diagnostics.AddAttributeError(
-				path.Root("category"),
-				"Invalid issue status category",
-				fmt.Sprintf("The category %q is not supported. Use \"unstarted\", \"started\", \"done\" or \"closed\".", category),
-			)
-		}
-	}
-
 	if isKnown(config.Description) && utf8.RuneCountInString(config.Description.ValueString()) > 256 {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("description"),
@@ -170,19 +174,6 @@ func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.V
 			"Invalid issue status color",
 			fmt.Sprintf("The color %q is not a lower-case hex color. Write it as \"#\" and six digits 0-9 or a-f, for example \"#3b82f6\".", config.Color.ValueString()),
 		)
-	}
-
-	if isKnown(config.Icon) {
-		switch icon := client.IssueStatusIcon(config.Icon.ValueString()); icon {
-		case client.IssueStatusIconDefault, client.IssueStatusIconDotted, client.IssueStatusIconCircle, client.IssueStatusIconHalf,
-			client.IssueStatusIconThreeQuarters, client.IssueStatusIconCheck, client.IssueStatusIconSlash, client.IssueStatusIconCross:
-		default:
-			resp.Diagnostics.AddAttributeError(
-				path.Root("icon"),
-				"Invalid issue status icon",
-				fmt.Sprintf("The icon %q is not supported. Use \"dotted\", \"circle\", \"half\", \"three_quarters\", \"check\", \"slash\" or \"cross\".", icon),
-			)
-		}
 	}
 }
 

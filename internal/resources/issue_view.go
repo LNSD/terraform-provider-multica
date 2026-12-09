@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -99,8 +100,10 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Required:    true,
 			},
 			"scope_type": schema.StringAttribute{
-				MarkdownDescription: "Which issues the view starts from: `workspace` (all of them) or `project` (one project's, set `scope_id`). Changing it replaces the view.",
-				Required:            true,
+				MarkdownDescription: "Which issues the view starts from: `workspace` (all of them) or `project` (one project's, set `scope_id`). Changing it replaces the view. " +
+					"A `my` view shows one person's own issues; create it in the app.",
+				Required:   true,
+				Validators: []validator.String{stringvalidator.OneOf(issueViewScopeTypes...)},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -115,6 +118,7 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"scope_variant": schema.StringAttribute{
 				MarkdownDescription: "Narrows the view to issues assigned to `members` or to `agents`. Unset shows all.",
 				Optional:            true,
+				Validators:          []validator.String{stringvalidator.OneOf(issueViewScopeVariants...)},
 			},
 			"visibility": schema.StringAttribute{
 				MarkdownDescription: "`workspace` shares the view with every member; `private` keeps it to the user of the provider's token. " +
@@ -122,6 +126,7 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Validators:    []validator.String{stringvalidator.OneOf(issueViewVisibilities...)},
 			},
 			"definition_version": schema.Int64Attribute{
 				MarkdownDescription: "Format `query` and `display` are written in, `1` (the default) on current Multica servers. Changing it replaces the view, since Multica refuses to rewrite a view in another format.",
@@ -182,11 +187,6 @@ func (r *issueViewResource) ValidateConfig(ctx context.Context, req resource.Val
 				fmt.Sprintf("The name is %d characters long. Multica accepts 1 to %d.", length, issueViewNameMaxLength))
 		}
 	}
-	checkOneOf(config.ScopeType, "scope_type", issueViewScopeTypes,
-		"A `my` view shows one person's own issues; create it in the app.", &resp.Diagnostics)
-	checkOneOf(config.ScopeVariant, "scope_variant", issueViewScopeVariants,
-		"Leave scope_variant out to show all issues.", &resp.Diagnostics)
-	checkOneOf(config.Visibility, "visibility", issueViewVisibilities, "", &resp.Diagnostics)
 	if isKnown(config.DefinitionVersion) && config.DefinitionVersion.ValueInt64() < 1 {
 		resp.Diagnostics.AddAttributeError(path.Root("definition_version"), "Invalid definition_version",
 			fmt.Sprintf("definition_version is %d. Multica numbers formats from 1.", config.DefinitionVersion.ValueInt64()))
@@ -386,32 +386,6 @@ func jsonObjectValue(returned json.RawMessage) jsontypes.Normalized {
 		return jsontypes.NewNormalizedValue(string(bytes.TrimSpace(returned)))
 	}
 	return jsontypes.NewNormalizedValue(string(canonical))
-}
-
-// checkOneOf reports an error on attribute when value is set and not one of
-// allowed. hint, when not empty, ends the message.
-func checkOneOf(value types.String, attribute string, allowed []string, hint string, diags *diag.Diagnostics) {
-	if !isKnown(value) || slices.Contains(allowed, value.ValueString()) {
-		return
-	}
-	message := fmt.Sprintf("%s is %q. Multica accepts %q.", attribute, value.ValueString(), allowed)
-	if hint != "" {
-		message += " " + hint
-	}
-	diags.AddAttributeError(path.Root(attribute), "Invalid "+attribute, message)
-}
-
-// checkJSONObject reports an error on attribute when value is set and not a
-// JSON object, which is all Multica stores for a view's query and display.
-func checkJSONObject(value types.String, attribute string, diags *diag.Diagnostics) {
-	if !isKnown(value) {
-		return
-	}
-	var object map[string]json.RawMessage
-	if json.Unmarshal([]byte(value.ValueString()), &object) != nil || object == nil {
-		diags.AddAttributeError(path.Root(attribute), "Invalid "+attribute,
-			fmt.Sprintf("%s is not a JSON object. Write it with jsonencode of an object, for example jsonencode({}).", attribute))
-	}
 }
 
 // listIssueViews is the lister of multica_issue_view. It leaves out `my`

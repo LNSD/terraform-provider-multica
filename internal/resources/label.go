@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -11,10 +12,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
+
+// labelResourceTypes are what a label can be attached to.
+var labelResourceTypes = []string{string(client.LabelResourceIssue), string(client.LabelResourceAgent), string(client.LabelResourceSkill)}
 
 var (
 	_ resource.ResourceWithConfigure      = &labelResource{}
@@ -65,6 +70,7 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"resource_type": schema.StringAttribute{
+				Validators:  []validator.String{stringvalidator.OneOf(labelResourceTypes...)},
 				Description: "What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label, which removes it from everything it was attached to.",
 				Optional:    true,
 				Computed:    true,
@@ -104,18 +110,6 @@ func (r *labelResource) ValidateConfig(ctx context.Context, req resource.Validat
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
-	}
-
-	if isKnown(config.ResourceType) {
-		switch resourceType := client.LabelResourceType(config.ResourceType.ValueString()); resourceType {
-		case client.LabelResourceIssue, client.LabelResourceAgent, client.LabelResourceSkill:
-		default:
-			resp.Diagnostics.AddAttributeError(
-				path.Root("resource_type"),
-				"Invalid label resource type",
-				fmt.Sprintf("The resource type %q is not supported. Use \"issue\", \"agent\" or \"skill\".", resourceType),
-			)
-		}
 	}
 
 	if isKnown(config.Name) && hasSurroundingSpace(config.Name.ValueString()) {

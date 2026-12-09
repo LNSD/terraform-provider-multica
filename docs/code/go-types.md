@@ -34,8 +34,8 @@ the value, and each constant has a doc comment saying what the value means. Code
 uses the constants, never the literal.
 
 A named string type separates one domain from another and names its values; it does not restrict them,
-since any string converts to it. Membership is still checked where input enters (a resource's
-`ValidateConfig`), and a decoded value outside the list is kept as is ([§4](#4-strict-in-lenient-out)).
+since any string converts to it. Membership is still checked where input enters (a schema validator on the
+attribute, see [tf-apply-safety §5](tf-apply-safety.md#5-what-the-server-would-reject-fails-the-plan)), and a decoded value outside the list is kept as is ([§4](#4-strict-in-lenient-out)).
 
 ```go
 // ❌ Bad — the allowed values live in a comment, and a typo in a caller is

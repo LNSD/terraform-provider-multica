@@ -3,9 +3,9 @@ package resources
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -101,6 +102,7 @@ func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Required:    true,
 			},
 			"type": schema.StringAttribute{
+				Validators:  []validator.String{stringvalidator.OneOf(propertyTypes...)},
 				Description: "Value type: `" + strings.Join(propertyTypes, "`, `") + "`. Changing it replaces the property, which also needs a new `name`: the archived property keeps the old one.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
@@ -187,12 +189,6 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 	if isKnown(config.Type) {
 		propertyType := config.Type.ValueString()
 		switch {
-		case !slices.Contains(propertyTypes, propertyType):
-			resp.Diagnostics.AddAttributeError(
-				path.Root("type"),
-				"Invalid property type",
-				fmt.Sprintf("The type %q is not supported. Use one of: %s.", propertyType, strings.Join(propertyTypes, ", ")),
-			)
 		case propertyTypeHasOptions(propertyType) && config.Options.IsNull():
 			resp.Diagnostics.AddAttributeError(
 				path.Root("options"),

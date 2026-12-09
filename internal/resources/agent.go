@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -19,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -193,6 +195,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"mcp_config_wo_version": writeOnlyVersionAttribute("mcp_config_wo"),
 			"visibility": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(visibilityPrivate, visibilityWorkspace)},
 				Description: "Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). " +
 					"Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. " +
 					"Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.",
@@ -204,6 +207,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"permission_mode": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(permissionModePrivate, permissionModePublicTo)},
 				Description: "Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). " +
 					"When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. " +
 					"Only the agent's owner may change it; applying a change as anyone else fails.",

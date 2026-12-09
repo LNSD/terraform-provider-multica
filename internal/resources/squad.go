@@ -3,8 +3,8 @@ package resources
 import (
 	"context"
 	"fmt"
-	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -116,6 +117,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"handoff_mode": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(squadHandoffModes...)},
 				Description: fmt.Sprintf("How members pass an issue to each other: `leader` (through the leader) or `direct`. "+
 					"A new squad hands off through the leader. "+
 					"Left unset, Terraform does not manage it, so a mode picked in Multica is kept. "+
@@ -150,6 +152,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"type": schema.StringAttribute{
+							Validators:  []validator.String{stringvalidator.OneOf(squadMemberTypes...)},
 							Description: "What `id` names: `agent` or `member` (a person in the workspace).",
 							Required:    true,
 						},
@@ -186,14 +189,6 @@ func (r *squadResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 
-	if isKnown(config.HandoffMode) && !slices.Contains(squadHandoffModes, config.HandoffMode.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("handoff_mode"),
-			"Invalid squad handoff mode",
-			fmt.Sprintf("The handoff mode %q is not supported. Use one of %q.", config.HandoffMode.ValueString(), squadHandoffModes),
-		)
-	}
-
 	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
 
 	if !isKnown(config.Members) {
@@ -205,13 +200,6 @@ func (r *squadResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 	for _, member := range members {
-		if isKnown(member.Type) && !slices.Contains(squadMemberTypes, member.Type.ValueString()) {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("members"),
-				"Invalid squad member type",
-				fmt.Sprintf("The member type %q is not supported. Use one of %q.", member.Type.ValueString(), squadMemberTypes),
-			)
-		}
 		// The server lists the leader as a member, but members leaves it out
 		// so that leader_id alone says who leads.
 		isLeader := member.Type.ValueString() == string(client.SquadMemberAgent) &&

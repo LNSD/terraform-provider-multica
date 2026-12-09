@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -14,17 +15,17 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
 var (
-	_ resource.ResourceWithConfigure      = &squadMemberResource{}
-	_ resource.ResourceWithImportState    = &squadMemberResource{}
-	_ resource.ResourceWithIdentity       = &squadMemberResource{}
-	_ resource.ResourceWithValidateConfig = &squadMemberResource{}
-	_ resource.ResourceWithModifyPlan     = &squadMemberResource{}
+	_ resource.ResourceWithConfigure   = &squadMemberResource{}
+	_ resource.ResourceWithImportState = &squadMemberResource{}
+	_ resource.ResourceWithIdentity    = &squadMemberResource{}
+	_ resource.ResourceWithModifyPlan  = &squadMemberResource{}
 )
 
 // NewSquadMemberResource returns the multica_squad_member resource.
@@ -81,6 +82,7 @@ func (r *squadMemberResource) Schema(_ context.Context, _ resource.SchemaRequest
 				},
 			},
 			"member_type": schema.StringAttribute{
+				Validators:  []validator.String{stringvalidator.OneOf(squadMemberTypes...)},
 				Description: "What `member_id` names: `agent` or `member` (a person in the workspace). Changing it replaces the membership.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
@@ -126,22 +128,6 @@ func (r *squadMemberResource) IdentitySchema(_ context.Context, _ resource.Ident
 
 func (r *squadMemberResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
-}
-
-// ValidateConfig rejects a member type the server does not accept.
-func (r *squadMemberResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var memberType types.String
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("member_type"), &memberType)...)
-	if resp.Diagnostics.HasError() || !isKnown(memberType) {
-		return
-	}
-	if !slices.Contains(squadMemberTypes, memberType.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("member_type"),
-			"Invalid squad member type",
-			fmt.Sprintf("The member type %q is not supported. Use one of %q.", memberType.ValueString(), squadMemberTypes),
-		)
-	}
 }
 
 // ModifyPlan fails the plan when the member is the squad's leader: the

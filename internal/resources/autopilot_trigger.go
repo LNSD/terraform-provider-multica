@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -18,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -160,6 +162,7 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 					stringplanmodifier.RequiresReplaceIfConfigured(),
 					stringplanmodifier.UseStateForUnknown(),
 				},
+				Validators: []validator.String{stringvalidator.OneOf(webhookProviders...)},
 			},
 			"event_filters": schema.ListNestedAttribute{
 				MarkdownDescription: "Events a `webhook` trigger accepts; any event when there are none. " +
@@ -243,7 +246,6 @@ func (r *autopilotTriggerResource) ValidateConfig(ctx context.Context, req resou
 	}
 
 	validateTriggerStrings(config, &resp.Diagnostics)
-	checkOneOf(config.ProviderName, "provider_name", webhookProviders, "", &resp.Diagnostics)
 	validateEventFilters(ctx, config.EventFilters, &resp.Diagnostics)
 	validateTriggerKind(config, &resp.Diagnostics)
 	// There is no stored signing secret: the server never returns it.
@@ -601,15 +603,6 @@ func applyAutopilotTrigger(ctx context.Context, model *autopilotTriggerModel, fo
 	var diags diag.Diagnostics
 	model.EventFilters, diags = eventFiltersValue(ctx, found.EventFilters)
 	return diags
-}
-
-// nonEmptyString returns value as an attribute: null when the server has
-// none or an empty one, which is what an update sends to clear it.
-func nonEmptyString(value *string) types.String {
-	if value == nil || *value == "" {
-		return types.StringNull()
-	}
-	return types.StringValue(*value)
 }
 
 // eventFiltersValue converts the server's event filters to event_filters.

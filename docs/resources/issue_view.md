@@ -47,7 +47,7 @@ resource "multica_issue_view" "agent_board" {
 
 - `name` (String) Name, 1 to 80 characters.
 - `query` (String) The filter, as a JSON object. Use `jsonencode` to write it. Multica stores it as is; the app reads it in the format of `definition_version`. The easiest way to get one is to build the view in the app and import it.
-- `scope_type` (String) Which issues the view starts from: `workspace` (all of them) or `project` (one project's, set `scope_id`). Changing it replaces the view.
+- `scope_type` (String) Which issues the view starts from: `workspace` (all of them) or `project` (one project's, set `scope_id`). Changing it replaces the view. A `my` view shows one person's own issues; create it in the app.
 
 ### Optional
 
