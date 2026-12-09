@@ -45,11 +45,6 @@ func NewSkillFilePath(filePath string) (SkillFilePath, error) {
 	return SkillFilePath{value: filePath}, nil
 }
 
-// String returns the path.
-func (p SkillFilePath) String() string {
-	return p.value
-}
-
 // MarshalJSON writes the path as a JSON string. It fails with
 // errUnsafeSkillFilePath for the zero value, which a caller gets by leaving
 // SkillFileRequest.Path unset instead of calling NewSkillFilePath.

@@ -91,10 +91,10 @@ func CheckServerVersion(serverVersion string) Compatibility {
 // Supports reports whether the server has what came in release since, the
 // release of an //upstream:since directive. A server whose version is
 // unknown, such as a development build, is assumed to have it.
-func (c *Client) Supports(since string) bool {
+func (c *Client) Supports(since *version.Version) bool {
 	server, err := version.NewVersion(c.serverVersion)
 	if err != nil {
 		return true
 	}
-	return !server.LessThan(version.Must(version.NewVersion(since)))
+	return !server.LessThan(since)
 }

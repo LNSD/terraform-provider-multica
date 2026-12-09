@@ -159,7 +159,7 @@ func (s *AutopilotsService) Create(ctx context.Context, request CreateAutopilotR
 	return &autopilot, nil
 }
 
-// Update replaces the autopilot with request and returns it.
+// Update changes the non-nil fields of request and returns the autopilot.
 //
 // PATCH /api/autopilots/{id}
 //

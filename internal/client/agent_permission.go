@@ -107,7 +107,7 @@ func (t *InvocationTarget) UnmarshalJSON(data []byte) error {
 // PrivatePermission or PublicPermission. A private permission with targets,
 // or a public one without any, cannot be expressed. The zero value,
 // Permission{}, is refused: a request carrying it fails with
-// ErrZeroPermission.
+// errZeroPermission.
 type Permission struct {
 	mode    PermissionMode
 	targets []InvocationTarget
@@ -123,16 +123,6 @@ func PrivatePermission() Permission {
 func PublicPermission(first InvocationTarget, more ...InvocationTarget) Permission {
 	targets := append([]InvocationTarget{first}, more...)
 	return Permission{mode: PermissionModePublicTo, targets: targets}
-}
-
-// Mode returns the permission mode.
-func (p Permission) Mode() PermissionMode {
-	return p.mode
-}
-
-// Targets returns the allow-list. It is empty for a private permission.
-func (p Permission) Targets() []InvocationTarget {
-	return p.targets
 }
 
 // permissionJSON is the wire shape of a Permission inside a create or update

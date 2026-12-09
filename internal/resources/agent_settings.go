@@ -82,7 +82,7 @@ func agentSettingsAttributes() map[string]schema.Attribute {
 		"tool_details_visibility": schema.StringAttribute{
 			Description: fmt.Sprintf("Who may read the inputs and outputs of the agent's tool calls: `%s` or `%s`. "+
 				"Left unset, the setting on the server is not managed. Only a person may change it, so applying it with an agent's task token fails. "+
-				"Requires Multica %s or later.", client.ToolDetailsEveryone, client.ToolDetailsRestricted, client.ToolDetailsVisibilitySince),
+				"Requires Multica %s or later.", client.ToolDetailsEveryone, client.ToolDetailsRestricted, client.ToolDetailsVisibilitySince.Original()),
 			Optional:      true,
 			Computed:      true,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -187,7 +187,7 @@ func checkToolDetailsVisibilitySupported(c *client.Client, config agentModel, di
 	}
 	diags.AddAttributeError(path.Root("tool_details_visibility"), "Attribute needs a newer Multica server",
 		fmt.Sprintf("tool_details_visibility needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
-			client.ToolDetailsVisibilitySince, c.ServerVersion()))
+			client.ToolDetailsVisibilitySince.Original(), c.ServerVersion()))
 }
 
 // conversationStartersToSend converts configured starters for a request.

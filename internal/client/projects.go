@@ -308,14 +308,13 @@ type SetProjectWorkflowRequest struct {
 	// StatusMapping moves the project's issues on each status the new
 	// workflow does not list (key) to one it lists (value).
 	StatusMapping map[string]string `json:"status_mapping,omitempty"`
-	// DryRun returns the issues the switch would move, without switching.
-	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // SetWorkflow switches the project to another issue workflow and returns
 // the project. When issues sit on a status the new workflow does not list,
 // request.StatusMapping must name where they go, or the server answers 409
-// and changes nothing. request.DryRun must be false; see PlanSetWorkflow.
+// and changes nothing. PlanSetWorkflow checks the same request without
+// switching.
 //
 // POST /api/projects/{id}/workflow
 //
@@ -338,11 +337,15 @@ func (s *ProjectsService) SetWorkflow(ctx context.Context, id ProjectID, request
 //
 //upstream:handler SetProjectWorkflow
 func (s *ProjectsService) PlanSetWorkflow(ctx context.Context, id ProjectID, request SetProjectWorkflowRequest) (*StatusMappingPlan, error) {
-	request.DryRun = true
+	// dry_run is not a field of the request, so SetWorkflow cannot send it.
+	body := struct {
+		SetProjectWorkflowRequest
+		DryRun bool `json:"dry_run"`
+	}{SetProjectWorkflowRequest: request, DryRun: true}
 	var response struct {
 		Plan StatusMappingPlan `json:"plan"`
 	}
-	if err := s.client.do(ctx, http.MethodPost, projectPath(id)+"/workflow", request, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodPost, projectPath(id)+"/workflow", body, &response); err != nil {
 		return nil, fmt.Errorf("check workflow switch of project %q: %w", id, err)
 	}
 	return &response.Plan, nil

@@ -69,11 +69,11 @@ type MCPServersService struct {
 }
 
 func (s *MCPServersService) libraryPath() string {
-	return "/api/workspaces/" + url.PathEscape(string(s.client.workspaceID)) + "/mcp-servers"
+	return workspacePath(s.client.workspaceID) + "/mcp-servers"
 }
 
 func agentMCPServersPath(agentID AgentID) string {
-	return "/api/agents/" + url.PathEscape(string(agentID)) + "/mcp-servers"
+	return agentPath(agentID) + "/mcp-servers"
 }
 
 // List returns the servers of the client's workspace library.

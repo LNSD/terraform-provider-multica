@@ -6,13 +6,13 @@ import (
 	"net/http"
 )
 
-// GetServerVersion returns the version the server reports. It is empty when
+// getServerVersion returns the version the server reports. It is empty when
 // the server does not report one, which is the case for a development build.
 //
 // GET /api/config
 //
 //upstream:handler GetConfig
-func (c *Client) GetServerVersion(ctx context.Context) (string, error) {
+func (c *Client) getServerVersion(ctx context.Context) (string, error) {
 	var response struct {
 		ServerVersion string `json:"server_version"`
 	}
@@ -25,7 +25,7 @@ func (c *Client) GetServerVersion(ctx context.Context) (string, error) {
 // LoadServerVersion asks the server for its version and keeps it for
 // Supports.
 func (c *Client) LoadServerVersion(ctx context.Context) error {
-	serverVersion, err := c.GetServerVersion(ctx)
+	serverVersion, err := c.getServerVersion(ctx)
 	if err != nil {
 		return err
 	}

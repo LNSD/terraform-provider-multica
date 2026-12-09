@@ -88,9 +88,6 @@ type IssueWorkflowWriteRequest struct {
 	// StatusMapping moves the issues on each removed status (key) to another
 	// status (value). Only an update of a workflow projects use needs it.
 	StatusMapping map[string]string `json:"status_mapping,omitempty"`
-	// DryRun checks the write and returns the issues it would move, without
-	// writing. Only an update sends it.
-	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // StatusMappingPlan says which issues a workflow change would move: the
@@ -166,7 +163,8 @@ func (s *IssueWorkflowsService) Create(ctx context.Context, request IssueWorkflo
 // Update replaces the workflow's name, description and steps and returns
 // it. When projects use the workflow and issues sit on a status the steps
 // drop, request.StatusMapping must name where they go, or the server answers
-// 409 and changes nothing. request.DryRun must be false; see PlanUpdate.
+// 409 and changes nothing. PlanUpdate checks the same request without
+// writing.
 //
 // PATCH /api/issue-workflows/{id}
 //
@@ -187,11 +185,15 @@ func (s *IssueWorkflowsService) Update(ctx context.Context, id IssueWorkflowID, 
 //
 //upstream:handler UpdateIssueWorkflow
 func (s *IssueWorkflowsService) PlanUpdate(ctx context.Context, id IssueWorkflowID, request IssueWorkflowWriteRequest) (*StatusMappingPlan, error) {
-	request.DryRun = true
+	// dry_run is not a field of the request, so Update cannot send it.
+	body := struct {
+		IssueWorkflowWriteRequest
+		DryRun bool `json:"dry_run"`
+	}{IssueWorkflowWriteRequest: request, DryRun: true}
 	var response struct {
 		Plan StatusMappingPlan `json:"plan"`
 	}
-	if err := s.client.do(ctx, http.MethodPatch, issueWorkflowPath(id), request, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodPatch, issueWorkflowPath(id), body, &response); err != nil {
 		return nil, fmt.Errorf("check update of issue workflow %q: %w", id, err)
 	}
 	return &response.Plan, nil

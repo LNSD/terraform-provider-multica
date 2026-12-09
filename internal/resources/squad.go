@@ -119,7 +119,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Description: fmt.Sprintf("How members pass an issue to each other: `leader` (through the leader) or `direct`. "+
 					"A new squad hands off through the leader. "+
 					"Left unset, Terraform does not manage it, so a mode picked in Multica is kept. "+
-					"Requires Multica %s or later.", client.SquadHandoffModeSince),
+					"Requires Multica %s or later.", client.SquadHandoffModeSince.Original()),
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -254,7 +254,7 @@ func (r *squadResource) checkHandoffModeSupported(ctx context.Context, req resou
 		path.Root("handoff_mode"),
 		"Attribute needs a newer Multica server",
 		fmt.Sprintf("handoff_mode needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
-			client.SquadHandoffModeSince, r.client.ServerVersion()),
+			client.SquadHandoffModeSince.Original(), r.client.ServerVersion()),
 	)
 }
 

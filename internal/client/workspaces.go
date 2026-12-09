@@ -139,9 +139,9 @@ const (
 	settingPRAutoCompleteEnabled = "pr_auto_complete_enabled"
 )
 
-// PRMergeStatusNone leaves an issue's status alone when its pull requests
+// prMergeStatusNone leaves an issue's status alone when its pull requests
 // are merged.
-const PRMergeStatusNone = "none"
+const prMergeStatusNone = "none"
 
 // prMergeStatusDone is the default pr_merge_status.
 const prMergeStatusDone = "done"
@@ -175,17 +175,17 @@ func (s WorkspaceSettings) PRMergeStatus() string {
 		case !ok, string(legacy) == "null", string(legacy) == "true":
 			return prMergeStatusDone
 		default:
-			return PRMergeStatusNone
+			return prMergeStatusNone
 		}
 	}
 	var value string
 	if err := json.Unmarshal(raw, &value); err != nil {
-		return PRMergeStatusNone
+		return prMergeStatusNone
 	}
 	if key := strings.ToLower(strings.TrimSpace(value)); key != "" {
 		return key
 	}
-	return PRMergeStatusNone
+	return prMergeStatusNone
 }
 
 // WithFlag returns a copy of s with the flag key set to on.
@@ -208,6 +208,10 @@ func (s WorkspaceSettings) with(key string, raw json.RawMessage) WorkspaceSettin
 	return updated
 }
 
+func workspacePath(id WorkspaceID) string {
+	return "/api/workspaces/" + url.PathEscape(string(id))
+}
+
 // WorkspacesService is the /api/workspaces endpoints. Reach it as
 // Client.Workspaces.
 type WorkspacesService struct {
@@ -222,7 +226,7 @@ type WorkspacesService struct {
 //upstream:handler GetWorkspace
 func (s *WorkspacesService) Get(ctx context.Context, id WorkspaceID) (*Workspace, error) {
 	var workspace Workspace
-	path := "/api/workspaces/" + url.PathEscape(string(id))
+	path := workspacePath(id)
 	if err := s.client.do(ctx, http.MethodGet, path, nil, &workspace); err != nil {
 		return nil, fmt.Errorf("get workspace %q: %w", id, err)
 	}
@@ -243,7 +247,7 @@ func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo)
 	if repos == nil {
 		repos = []WorkspaceRepo{}
 	}
-	path := "/api/workspaces/" + url.PathEscape(string(id))
+	path := workspacePath(id)
 	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceRepos{Repos: repos}, nil); err != nil {
 		return fmt.Errorf("update repositories of workspace %q: %w", id, err)
 	}
@@ -260,7 +264,7 @@ func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo)
 //upstream:handler UpdateWorkspace
 func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) error {
 	id := s.client.workspaceID
-	path := "/api/workspaces/" + url.PathEscape(string(id))
+	path := workspacePath(id)
 	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceAvatar{AvatarURL: avatarURL}, nil); err != nil {
 		return fmt.Errorf("update avatar of workspace %q: %w", id, err)
 	}
@@ -278,7 +282,7 @@ func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) 
 func (s *WorkspacesService) Update(ctx context.Context, update WorkspaceUpdate) (*Workspace, error) {
 	id := s.client.workspaceID
 	var workspace Workspace
-	path := "/api/workspaces/" + url.PathEscape(string(id))
+	path := workspacePath(id)
 	if err := s.client.do(ctx, http.MethodPut, path, update, &workspace); err != nil {
 		return nil, fmt.Errorf("update workspace %q: %w", id, err)
 	}
@@ -300,7 +304,7 @@ func (s *WorkspacesService) Update(ctx context.Context, update WorkspaceUpdate) 
 func (s *WorkspacesService) ListMembers(ctx context.Context) ([]Member, error) {
 	id := s.client.workspaceID
 	var members []Member
-	path := "/api/workspaces/" + url.PathEscape(string(id)) + "/members"
+	path := workspacePath(id) + "/members"
 	if err := s.client.do(ctx, http.MethodGet, path, nil, &members); err != nil {
 		return nil, fmt.Errorf("list members of workspace %q: %w", id, err)
 	}
