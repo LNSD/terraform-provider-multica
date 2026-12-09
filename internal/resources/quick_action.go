@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -99,8 +98,11 @@ func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description: "Short description, at most 200 characters.",
-				Optional:    true,
+				MarkdownDescription: "Short description, at most 200 characters. " +
+					"Left unset, Terraform does not manage it, so a description written in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"prompt": schema.StringAttribute{
 				MarkdownDescription: "Text posted, as is, in the comment that calls the assignee; at most 4000 characters. " +
@@ -117,16 +119,18 @@ func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Required:    true,
 			},
 			"visibility": schema.StringAttribute{
-				MarkdownDescription: "`public` (the default) shows the action to every member; `private` keeps it to the user of the provider's token, and another token reads it as deleted.",
-				Optional:            true,
-				Computed:            true,
-				Default:             stringdefault.StaticString("public"),
+				MarkdownDescription: "`public` shows the action to every member; `private` keeps it to the user of the provider's token, and another token reads it as deleted. " +
+					"Left unset, Terraform does not manage it, so a visibility set in Multica is kept; a new action is `public`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"status": schema.StringAttribute{
-				MarkdownDescription: "`active` (the default) or `archived`, which hides the action from the issue sidebar and does not count towards the limit of 30.",
-				Optional:            true,
-				Computed:            true,
-				Default:             stringdefault.StaticString("active"),
+				MarkdownDescription: "`active` or `archived`, which hides the action from the issue sidebar and does not count towards the limit of 30. " +
+					"Left unset, Terraform does not manage it, so an action archived in Multica stays archived; a new action is `active`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}
@@ -162,9 +166,9 @@ func (r *quickActionResource) ValidateConfig(ctx context.Context, req resource.V
 	}
 	if isKnown(config.Description) {
 		description := config.Description.ValueString()
-		if length := utf8.RuneCountInString(description); description == "" || length > quickActionDescriptionMaxLength {
+		if length := utf8.RuneCountInString(description); length > quickActionDescriptionMaxLength {
 			resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid quick action description",
-				fmt.Sprintf("The description is %d characters long. Multica accepts 1 to %d; leave description out for none.", length, quickActionDescriptionMaxLength))
+				fmt.Sprintf("The description is %d characters long. Multica accepts at most %d; set \"\" for none.", length, quickActionDescriptionMaxLength))
 		}
 		if hasSurroundingSpace(description) {
 			resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid quick action description",
@@ -197,19 +201,22 @@ func checkQuickActionPrompt(prompt string, diags *diag.Diagnostics) {
 }
 
 func (r *quickActionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan quickActionModel
+	var plan, config quickActionModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	// An unset description or visibility is sent as "": Multica creates the
+	// action with no description, and public.
 	request := client.CreateQuickActionRequest{
-		Name:         plan.Name.ValueString(),
-		Description:  plan.Description.ValueString(),
-		AssigneeType: plan.AssigneeType.ValueString(),
-		AssigneeID:   plan.AssigneeID.ValueString(),
-		Prompt:       plan.Prompt.ValueString(),
-		Visibility:   plan.Visibility.ValueString(),
+		Name:         config.Name.ValueString(),
+		Description:  config.Description.ValueString(),
+		AssigneeType: config.AssigneeType.ValueString(),
+		AssigneeID:   config.AssigneeID.ValueString(),
+		Prompt:       config.Prompt.ValueString(),
+		Visibility:   config.Visibility.ValueString(),
 	}
 	action, err := r.client.QuickActions.Create(ctx, request)
 	if err != nil {
@@ -221,12 +228,11 @@ func (r *quickActionResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	// Multica creates every action active; archiving it is a second call.
-	// The configured status is kept before applyQuickAction overwrites plan.
-	configuredStatus := plan.Status
+	configuredStatus := config.Status
 	applyQuickAction(&plan, action)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
-	if configuredStatus.ValueString() == action.Status {
+	if configuredStatus.IsNull() || configuredStatus.ValueString() == action.Status {
 		return
 	}
 	action, err = r.client.QuickActions.Update(ctx, action.ID, client.UpdateQuickActionRequest{Status: configuredStatus.ValueStringPointer()})
@@ -269,24 +275,25 @@ func (r *quickActionResource) Read(ctx context.Context, req resource.ReadRequest
 }
 
 func (r *quickActionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state quickActionModel
+	var plan, config, state quickActionModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	id := client.QuickActionID(state.ID.ValueString())
-	// An empty description clears it, as nil would leave it unchanged.
-	description := plan.Description.ValueString()
+	// An attribute unset in the configuration is nil, so Multica keeps it.
+	// A configured "" description is sent, and clears it.
 	request := client.UpdateQuickActionRequest{
-		Name:         plan.Name.ValueStringPointer(),
-		Description:  &description,
-		AssigneeType: plan.AssigneeType.ValueStringPointer(),
-		AssigneeID:   plan.AssigneeID.ValueStringPointer(),
-		Prompt:       plan.Prompt.ValueStringPointer(),
-		Visibility:   plan.Visibility.ValueStringPointer(),
-		Status:       plan.Status.ValueStringPointer(),
+		Name:         config.Name.ValueStringPointer(),
+		Description:  config.Description.ValueStringPointer(),
+		AssigneeType: config.AssigneeType.ValueStringPointer(),
+		AssigneeID:   config.AssigneeID.ValueStringPointer(),
+		Prompt:       config.Prompt.ValueStringPointer(),
+		Visibility:   config.Visibility.ValueStringPointer(),
+		Status:       config.Status.ValueStringPointer(),
 	}
 	action, err := r.client.QuickActions.Update(ctx, id, request)
 	if err != nil {
@@ -334,10 +341,8 @@ func (r *quickActionResource) ImportState(ctx context.Context, req resource.Impo
 func applyQuickAction(model *quickActionModel, action *client.QuickAction) {
 	model.ID = types.StringValue(string(action.ID))
 	model.Name = types.StringValue(action.Name)
-	model.Description = types.StringNull()
-	if action.Description != "" {
-		model.Description = types.StringValue(action.Description)
-	}
+	// No description reads as "", so a configuration holding "" converges.
+	model.Description = types.StringValue(action.Description)
 	if !isKnown(model.Prompt) || strings.TrimSpace(model.Prompt.ValueString()) != action.Prompt {
 		model.Prompt = types.StringValue(action.Prompt)
 	}
