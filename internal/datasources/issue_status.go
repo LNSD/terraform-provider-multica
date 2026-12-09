@@ -64,7 +64,7 @@ func (d *issueStatusDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	item, ok := findOne(items, func(item client.IssueStatus) bool { return item.ArchivedAt == nil && item.Name == name }, lookup{Attribute: "name", Kind: "issue status", Value: name}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.IssueStatus) bool { return item.ArchivedAt == nil && item.Name == name }, lookup{Attribute: "name", Kind: "issue status", Plural: "issue statuses", Value: name}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

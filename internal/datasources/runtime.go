@@ -78,13 +78,13 @@ func (d *runtimeDataSource) Read(ctx context.Context, req datasource.ReadRequest
 
 	runtimes, err := d.client.Runtimes.List(ctx)
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to list runtimes",
-			fmt.Sprintf("Listing runtimes from Multica failed: %s. Check that the token can access the workspace.", err),
-		)
+		listError("runtimes", err, &resp.Diagnostics)
 		return
 	}
 
+	// Not findOne: the match uses two keys, name and the optional
+	// runtime_provider, and the errors name both, so a lone lookup key
+	// cannot describe it.
 	var matches []client.Runtime
 	for _, runtime := range runtimes {
 		if runtime.DisplayName() != name {
@@ -105,8 +105,9 @@ func (d *runtimeDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 	if len(matches) > 1 {
-		resp.Diagnostics.AddError(
-			"Several runtimes match",
+		resp.Diagnostics.AddAttributeError(
+			path.Root("name"),
+			"Several runtimes found",
 			fmt.Sprintf("%d runtimes are named %q%s. Set runtime_provider, or give the runtimes distinct names in Multica.", len(matches), name, providerSuffix(provider)),
 		)
 		return

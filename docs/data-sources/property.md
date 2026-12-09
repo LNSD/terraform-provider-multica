@@ -3,12 +3,12 @@
 page_title: "multica_property Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property matches.
+  Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property or several properties match.
 ---
 
 # multica_property (Data Source)
 
-Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property matches.
+Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property or several properties match.
 
 ## Example Usage
 

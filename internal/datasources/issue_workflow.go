@@ -36,7 +36,7 @@ func (d *issueWorkflowDataSource) Metadata(_ context.Context, req datasource.Met
 
 func (d *issueWorkflowDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow matches. " +
+		MarkdownDescription: "Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow or several workflows match. " +
 			"A project uses the Default workflow with `workflow_id = \"\"`, not with its ID.",
 		Attributes: map[string]schema.Attribute{
 			"name":        schema.StringAttribute{Description: "Name of the workflow; the workspace's own is `Default`.", Required: true},
@@ -65,7 +65,7 @@ func (d *issueWorkflowDataSource) Read(ctx context.Context, req datasource.ReadR
 		return
 	}
 
-	item, ok := findOne(items, func(item client.IssueWorkflow) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "issue workflow", Value: name}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.IssueWorkflow) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "issue workflow", Plural: "issue workflows", Value: name}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

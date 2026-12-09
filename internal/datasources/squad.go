@@ -65,7 +65,7 @@ func (d *squadDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	item, ok := findOne(items, func(item client.Squad) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "squad", Value: name}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.Squad) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "squad", Plural: "squads", Value: name}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

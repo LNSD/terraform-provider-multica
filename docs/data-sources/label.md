@@ -3,12 +3,12 @@
 page_title: "multica_label Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one label in the workspace by name and resource type. Fails when no label matches.
+  Looks up one label in the workspace by name and resource type. Fails when no label or several labels match.
 ---
 
 # multica_label (Data Source)
 
-Looks up one label in the workspace by name and resource type. Fails when no label matches.
+Looks up one label in the workspace by name and resource type. Fails when no label or several labels match.
 
 ## Example Usage
 

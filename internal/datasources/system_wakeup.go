@@ -66,7 +66,7 @@ func (d *systemWakeupDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
-	item, ok := findOne(items, func(item client.SystemWakeup) bool { return item.Rule == rule }, lookup{Attribute: "rule", Kind: "system wakeup", Value: rule}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.SystemWakeup) bool { return item.Rule == rule }, lookup{Attribute: "rule", Kind: "system wakeup", Plural: "system wakeups", Value: rule}, &resp.Diagnostics)
 	if !ok {
 		return
 	}

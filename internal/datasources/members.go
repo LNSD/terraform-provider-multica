@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -68,13 +69,22 @@ func (d *membersDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 	role := config.Role.ValueString()
+	switch role {
+	case "", client.RoleOwner, client.RoleAdmin, client.RoleMember:
+	default:
+		// An unknown role would match no member and return an empty list,
+		// which reads as "nobody has this role" instead of a typo.
+		resp.Diagnostics.AddAttributeError(
+			path.Root("role"),
+			"Invalid role",
+			fmt.Sprintf("The role %q is not a workspace role. Set it to owner, admin or member.", role),
+		)
+		return
+	}
 
 	members, err := d.client.Workspaces.ListMembers(ctx)
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to list members",
-			fmt.Sprintf("Listing workspace members from Multica failed: %s. Check that the token can access the workspace.", err),
-		)
+		listError("members", err, &resp.Diagnostics)
 		return
 	}
 

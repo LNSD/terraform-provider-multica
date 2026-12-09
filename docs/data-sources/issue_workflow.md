@@ -3,12 +3,12 @@
 page_title: "multica_issue_workflow Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow matches. A project uses the Default workflow with workflow_id = "", not with its ID.
+  Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow or several workflows match. A project uses the Default workflow with workflow_id = "", not with its ID.
 ---
 
 # multica_issue_workflow (Data Source)
 
-Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow matches. A project uses the Default workflow with `workflow_id = ""`, not with its ID.
+Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow or several workflows match. A project uses the Default workflow with `workflow_id = ""`, not with its ID.
 
 ## Example Usage
 

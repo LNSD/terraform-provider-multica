@@ -2,11 +2,9 @@ package datasources
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -65,25 +63,15 @@ func (d *agentDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 
 	agents, err := d.client.Agents.List(ctx)
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to list agents",
-			fmt.Sprintf("Listing agents from Multica failed: %s. Check that the token can access the workspace.", err),
-		)
+		listError("agents", err, &resp.Diagnostics)
 		return
 	}
 
-	// Agent names are unique within a workspace, so the first match is the
-	// only one.
-	for _, agent := range agents {
-		if agent.Name == name {
-			resp.Diagnostics.Append(resp.State.Set(ctx, newAgentModel(agent))...)
-			return
-		}
+	// The list holds only active agents, so the kind says "active agent":
+	// that keeps the hint that an archived agent is not found.
+	agent, ok := findOne(agents, func(agent client.Agent) bool { return agent.Name == name }, lookup{Attribute: "name", Kind: "active agent", Plural: "active agents", Value: name}, &resp.Diagnostics)
+	if !ok {
+		return
 	}
-
-	resp.Diagnostics.AddAttributeError(
-		path.Root("name"),
-		"Agent not found",
-		fmt.Sprintf("No active agent named %q is in the configured workspace. Check the exact name of an active agent in Multica; archived agents are not listed.", name),
-	)
+	resp.Diagnostics.Append(resp.State.Set(ctx, newAgentModel(agent))...)
 }

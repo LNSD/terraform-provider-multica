@@ -62,7 +62,7 @@ func (d *skillDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	item, ok := findOne(items, func(item client.Skill) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "skill", Value: name}, &resp.Diagnostics)
+	item, ok := findOne(items, func(item client.Skill) bool { return item.Name == name }, lookup{Attribute: "name", Kind: "skill", Plural: "skills", Value: name}, &resp.Diagnostics)
 	if !ok {
 		return
 	}
