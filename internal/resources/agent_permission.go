@@ -64,17 +64,6 @@ func configuresPermission(config agentModel) bool {
 // validatePermissionConfig rejects a permission the server would refuse or
 // silently change.
 func validatePermissionConfig(ctx context.Context, config agentModel, diags *diag.Diagnostics) {
-	if isKnown(config.Visibility) {
-		visibility := config.Visibility.ValueString()
-		if visibility != visibilityPrivate && visibility != visibilityWorkspace {
-			diags.AddAttributeError(
-				path.Root("visibility"),
-				"Invalid visibility",
-				fmt.Sprintf("The visibility %q is not supported. Use %q or %q.", visibility, visibilityPrivate, visibilityWorkspace),
-			)
-		}
-	}
-
 	if !config.Visibility.IsNull() && (!config.PermissionMode.IsNull() || !config.InvocationTargets.IsNull()) {
 		diags.AddAttributeError(
 			path.Root("visibility"),
@@ -87,12 +76,6 @@ func validatePermissionConfig(ctx context.Context, config agentModel, diags *dia
 	if isKnown(config.PermissionMode) {
 		mode := config.PermissionMode.ValueString()
 		switch {
-		case mode != permissionModePrivate && mode != permissionModePublicTo:
-			diags.AddAttributeError(
-				path.Root("permission_mode"),
-				"Invalid permission mode",
-				fmt.Sprintf("The permission_mode %q is not supported. Use %q or %q.", mode, permissionModePrivate, permissionModePublicTo),
-			)
 		case mode == permissionModePrivate && !config.InvocationTargets.IsNull():
 			// The server ignores the targets of a private agent.
 			diags.AddAttributeError(

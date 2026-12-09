@@ -4,6 +4,7 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -381,4 +382,44 @@ func checkStatusMapping(ctx context.Context, at path.Path, mapping types.Map, pl
 				required.IssueCount, required.StatusKey, at, required.StatusKey))
 	}
 	return diags
+}
+
+// nonEmptyPointer returns a pointer to value's string, or nil when value is
+// null, unknown or "".
+func nonEmptyPointer(value types.String) *string {
+	if !isKnown(value) || value.ValueString() == "" {
+		return nil
+	}
+	return value.ValueStringPointer()
+}
+
+// nonEmptyString returns value as an attribute: null when the server has
+// none or an empty one, which is what an update sends to clear it.
+func nonEmptyString(value *string) types.String {
+	if value == nil || *value == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(*value)
+}
+
+// stringOrEmpty returns *value, or "" when value is nil.
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+// checkJSONObject reports an error on attribute when value is set and not a
+// JSON object. The message does not quote the value, so it is safe on a
+// sensitive attribute.
+func checkJSONObject(value types.String, attribute string, diags *diag.Diagnostics) {
+	if !isKnown(value) {
+		return
+	}
+	var object map[string]json.RawMessage
+	if json.Unmarshal([]byte(value.ValueString()), &object) != nil || object == nil {
+		diags.AddAttributeError(path.Root(attribute), "Invalid "+attribute,
+			fmt.Sprintf("%s is not a JSON object. Write it with jsonencode of an object, for example jsonencode({}).", attribute))
+	}
 }

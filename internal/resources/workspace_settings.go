@@ -342,11 +342,3 @@ func workspaceSettingsToModel(workspace *client.Workspace) workspaceSettingsMode
 	}
 	return model
 }
-
-// stringOrEmpty returns *value, or "" when value is nil.
-func stringOrEmpty(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}

@@ -11,8 +11,9 @@ scope: "global"
 
 Check untrusted input once, at the point where it enters the provider, and trust it everywhere after.
 
-- **Configuration** written by the user is checked in `ValidateConfig` (or a schema validator), so a bad
-  value fails at plan time with a diagnostic on its attribute.
+- **Configuration** written by the user is checked where it enters: a rule on one attribute is a schema
+  validator, a rule across attributes is in `ValidateConfig`. A bad value fails at plan time with a
+  diagnostic on its attribute.
 - **Values with an invariant** (a safe file path, an ID pair that must match) get a type whose constructor
   checks it. A function that takes the type does not check it again, and the type rejects its own zero
   value where it is used. A plain value such as a color string stays a string once `ValidateConfig` has

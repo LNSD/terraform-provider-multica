@@ -40,7 +40,7 @@ resource "multica_autopilot" "triage" {
 - `execution_mode` (String) `create_issue` (each run files an issue) or `run_only`. Left unset, Terraform does not manage it, so a mode set in Multica is kept; a new autopilot is `create_issue`.
 - `issue_title_template` (String) Title of the issues the autopilot files. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
 - `project_id` (String) UUID of the project the autopilot's issues are filed in. Left unset, Terraform does not manage it, so a project set in Multica is kept; `""` removes it.
-- `status` (String) `active` (fires on its triggers) or `paused`. Left unset, Terraform does not manage it, so the autopilot can be paused and resumed in Multica and an apply keeps that; a new autopilot is `active`.
+- `status` (String) `active` (fires on its triggers) or `paused`. Destroy the resource to archive the autopilot. Left unset, Terraform does not manage it, so the autopilot can be paused and resumed in Multica and an apply keeps that; a new autopilot is `active`.
 
 ### Read-Only
 

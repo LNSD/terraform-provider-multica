@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 
@@ -160,6 +162,7 @@ func (r *issueWorkflowResource) Schema(_ context.Context, _ resource.SchemaReque
 							Optional: true,
 							Attributes: map[string]schema.Attribute{
 								"type": schema.StringAttribute{
+									Validators:  []validator.String{stringvalidator.OneOf(issueWorkflowHandlerTypes...)},
 									Description: "One of `agent`, `squad`, `member` or `project_lead` (the lead of the issue's project).",
 									Required:    true,
 								},
@@ -509,11 +512,6 @@ func validateIssueWorkflowHandler(at path.Path, handler issueWorkflowHandlerMode
 		return diags
 	}
 	handlerType := handler.Type.ValueString()
-	if !slices.Contains(issueWorkflowHandlerTypes, handlerType) {
-		diags.AddAttributeError(at.AtName("type"), "Invalid workflow handler type",
-			fmt.Sprintf("The handler type %q is not supported. Use one of %q, or leave handler unset for no handoff.", handlerType, issueWorkflowHandlerTypes))
-		return diags
-	}
 	namesSomeone := handlerType != string(client.IssueWorkflowHandlerProjectLead)
 	switch {
 	case namesSomeone && handler.ID.IsNull():

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -75,6 +77,7 @@ func (r *systemWakeupResource) Schema(_ context.Context, _ resource.SchemaReques
 				Description:   "Key of the rule. `child_done` is the only rule. Changing it replaces the resource.",
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators:    []validator.String{stringvalidator.OneOf(client.SystemWakeupRuleChildDone)},
 			},
 			"enabled": schema.BoolAttribute{
 				Description:   "Whether the rule wakes anyone. Defaults to `true` in Multica.",
@@ -127,7 +130,6 @@ func (r *systemWakeupResource) ValidateConfig(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	checkOneOf(config.Rule, "rule", []string{client.SystemWakeupRuleChildDone}, "", &resp.Diagnostics)
 	if !isKnown(config.Instruction) {
 		return
 	}

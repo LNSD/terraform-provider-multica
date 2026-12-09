@@ -3,8 +3,8 @@ package resources
 import (
 	"context"
 	"fmt"
-	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -28,10 +29,9 @@ var (
 )
 
 var (
-	_ resource.ResourceWithConfigure      = &autopilotResource{}
-	_ resource.ResourceWithImportState    = &autopilotResource{}
-	_ resource.ResourceWithIdentity       = &autopilotResource{}
-	_ resource.ResourceWithValidateConfig = &autopilotResource{}
+	_ resource.ResourceWithConfigure   = &autopilotResource{}
+	_ resource.ResourceWithImportState = &autopilotResource{}
+	_ resource.ResourceWithIdentity    = &autopilotResource{}
 )
 
 // NewAutopilotResource returns the multica_autopilot resource.
@@ -94,6 +94,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"assignee_type": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(autopilotAssigneeTypes...)},
 				Description: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`." +
 					" It keeps a default because it is sent with `assignee_id`, which Terraform always manages: the two must name the same assignee.",
 				Optional: true,
@@ -105,13 +106,15 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Required:    true,
 			},
 			"status": schema.StringAttribute{
-				Description: "`active` (fires on its triggers) or `paused`." +
+				Validators: []validator.String{stringvalidator.OneOf(autopilotStatuses...)},
+				Description: "`active` (fires on its triggers) or `paused`. Destroy the resource to archive the autopilot." +
 					" Left unset, Terraform does not manage it, so the autopilot can be paused and resumed in Multica and an apply keeps that; a new autopilot is `active`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"execution_mode": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(autopilotExecutionModes...)},
 				Description: "`create_issue` (each run files an issue) or `run_only`." +
 					" Left unset, Terraform does not manage it, so a mode set in Multica is kept; a new autopilot is `create_issue`.",
 				Optional:      true,
@@ -135,36 +138,6 @@ func (r *autopilotResource) IdentitySchema(_ context.Context, _ resource.Identit
 
 func (r *autopilotResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
-}
-
-func (r *autopilotResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var config autopilotModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if isKnown(config.AssigneeType) && !slices.Contains(autopilotAssigneeTypes, config.AssigneeType.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("assignee_type"),
-			"Invalid autopilot assignee type",
-			fmt.Sprintf("The assignee type %q is not supported. Use one of %q.", config.AssigneeType.ValueString(), autopilotAssigneeTypes),
-		)
-	}
-	if isKnown(config.Status) && !slices.Contains(autopilotStatuses, config.Status.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("status"),
-			"Invalid autopilot status",
-			fmt.Sprintf("The status %q is not supported. Use one of %q; destroy the resource to archive the autopilot.", config.Status.ValueString(), autopilotStatuses),
-		)
-	}
-	if isKnown(config.ExecutionMode) && !slices.Contains(autopilotExecutionModes, config.ExecutionMode.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("execution_mode"),
-			"Invalid autopilot execution mode",
-			fmt.Sprintf("The execution mode %q is not supported. Use one of %q.", config.ExecutionMode.ValueString(), autopilotExecutionModes),
-		)
-	}
 }
 
 func (r *autopilotResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

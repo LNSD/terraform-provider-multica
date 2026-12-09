@@ -66,7 +66,7 @@ data "multica_label" "test" {
 		Steps: []resource.TestStep{{
 			Config: config,
 			//* Then
-			ExpectError: regexp.MustCompile("Invalid resource_type"),
+			ExpectError: regexp.MustCompile("resource_type value must be one of"),
 		}},
 	})
 }

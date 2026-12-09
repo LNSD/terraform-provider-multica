@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -80,6 +82,7 @@ func agentSettingsAttributes() map[string]schema.Attribute {
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 		"tool_details_visibility": schema.StringAttribute{
+			Validators: []validator.String{stringvalidator.OneOf(string(client.ToolDetailsEveryone), string(client.ToolDetailsRestricted))},
 			Description: fmt.Sprintf("Who may read the inputs and outputs of the agent's tool calls: `%s` or `%s`. "+
 				"Left unset, the setting on the server is not managed. Only a person may change it, so applying it with an agent's task token fails. "+
 				"Requires Multica %s or later.", client.ToolDetailsEveryone, client.ToolDetailsRestricted, client.ToolDetailsVisibilitySince.Original()),
@@ -125,14 +128,6 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 		}
 	}
 
-	if isKnown(config.ToolDetailsVisibility) {
-		value := config.ToolDetailsVisibility.ValueString()
-		if value != string(client.ToolDetailsEveryone) && value != string(client.ToolDetailsRestricted) {
-			diags.AddAttributeError(path.Root("tool_details_visibility"), "Invalid tool_details_visibility",
-				fmt.Sprintf("tool_details_visibility is %q. Use %q or %q.", value, client.ToolDetailsEveryone, client.ToolDetailsRestricted))
-		}
-	}
-
 	if isKnown(config.ComposioToolkitAllowlist) {
 		for _, element := range config.ComposioToolkitAllowlist.Elements() {
 			slug, ok := element.(types.String)
@@ -150,13 +145,7 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 	}
 
 	// The value can hold a token, so the diagnostic does not quote it.
-	if isKnown(config.RuntimeConfig) {
-		var object map[string]any
-		if err := json.Unmarshal([]byte(config.RuntimeConfig.ValueString()), &object); err != nil || object == nil {
-			diags.AddAttributeError(path.Root("runtime_config"), "Invalid runtime configuration",
-				"The runtime configuration is not a JSON object. Write it with jsonencode, and use jsonencode({}) to remove it.")
-		}
-	}
+	checkJSONObject(config.RuntimeConfig, "runtime_config", diags)
 }
 
 // validateStarterText rejects a starter label or prompt the server would

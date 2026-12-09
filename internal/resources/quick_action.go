@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -14,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -107,6 +109,7 @@ func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"assignee_type": schema.StringAttribute{
 				MarkdownDescription: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader.",
 				Required:            true,
+				Validators:          []validator.String{stringvalidator.OneOf(quickActionAssigneeTypes...)},
 			},
 			"assignee_id": schema.StringAttribute{
 				Description: "UUID of the agent or squad the action calls.",
@@ -118,6 +121,7 @@ func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Validators:    []validator.String{stringvalidator.OneOf(quickActionVisibilities...)},
 			},
 			"status": schema.StringAttribute{
 				MarkdownDescription: "`active` or `archived`, which hides the action from the issue sidebar and does not count towards the limit of 30. " +
@@ -125,6 +129,7 @@ func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Validators:    []validator.String{stringvalidator.OneOf(quickActionStatuses...)},
 			},
 		},
 	}
@@ -172,9 +177,6 @@ func (r *quickActionResource) ValidateConfig(ctx context.Context, req resource.V
 	if isKnown(config.Prompt) {
 		checkQuickActionPrompt(config.Prompt.ValueString(), &resp.Diagnostics)
 	}
-	checkOneOf(config.AssigneeType, "assignee_type", quickActionAssigneeTypes, "", &resp.Diagnostics)
-	checkOneOf(config.Visibility, "visibility", quickActionVisibilities, "", &resp.Diagnostics)
-	checkOneOf(config.Status, "status", quickActionStatuses, "", &resp.Diagnostics)
 }
 
 // checkQuickActionPrompt reports what Multica would refuse in a prompt.

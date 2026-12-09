@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -32,6 +34,9 @@ var (
 	}
 	projectLeadTypes    = []string{string(client.ProjectLeadMember), string(client.ProjectLeadAgent)}
 	projectVisibilities = []string{string(client.ProjectVisibilityWorkspace), string(client.ProjectVisibilityPrivate)}
+	// projectLeadTypeChoices adds "", which removes the lead when lead_id is
+	// "" too (see the lead_type description).
+	projectLeadTypeChoices = append([]string{""}, projectLeadTypes...)
 )
 
 var (
@@ -112,6 +117,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"status": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(projectStatuses...)},
 				Description: "One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`." +
 					" Left unset, Terraform does not manage it, so a status set in Multica is kept; a new project is `planned`.",
 				Optional:      true,
@@ -119,6 +125,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"priority": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(projectPriorities...)},
 				Description: "One of `urgent`, `high`, `medium`, `low`, `none`." +
 					" Left unset, Terraform does not manage it, so a priority set in Multica is kept; a new project has `none`.",
 				Optional:      true,
@@ -126,6 +133,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"lead_type": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(projectLeadTypeChoices...)},
 				Description: "What `lead_id` names: `member` or `agent`. Set together with `lead_id`." +
 					" Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `\"\"` on both removes it.",
 				Optional:      true,
@@ -154,6 +162,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"visibility": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(projectVisibilities...)},
 				MarkdownDescription: "Who can see the project: `workspace` (every member) or `private` (its members only). " +
 					"Left unset, the visibility on the server is not managed; a new project is `workspace`. " +
 					"Only a workspace owner or admin, or the member who manages the project's access, may change it.",
@@ -208,34 +217,6 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 		return
 	}
 
-	if isKnown(config.Status) && !slices.Contains(projectStatuses, config.Status.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("status"),
-			"Invalid project status",
-			fmt.Sprintf("The status %q is not supported. Use one of %q.", config.Status.ValueString(), projectStatuses),
-		)
-	}
-	if isKnown(config.Priority) && !slices.Contains(projectPriorities, config.Priority.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("priority"),
-			"Invalid project priority",
-			fmt.Sprintf("The priority %q is not supported. Use one of %q.", config.Priority.ValueString(), projectPriorities),
-		)
-	}
-	if isKnown(config.LeadType) && config.LeadType.ValueString() != "" && !slices.Contains(projectLeadTypes, config.LeadType.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("lead_type"),
-			"Invalid project lead type",
-			fmt.Sprintf("The lead type %q is not supported. Use one of %q.", config.LeadType.ValueString(), projectLeadTypes),
-		)
-	}
-	if isKnown(config.Visibility) && !slices.Contains(projectVisibilities, config.Visibility.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("visibility"),
-			"Invalid project visibility",
-			fmt.Sprintf("The visibility %q is not supported. Use one of %q.", config.Visibility.ValueString(), projectVisibilities),
-		)
-	}
 	// Multica adds members only to a private project, and refuses new ones
 	// on a workspace-visible project.
 	if !config.MemberIDs.IsNull() && !config.Visibility.IsUnknown() && config.Visibility.ValueString() != string(client.ProjectVisibilityPrivate) {
@@ -588,15 +569,6 @@ func setWorkflowRequest(ctx context.Context, config projectModel) (client.SetPro
 	}
 	diags := config.WorkflowStatusMapping.ElementsAs(ctx, &request.StatusMapping, false)
 	return request, diags
-}
-
-// nonEmptyPointer returns a pointer to value's string, or nil when value is
-// null, unknown or "".
-func nonEmptyPointer(value types.String) *string {
-	if !isKnown(value) || value.ValueString() == "" {
-		return nil
-	}
-	return value.ValueStringPointer()
 }
 
 // readMembers returns the project's members as member_ids. listed is the

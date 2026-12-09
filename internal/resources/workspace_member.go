@@ -3,9 +3,9 @@ package resources
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -112,6 +113,7 @@ func (r *workspaceMemberResource) Schema(_ context.Context, _ resource.SchemaReq
 				},
 			},
 			"role": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.OneOf(workspaceMemberRoles...)},
 				MarkdownDescription: "One of `owner`, `admin`, `member` or `guest`. A guest sees only the projects in `project_ids`. " +
 					"`owner` cannot be invited; it can only be given to a member.",
 				Required: true,
@@ -184,12 +186,6 @@ func (r *workspaceMemberResource) ValidateConfig(ctx context.Context, req resour
 		return
 	}
 	role := config.Role.ValueString()
-	if !slices.Contains(workspaceMemberRoles, role) {
-		resp.Diagnostics.AddAttributeError(path.Root("role"), "Invalid role",
-			fmt.Sprintf("The role %q is not one of %q.", role, workspaceMemberRoles))
-		return
-	}
-
 	if role != string(client.RoleGuest) {
 		if !config.ProjectIDs.IsNull() {
 			resp.Diagnostics.AddAttributeError(path.Root("project_ids"), "Projects need the guest role",
