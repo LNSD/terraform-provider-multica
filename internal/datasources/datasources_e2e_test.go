@@ -5,11 +5,25 @@ import (
 	"os"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+
+	"github.com/LNSD/terraform-provider-multica/internal/provider"
 )
+
+// providerFactories serves the provider in-process to the test framework,
+// with a new provider instance for every server it starts.
+func providerFactories() map[string]func() (tfprotov6.ProviderServer, error) {
+	return map[string]func() (tfprotov6.ProviderServer, error){
+		"multica": func() (tfprotov6.ProviderServer, error) {
+			return providerserver.NewProtocol6WithError(provider.New("test")())()
+		},
+	}
+}
 
 // envRuntimeID names the runtime the acceptance tests create agents on.
 const envRuntimeID = "MULTICA_TEST_RUNTIME_ID"

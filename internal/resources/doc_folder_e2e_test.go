@@ -66,16 +66,8 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("parent_id"), knownvalue.StringExact("")),
 			},
 		},
-		{
-			ResourceName:      "multica_doc_folder.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_doc_folder.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_doc_folder.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_doc_folder.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When

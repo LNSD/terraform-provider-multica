@@ -66,16 +66,8 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("id"), "multica_agent.one", tfjsonpath.New("id"), compare.ValuesSame()),
 			},
 		},
-		{
-			ResourceName:      "multica_squad.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_squad.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_squad.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_squad.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Dropping the member removes it from the squad.
 			Config:            squadConfig(runtimeID, name, "two", false),
@@ -164,10 +156,7 @@ func TestAccSquad_HandoffModeOnMinimumServer_FailsPlan(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	if os.Getenv("TF_ACC") != "" {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			t.Fatal(err)
-		}
+		multicaClient := requireAcceptanceClient(t)
 		if err := multicaClient.LoadServerVersion(t.Context()); err != nil {
 			t.Fatal(err)
 		}

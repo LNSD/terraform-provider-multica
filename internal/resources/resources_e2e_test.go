@@ -16,6 +16,30 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
+// envRuntimeID names the runtime the acceptance tests create agents on.
+const envRuntimeID = "MULTICA_TEST_RUNTIME_ID"
+
+// requireAcceptanceEnv skips the test unless the variables it needs are set.
+// TF_ACC itself is checked by resource.Test.
+func requireAcceptanceEnv(t *testing.T) string {
+	t.Helper()
+	requireServerEnv(t)
+	if os.Getenv(envRuntimeID) == "" && os.Getenv("TF_ACC") != "" {
+		t.Fatalf("%s must be set for acceptance tests", envRuntimeID)
+	}
+	return os.Getenv(envRuntimeID)
+}
+
+// requireServerEnv is requireAcceptanceEnv for a test that needs no runtime.
+func requireServerEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"MULTICA_SERVER_URL", "MULTICA_TOKEN", "MULTICA_WORKSPACE"} {
+		if os.Getenv(name) == "" && os.Getenv("TF_ACC") != "" {
+			t.Fatalf("%s must be set for acceptance tests", name)
+		}
+	}
+}
+
 // acceptanceClient is a client for the server and workspace the acceptance
 // tests run against.
 func acceptanceClient() (*client.Client, error) {
@@ -24,6 +48,33 @@ func acceptanceClient() (*client.Client, error) {
 		Token:       os.Getenv("MULTICA_TOKEN"),
 		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
 	})
+}
+
+// requireAcceptanceClient is acceptanceClient for a test body: it fails the
+// test when the client cannot be built.
+func requireAcceptanceClient(t *testing.T) *client.Client {
+	t.Helper()
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		t.Fatalf("acceptanceClient() error = %v", err)
+	}
+	return multicaClient
+}
+
+// importID returns an ImportStateIdFunc that joins, with "/", the given
+// attributes of the resource at address, as a composite import ID.
+func importID(address string, attributes ...string) resource.ImportStateIdFunc {
+	return func(state *terraform.State) (string, error) {
+		found, ok := state.RootModule().Resources[address]
+		if !ok {
+			return "", fmt.Errorf("%s is not in state", address)
+		}
+		values := []string{}
+		for _, attribute := range attributes {
+			values = append(values, found.Primary.Attributes[attribute])
+		}
+		return strings.Join(values, "/"), nil
+	}
 }
 
 // checkDestroyed is a CheckDestroy that fails while get still finds a

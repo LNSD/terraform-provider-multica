@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -80,14 +79,10 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 		{
 			ResourceName:      address,
 			ImportState:       true,
-			ImportStateIdFunc: autopilotTriggerImportID(address),
+			ImportStateIdFunc: importID(address, "autopilot_id", "id"),
 			ImportStateVerify: true,
 		},
-		{
-			ResourceName:    address,
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: address, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When
@@ -149,7 +144,7 @@ func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 		{
 			ResourceName:      address,
 			ImportState:       true,
-			ImportStateIdFunc: autopilotTriggerImportID(address),
+			ImportStateIdFunc: importID(address, "autopilot_id", "id"),
 			ImportStateVerify: true,
 		},
 	}
@@ -223,18 +218,6 @@ func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
 	// resource.Test has run every step's checks, and its post-apply plan was
 	// empty, so reading the trigger back shows no drift. The e2e suite checks
 	// the secret on the server.
-}
-
-// autopilotTriggerImportID returns the <autopilot_id>/<id> import ID of the
-// trigger at address.
-func autopilotTriggerImportID(address string) resource.ImportStateIdFunc {
-	return func(state *terraform.State) (string, error) {
-		found, ok := state.RootModule().Resources[address]
-		if !ok {
-			return "", fmt.Errorf("%s is not in state", address)
-		}
-		return found.Primary.Attributes["autopilot_id"] + "/" + found.Primary.ID, nil
-	}
 }
 
 // getAutopilotTrigger is the lookup checkDestroyed runs for

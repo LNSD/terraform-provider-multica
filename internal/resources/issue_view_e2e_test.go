@@ -67,16 +67,8 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(2)),
 			},
 		},
-		{
-			ResourceName:      "multica_issue_view.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_issue_view.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_issue_view.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_issue_view.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When

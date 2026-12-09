@@ -78,14 +78,10 @@ func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T)
 				ResourceName:                         address,
 				ImportState:                          true,
 				ImportStateVerify:                    true,
-				ImportStateIdFunc:                    labelAttachmentImportID(address, kind+"_id"),
+				ImportStateIdFunc:                    importID(address, kind+"_id", "label_id"),
 				ImportStateVerifyIdentifierAttribute: kind + "_id",
 			},
-			resource.TestStep{
-				ResourceName:    address,
-				ImportState:     true,
-				ImportStateKind: resource.ImportBlockWithResourceIdentity,
-			},
+			resource.TestStep{ResourceName: address, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		)
 	}
 	steps = append(steps, resource.TestStep{
@@ -120,10 +116,7 @@ func TestAccLabelAttachment_DetachedOutside_AttachesAgain(t *testing.T) {
 		},
 		{
 			PreConfig: func() {
-				multicaClient, err := acceptanceClient()
-				if err != nil {
-					t.Fatal(err)
-				}
+				multicaClient := requireAcceptanceClient(t)
 				if err := multicaClient.Labels.Detach(t.Context(), client.AgentLabelOwner(client.AgentID(agentID)), client.LabelID(labelID)); err != nil {
 					t.Fatal(err)
 				}
@@ -214,18 +207,6 @@ func TestAccLabelAttachment_Query_FindsAttachments(t *testing.T) {
 
 	//* Then
 	// resource.Test has run the query checks and failed t on a mismatch.
-}
-
-// labelAttachmentImportID returns the import ID <owner>/<label_id> of the
-// attachment at address, whose owner attribute is ownerAttribute.
-func labelAttachmentImportID(address, ownerAttribute string) resource.ImportStateIdFunc {
-	return func(s *terraform.State) (string, error) {
-		rs, ok := s.RootModule().Resources[address]
-		if !ok {
-			return "", fmt.Errorf("%s not in state", address)
-		}
-		return rs.Primary.Attributes[ownerAttribute] + "/" + rs.Primary.Attributes["label_id"], nil
-	}
 }
 
 // checkLabelsDetached fails while an attachment from the final state is

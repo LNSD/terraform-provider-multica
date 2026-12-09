@@ -44,16 +44,8 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("execution_mode"), knownvalue.StringExact("run_only")),
 			},
 		},
-		{
-			ResourceName:      "multica_autopilot.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_autopilot.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_autopilot.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_autopilot.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Removing the optional attributes leaves them unmanaged: the
 			// server keeps them.

@@ -43,10 +43,7 @@ resource "multica_workspace_settings" "test" {
 // setWorkspaceSettingsDocument replaces the workspace's settings document.
 func setWorkspaceSettingsDocument(t *testing.T, settings client.WorkspaceSettings) {
 	t.Helper()
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatal(err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	if _, err := multicaClient.Workspaces.Update(context.Background(), client.WorkspaceUpdate{Settings: settings}); err != nil {
 		t.Fatal(err)
 	}
@@ -96,10 +93,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests need TF_ACC")
 	}
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatal(err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	original, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
 	if err != nil {
 		t.Fatal(err)
@@ -133,16 +127,8 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
 			},
 		},
-		{
-			ResourceName:      resourceName,
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    resourceName,
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: resourceName, ImportState: true, ImportStateVerify: true},
+		{ResourceName: resourceName, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// One settings attribute: every other key is carried through.
 			PreConfig: func() { setWorkspaceSettingsDocument(t, seededSettings) },
@@ -187,16 +173,8 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
 		},
 		// Every managed key is set: both imports plan no change.
-		{
-			ResourceName:      resourceName,
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    resourceName,
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: resourceName, ImportState: true, ImportStateVerify: true},
+		{ResourceName: resourceName, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// The prefix set back restores the original keys.
 			Config: workspaceSettingsFullConfig(original.IssuePrefix, agentContext),

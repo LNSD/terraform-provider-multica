@@ -64,16 +64,8 @@ func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("steps").AtSliceIndex(2).AtMapKey("instructions"), knownvalue.StringExact("Implement and test the issue.")),
 			},
 		},
-		{
-			ResourceName:      "multica_issue_workflow.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_issue_workflow.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_issue_workflow.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_issue_workflow.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When

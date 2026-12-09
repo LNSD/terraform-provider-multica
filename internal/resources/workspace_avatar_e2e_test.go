@@ -71,16 +71,8 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 			Config:            workspaceAvatarConfig("https://example.com/tf-acc/two.png"),
 			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/two.png"))},
 		},
-		{
-			ResourceName:      "multica_workspace_avatar.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_workspace_avatar.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_workspace_avatar.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_workspace_avatar.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// An upload in private storage is served under a signed URL,
 			// which must not show as a change.
@@ -106,10 +98,7 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 // setWorkspaceAvatar sets the workspace's picture outside Terraform.
 func setWorkspaceAvatar(t *testing.T, avatarURL string) {
 	t.Helper()
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatal(err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	if err := multicaClient.Workspaces.SetAvatarURL(t.Context(), avatarURL); err != nil {
 		t.Fatalf("SetAvatarURL() error = %v", err)
 	}

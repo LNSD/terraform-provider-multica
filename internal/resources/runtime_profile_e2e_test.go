@@ -73,16 +73,8 @@ resource "multica_runtime_profile" "test" {
 				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)),
 			},
 		},
-		{
-			ResourceName:      "multica_runtime_profile.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_runtime_profile.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_runtime_profile.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_runtime_profile.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Removing enabled leaves it as it is; left unset, description,
 			// fixed_args and enabled keep what the server holds.

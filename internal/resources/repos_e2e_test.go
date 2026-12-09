@@ -44,16 +44,8 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			Config:            reposConfig("second"),
 			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("description"), knownvalue.StringExact("second"))},
 		},
-		{
-			ResourceName:      "multica_repos.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_repos.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_repos.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_repos.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When

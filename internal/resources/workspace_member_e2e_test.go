@@ -63,11 +63,7 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 			ImportStateVerify:                    true,
 			ImportStateVerifyIdentifierAttribute: "email",
 		},
-		{
-			ResourceName:    address,
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: address, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Accepting is the person's step, outside the provider. The
 			// refresh then finds a member, and the plan stays empty.
