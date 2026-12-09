@@ -29,13 +29,13 @@ const issueViewNameMaxLength = 80
 
 var (
 	// issueViewScopeTypes are the scopes the resource manages. The server
-	// also has "my", a view of the token user's own issues, which only makes
-	// sense for a person.
-	issueViewScopeTypes = []string{"workspace", "project"}
+	// also has client.IssueViewScopeMy, a view of the token user's own
+	// issues, which only makes sense for a person.
+	issueViewScopeTypes = []string{string(client.IssueViewScopeWorkspace), string(client.IssueViewScopeProject)}
 	// issueViewScopeVariants narrow a workspace or project view to the
 	// issues assigned to members or to agents.
-	issueViewScopeVariants = []string{"members", "agents"}
-	issueViewVisibilities  = []string{"workspace", "private"}
+	issueViewScopeVariants = []string{string(client.IssueViewScopeMembers), string(client.IssueViewScopeAgents)}
+	issueViewVisibilities  = []string{string(client.IssueViewWorkspace), string(client.IssueViewPrivate)}
 )
 
 var (
@@ -199,7 +199,7 @@ func (r *issueViewResource) ValidateConfig(ctx context.Context, req resource.Val
 	if !isKnown(config.ScopeType) || config.ScopeID.IsUnknown() {
 		return
 	}
-	isProject := config.ScopeType.ValueString() == "project"
+	isProject := config.ScopeType.ValueString() == string(client.IssueViewScopeProject)
 	if isProject && config.ScopeID.IsNull() {
 		resp.Diagnostics.AddAttributeError(path.Root("scope_id"), "Missing scope_id",
 			"A view with scope_type = \"project\" needs scope_id, the UUID of the project.")
@@ -225,9 +225,9 @@ func (r *issueViewResource) Create(ctx context.Context, req resource.CreateReque
 
 	// Left unset, visibility and display are created with the values the
 	// app gives a new view; the request has no way to leave them out.
-	visibility := "workspace"
+	visibility := client.IssueViewWorkspace
 	if !config.Visibility.IsNull() {
-		visibility = config.Visibility.ValueString()
+		visibility = client.IssueViewVisibility(config.Visibility.ValueString())
 	}
 	display := "{}"
 	if !config.Display.IsNull() {
@@ -235,9 +235,9 @@ func (r *issueViewResource) Create(ctx context.Context, req resource.CreateReque
 	}
 	request := client.CreateIssueViewRequest{
 		Name:              plan.Name.ValueString(),
-		ScopeType:         plan.ScopeType.ValueString(),
+		ScopeType:         client.IssueViewScopeType(plan.ScopeType.ValueString()),
 		ScopeID:           (*client.ProjectID)(plan.ScopeID.ValueStringPointer()),
-		ScopeVariant:      plan.ScopeVariant.ValueStringPointer(),
+		ScopeVariant:      (*client.IssueViewScopeVariant)(plan.ScopeVariant.ValueStringPointer()),
 		Visibility:        visibility,
 		DefinitionVersion: plan.DefinitionVersion.ValueInt64(),
 		Query:             json.RawMessage(plan.Query.ValueString()),
@@ -301,10 +301,10 @@ func (r *issueViewResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 	id := client.IssueViewID(state.ID.ValueString())
 	// An empty scope_variant clears it, as nil would leave it unchanged.
-	scopeVariant := plan.ScopeVariant.ValueString()
+	scopeVariant := client.IssueViewScopeVariant(plan.ScopeVariant.ValueString())
 	request := client.UpdateIssueViewRequest{
 		Name:              plan.Name.ValueStringPointer(),
-		Visibility:        config.Visibility.ValueStringPointer(),
+		Visibility:        (*client.IssueViewVisibility)(config.Visibility.ValueStringPointer()),
 		ScopeVariant:      &scopeVariant,
 		Query:             json.RawMessage(plan.Query.ValueString()),
 		Display:           display,
@@ -356,10 +356,10 @@ func (r *issueViewResource) ImportState(ctx context.Context, req resource.Import
 func applyIssueView(model *issueViewModel, view *client.IssueView) {
 	model.ID = types.StringValue(string(view.ID))
 	model.Name = types.StringValue(view.Name)
-	model.ScopeType = types.StringValue(view.ScopeType)
+	model.ScopeType = types.StringValue(string(view.ScopeType))
 	model.ScopeID = types.StringPointerValue((*string)(view.ScopeID))
-	model.ScopeVariant = types.StringPointerValue(view.ScopeVariant)
-	model.Visibility = types.StringValue(view.Visibility)
+	model.ScopeVariant = types.StringPointerValue((*string)(view.ScopeVariant))
+	model.Visibility = types.StringValue(string(view.Visibility))
 	model.DefinitionVersion = types.Int64Value(view.DefinitionVersion)
 	model.Query = jsonObjectValue(view.Query)
 	model.Display = jsonObjectValue(view.Display)
@@ -423,7 +423,7 @@ func listIssueViews(ctx context.Context, c *client.Client) ([]listedObject, erro
 	}
 	objects := make([]listedObject, 0, len(views))
 	for _, view := range views {
-		if slices.Contains(issueViewScopeTypes, view.ScopeType) {
+		if slices.Contains(issueViewScopeTypes, string(view.ScopeType)) {
 			objects = append(objects, idObject(string(view.ID), view.Name))
 		}
 	}

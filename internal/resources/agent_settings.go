@@ -127,7 +127,7 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 
 	if isKnown(config.ToolDetailsVisibility) {
 		value := config.ToolDetailsVisibility.ValueString()
-		if value != client.ToolDetailsEveryone && value != client.ToolDetailsRestricted {
+		if value != string(client.ToolDetailsEveryone) && value != string(client.ToolDetailsRestricted) {
 			diags.AddAttributeError(path.Root("tool_details_visibility"), "Invalid tool_details_visibility",
 				fmt.Sprintf("tool_details_visibility is %q. Use %q or %q.", value, client.ToolDetailsEveryone, client.ToolDetailsRestricted))
 		}
@@ -231,7 +231,7 @@ func addAgentSettingsToUpdate(ctx context.Context, config agentModel, request *c
 		request.ConversationStarters = &starters
 	}
 	request.ServiceTier = config.ServiceTier.ValueStringPointer()
-	request.ToolDetailsVisibility = config.ToolDetailsVisibility.ValueStringPointer()
+	request.ToolDetailsVisibility = (*client.ToolDetailsVisibility)(config.ToolDetailsVisibility.ValueStringPointer())
 	if !config.ComposioToolkitAllowlist.IsNull() {
 		// Empty, not nil: sends the configured [] rather than null (see
 		// client.UpdateAgentRequest.ComposioToolkitAllowlist).
@@ -265,7 +265,7 @@ func applyAgentSettings(ctx context.Context, model *agentModel, agent *client.Ag
 	// A server older than ToolDetailsVisibilitySince does not send it.
 	model.ToolDetailsVisibility = types.StringNull()
 	if agent.ToolDetailsVisibility != "" {
-		model.ToolDetailsVisibility = types.StringValue(agent.ToolDetailsVisibility)
+		model.ToolDetailsVisibility = types.StringValue(string(agent.ToolDetailsVisibility))
 	}
 
 	if agent.ComposioToolkitAllowlistRedacted {
@@ -348,7 +348,7 @@ func (r *agentResource) setToolDetailsVisibilityAfterCreate(ctx context.Context,
 		return diags
 	}
 	id := client.AgentID(model.ID.ValueString())
-	agent, err := r.client.Agents.Update(ctx, id, client.UpdateAgentRequest{ToolDetailsVisibility: config.ToolDetailsVisibility.ValueStringPointer()})
+	agent, err := r.client.Agents.Update(ctx, id, client.UpdateAgentRequest{ToolDetailsVisibility: (*client.ToolDetailsVisibility)(config.ToolDetailsVisibility.ValueStringPointer())})
 	if err != nil {
 		diags.AddError("Unable to set agent tool details visibility",
 			fmt.Sprintf("Setting tool_details_visibility of the new agent %q failed: %s. Only a person may change it, not an agent's task token.", id, err))

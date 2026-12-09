@@ -17,6 +17,17 @@ const (
 	AutopilotTriggerWebhook AutopilotTriggerKind = "webhook"
 )
 
+// WebhookProvider is the service that posts to a webhook trigger, which
+// decides how the request is read.
+type WebhookProvider string
+
+const (
+	// WebhookProviderGeneric accepts any POST.
+	WebhookProviderGeneric WebhookProvider = "generic"
+	// WebhookProviderGitHub reads GitHub webhook deliveries.
+	WebhookProviderGitHub WebhookProvider = "github"
+)
+
 // WebhookEventFilter narrows the events a webhook trigger accepts to one
 // event and, optionally, some of its actions. Payload conditions are not
 // decoded.
@@ -52,9 +63,8 @@ type AutopilotTrigger struct {
 	// WebhookURL is WebhookPath under the server's public URL, or nil when
 	// the server has none configured.
 	WebhookURL *string `json:"webhook_url"`
-	// Provider is a webhook trigger's provider, "generic" or "github"; nil
-	// for other kinds.
-	Provider *string `json:"provider"`
+	// Provider is a webhook trigger's provider; nil for other kinds.
+	Provider *WebhookProvider `json:"provider"`
 	// Label is a display name, or nil.
 	Label *string `json:"label"`
 	// EventFilters is a webhook trigger's event scope; empty accepts every
@@ -71,7 +81,7 @@ type CreateAutopilotTriggerRequest struct {
 	CronExpression *string              `json:"cron_expression,omitempty"`
 	Timezone       *string              `json:"timezone,omitempty"`
 	Label          *string              `json:"label,omitempty"`
-	Provider       *string              `json:"provider,omitempty"`
+	Provider       *WebhookProvider     `json:"provider,omitempty"`
 	EventFilters   []WebhookEventFilter `json:"event_filters,omitempty"`
 }
 

@@ -78,8 +78,9 @@ type Agent struct {
 	// InvocationTargets is the allow-list for a "public_to" agent. Empty for
 	// a private agent.
 	InvocationTargets []InvocationTarget `json:"invocation_targets"`
-	// Status is the agent's live state. Read only.
-	Status AgentStatus `json:"status"`
+	// Status is the agent's live state: "idle", "working", "blocked",
+	// "error" or "offline". Read only.
+	Status string `json:"status"`
 	// MaxConcurrentTasks caps how many tasks the agent runs at once.
 	MaxConcurrentTasks int32 `json:"max_concurrent_tasks"`
 	// Model is the model ID the runtime uses, or "" for the runtime default.
@@ -100,11 +101,11 @@ type Agent struct {
 	// agent's owner.
 	ComposioToolkitAllowlistRedacted bool `json:"composio_toolkit_allowlist_redacted"`
 	// ToolDetailsVisibility says who may read the inputs and outputs of the
-	// agent's tool calls: ToolDetailsEveryone or ToolDetailsRestricted.
+	// agent's tool calls.
 	// Added in Multica v0.14.0; older servers do not send it, so it reads "".
 	//
 	//upstream:since v0.14.0
-	ToolDetailsVisibility string `json:"tool_details_visibility"`
+	ToolDetailsVisibility ToolDetailsVisibility `json:"tool_details_visibility"`
 	// OwnerID is the UUID of the member who owns the agent.
 	OwnerID *MemberID `json:"owner_id"`
 	// Skills are the workspace skills bound to the agent. They are changed
@@ -123,36 +124,20 @@ type Agent struct {
 // Agent.ToolDetailsVisibility.
 const ToolDetailsVisibilitySince = "v0.14.0"
 
-// The values of Agent.ToolDetailsVisibility.
+// ToolDetailsVisibility is who may read the inputs and outputs of an
+// agent's tool calls.
 //
 // Upstream: toolDetailsEveryone and toolDetailsRestricted in
 // server/internal/handler/tool_details.go.
+type ToolDetailsVisibility string
+
 const (
 	// ToolDetailsEveryone lets everyone who can see the agent's runs read
 	// its tool calls. The server's default.
-	ToolDetailsEveryone = "everyone"
+	ToolDetailsEveryone ToolDetailsVisibility = "everyone"
 	// ToolDetailsRestricted limits the tool calls to the agent's owner and
 	// workspace admins.
-	ToolDetailsRestricted = "restricted"
-)
-
-// AgentStatus is an agent's live state, reported by the server.
-//
-// Upstream: the CHECK constraint on agent.status in server/migrations. A
-// newer server may report a value not listed here; it decodes unchanged.
-type AgentStatus string
-
-const (
-	// AgentStatusIdle means the agent is online and has no task.
-	AgentStatusIdle AgentStatus = "idle"
-	// AgentStatusWorking means the agent is running a task.
-	AgentStatusWorking AgentStatus = "working"
-	// AgentStatusBlocked means the agent's task waits on something.
-	AgentStatusBlocked AgentStatus = "blocked"
-	// AgentStatusError means the agent's last task failed.
-	AgentStatusError AgentStatus = "error"
-	// AgentStatusOffline means the agent's runtime is not connected.
-	AgentStatusOffline AgentStatus = "offline"
+	ToolDetailsRestricted ToolDetailsVisibility = "restricted"
 )
 
 // ConversationStarter is a suggested first message for an agent.
@@ -267,7 +252,7 @@ type UpdateAgentRequest struct {
 	// refuses it from an agent's task token.
 	//
 	//upstream:since v0.14.0
-	ToolDetailsVisibility *string `json:"tool_details_visibility,omitempty"`
+	ToolDetailsVisibility *ToolDetailsVisibility `json:"tool_details_visibility,omitempty"`
 }
 
 // MarshalJSON writes the request with Permission expanded into its two wire

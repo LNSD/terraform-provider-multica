@@ -31,7 +31,7 @@ const (
 // a guest in one request. Upstream: maxGuestProjects in handler/guest.go.
 const workspaceMemberMaxGuestProjects = 100
 
-var workspaceMemberRoles = []string{client.RoleOwner, client.RoleAdmin, client.RoleMember, client.RoleGuest}
+var workspaceMemberRoles = []string{string(client.RoleOwner), string(client.RoleAdmin), string(client.RoleMember), string(client.RoleGuest)}
 
 // workspaceMemberRevokes is what Multica does when someone leaves the
 // workspace or becomes a guest, as the docs and plan warnings say it.
@@ -190,7 +190,7 @@ func (r *workspaceMemberResource) ValidateConfig(ctx context.Context, req resour
 		return
 	}
 
-	if role != client.RoleGuest {
+	if role != string(client.RoleGuest) {
 		if !config.ProjectIDs.IsNull() {
 			resp.Diagnostics.AddAttributeError(path.Root("project_ids"), "Projects need the guest role",
 				fmt.Sprintf("A %s sees every project it is allowed to, so Multica ignores project_ids. Remove project_ids, or set role = \"guest\".", role))
@@ -231,7 +231,7 @@ func (r *workspaceMemberResource) ModifyPlan(ctx context.Context, req resource.M
 
 	// Creating, or changing someone still invited, sends an invitation.
 	sendsInvitation := creating || (!destroying && state.Status.ValueString() == workspaceMemberInvited)
-	if sendsInvitation && plan.Role.ValueString() == client.RoleOwner {
+	if sendsInvitation && plan.Role.ValueString() == string(client.RoleOwner) {
 		resp.Diagnostics.AddAttributeError(path.Root("role"), "Owner cannot be invited",
 			"Multica cannot invite someone as owner. Invite them as \"admin\", and change role to \"owner\" once they have accepted.")
 	}
@@ -255,7 +255,7 @@ func (r *workspaceMemberResource) ModifyPlan(ctx context.Context, req resource.M
 		if !plan.Email.Equal(state.Email) {
 			r.checkDestroy(ctx, state, &resp.Diagnostics)
 		}
-		if plan.Role.ValueString() == client.RoleGuest && state.Role.ValueString() != client.RoleGuest {
+		if plan.Role.ValueString() == string(client.RoleGuest) && state.Role.ValueString() != string(client.RoleGuest) {
 			resp.Diagnostics.AddAttributeWarning(path.Root("role"), "Making a member a guest revokes their access",
 				fmt.Sprintf("When %s becomes a guest, %s. This cannot be undone by changing the role back.", state.Email.ValueString(), workspaceMemberRevokes))
 		}
@@ -295,7 +295,7 @@ func (r *workspaceMemberResource) Create(ctx context.Context, req resource.Creat
 
 	request := client.InvitationRequest{
 		Email: plan.Email.ValueString(),
-		Role:  plan.Role.ValueString(),
+		Role:  client.Role(plan.Role.ValueString()),
 	}
 	resp.Diagnostics.Append(plan.ProjectIDs.ElementsAs(ctx, &request.ProjectIDs, false)...)
 	if resp.Diagnostics.HasError() {
@@ -387,7 +387,7 @@ func (r *workspaceMemberResource) updateMember(ctx context.Context, plan, state 
 	email := state.Email.ValueString()
 	switch {
 	case !plan.Role.Equal(state.Role):
-		member, err := r.client.WorkspaceMembers.UpdateRole(ctx, id, plan.Role.ValueString(), projectIDs)
+		member, err := r.client.WorkspaceMembers.UpdateRole(ctx, id, client.Role(plan.Role.ValueString()), projectIDs)
 		if err != nil {
 			diags.AddError("Unable to change workspace member role",
 				fmt.Sprintf("Changing the role of %s to %q failed: %s. Only an owner can make or change an owner, and the workspace keeps at least one.", email, plan.Role.ValueString(), err))
@@ -470,7 +470,7 @@ func findWorkspaceMember(ctx context.Context, c *client.Client, email string) (*
 // email in model is kept: it names the resource, and matches ignoring case.
 func applyWorkspaceMember(ctx context.Context, model *workspaceMemberModel, member *client.Member) diag.Diagnostics {
 	model.Status = types.StringValue(workspaceMemberJoined)
-	model.Role = types.StringValue(member.Role)
+	model.Role = types.StringValue(string(member.Role))
 	model.MemberID = types.StringValue(string(member.ID))
 	model.UserID = types.StringValue(string(member.UserID))
 	model.InvitationID = types.StringNull()
@@ -482,7 +482,7 @@ func applyWorkspaceMember(ctx context.Context, model *workspaceMemberModel, memb
 // applyInvitation copies a pending invitation Multica returned into model.
 func applyInvitation(ctx context.Context, model *workspaceMemberModel, invitation *client.Invitation) diag.Diagnostics {
 	model.Status = types.StringValue(workspaceMemberInvited)
-	model.Role = types.StringValue(invitation.Role)
+	model.Role = types.StringValue(string(invitation.Role))
 	model.MemberID = types.StringNull()
 	model.UserID = types.StringNull()
 	model.InvitationID = types.StringValue(string(invitation.ID))
@@ -493,7 +493,7 @@ func applyInvitation(ctx context.Context, model *workspaceMemberModel, invitatio
 
 // guestProjectIDsValue is the project_ids value for role: the projects of a
 // guest, and null for any other role, which has none.
-func guestProjectIDsValue(ctx context.Context, role string, projectIDs []client.ProjectID) (types.Set, diag.Diagnostics) {
+func guestProjectIDsValue(ctx context.Context, role client.Role, projectIDs []client.ProjectID) (types.Set, diag.Diagnostics) {
 	if role != client.RoleGuest {
 		return types.SetNull(types.StringType), nil
 	}

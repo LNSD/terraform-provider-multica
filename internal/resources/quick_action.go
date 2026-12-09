@@ -28,9 +28,9 @@ const (
 )
 
 var (
-	quickActionAssigneeTypes = []string{"agent", "squad"}
-	quickActionVisibilities  = []string{"public", "private"}
-	quickActionStatuses      = []string{"active", "archived"}
+	quickActionAssigneeTypes = []string{string(client.QuickActionAssigneeAgent), string(client.QuickActionAssigneeSquad)}
+	quickActionVisibilities  = []string{string(client.QuickActionPublic), string(client.QuickActionPrivate)}
+	quickActionStatuses      = []string{string(client.QuickActionActive), string(client.QuickActionArchived)}
 
 	// quickActionTemplatePattern and quickActionMentionPattern are what
 	// Multica refuses in a prompt: template variables, and mentions that
@@ -213,10 +213,10 @@ func (r *quickActionResource) Create(ctx context.Context, req resource.CreateReq
 	request := client.CreateQuickActionRequest{
 		Name:         config.Name.ValueString(),
 		Description:  config.Description.ValueString(),
-		AssigneeType: config.AssigneeType.ValueString(),
+		AssigneeType: client.QuickActionAssigneeType(config.AssigneeType.ValueString()),
 		AssigneeID:   config.AssigneeID.ValueString(),
 		Prompt:       config.Prompt.ValueString(),
-		Visibility:   config.Visibility.ValueString(),
+		Visibility:   client.QuickActionVisibility(config.Visibility.ValueString()),
 	}
 	action, err := r.client.QuickActions.Create(ctx, request)
 	if err != nil {
@@ -232,10 +232,10 @@ func (r *quickActionResource) Create(ctx context.Context, req resource.CreateReq
 	applyQuickAction(&plan, action)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
-	if configuredStatus.IsNull() || configuredStatus.ValueString() == action.Status {
+	if configuredStatus.IsNull() || configuredStatus.ValueString() == string(action.Status) {
 		return
 	}
-	action, err = r.client.QuickActions.Update(ctx, action.ID, client.UpdateQuickActionRequest{Status: configuredStatus.ValueStringPointer()})
+	action, err = r.client.QuickActions.Update(ctx, action.ID, client.UpdateQuickActionRequest{Status: (*client.QuickActionStatus)(configuredStatus.ValueStringPointer())})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to set quick action status",
@@ -289,11 +289,11 @@ func (r *quickActionResource) Update(ctx context.Context, req resource.UpdateReq
 	request := client.UpdateQuickActionRequest{
 		Name:         config.Name.ValueStringPointer(),
 		Description:  config.Description.ValueStringPointer(),
-		AssigneeType: config.AssigneeType.ValueStringPointer(),
+		AssigneeType: (*client.QuickActionAssigneeType)(config.AssigneeType.ValueStringPointer()),
 		AssigneeID:   config.AssigneeID.ValueStringPointer(),
 		Prompt:       config.Prompt.ValueStringPointer(),
-		Visibility:   config.Visibility.ValueStringPointer(),
-		Status:       config.Status.ValueStringPointer(),
+		Visibility:   (*client.QuickActionVisibility)(config.Visibility.ValueStringPointer()),
+		Status:       (*client.QuickActionStatus)(config.Status.ValueStringPointer()),
 	}
 	action, err := r.client.QuickActions.Update(ctx, id, request)
 	if err != nil {
@@ -346,10 +346,10 @@ func applyQuickAction(model *quickActionModel, action *client.QuickAction) {
 	if !isKnown(model.Prompt) || strings.TrimSpace(model.Prompt.ValueString()) != action.Prompt {
 		model.Prompt = types.StringValue(action.Prompt)
 	}
-	model.AssigneeType = types.StringValue(action.AssigneeType)
+	model.AssigneeType = types.StringValue(string(action.AssigneeType))
 	model.AssigneeID = types.StringValue(action.AssigneeID)
-	model.Visibility = types.StringValue(action.Visibility)
-	model.Status = types.StringValue(action.Status)
+	model.Visibility = types.StringValue(string(action.Visibility))
+	model.Status = types.StringValue(string(action.Status))
 }
 
 // listQuickActions is the lister of multica_quick_action.

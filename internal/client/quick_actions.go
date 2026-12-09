@@ -7,6 +7,37 @@ import (
 	"net/url"
 )
 
+// QuickActionAssigneeType is the kind of object a quick action is
+// assigned to.
+type QuickActionAssigneeType string
+
+const (
+	// QuickActionAssigneeAgent assigns the issue to an agent.
+	QuickActionAssigneeAgent QuickActionAssigneeType = "agent"
+	// QuickActionAssigneeSquad assigns the issue to a squad.
+	QuickActionAssigneeSquad QuickActionAssigneeType = "squad"
+)
+
+// QuickActionVisibility is who sees a quick action.
+type QuickActionVisibility string
+
+const (
+	// QuickActionPublic is seen by every member.
+	QuickActionPublic QuickActionVisibility = "public"
+	// QuickActionPrivate is seen by its creator only.
+	QuickActionPrivate QuickActionVisibility = "private"
+)
+
+// QuickActionStatus is whether a quick action is offered.
+type QuickActionStatus string
+
+const (
+	// QuickActionActive is offered on issues.
+	QuickActionActive QuickActionStatus = "active"
+	// QuickActionArchived is kept but no longer offered.
+	QuickActionArchived QuickActionStatus = "archived"
+)
+
 // QuickAction is a saved prompt the app runs on an issue: it posts the
 // prompt as a comment that calls the assignee.
 //
@@ -21,19 +52,18 @@ type QuickAction struct {
 	// Description is at most 200 characters, trimmed by the server; "" for
 	// none.
 	Description string `json:"description"`
-	// AssigneeType is "agent" or "squad", or "" for an action with no
+	// AssigneeType is what AssigneeID names, or "" for an action with no
 	// assignee.
-	AssigneeType string `json:"assignee_type"`
+	AssigneeType QuickActionAssigneeType `json:"assignee_type"`
 	// AssigneeID is the UUID of the agent or squad, "" with no assignee.
 	AssigneeID string `json:"assignee_id"`
 	// Prompt is at most 4000 characters, trimmed by the server, and posted
 	// verbatim.
 	Prompt string `json:"prompt"`
-	// Visibility is "public" (every member sees it) or "private" (its
-	// creator only).
-	Visibility string `json:"visibility"`
-	// Status is "active" or "archived".
-	Status string `json:"status"`
+	// Visibility is who sees the action.
+	Visibility QuickActionVisibility `json:"visibility"`
+	// Status is whether the action is offered.
+	Status QuickActionStatus `json:"status"`
 }
 
 // CreateQuickActionRequest is the body of POST /api/quick-actions. Fields
@@ -41,12 +71,12 @@ type QuickAction struct {
 //
 //upstream:type CreateQuickActionRequest
 type CreateQuickActionRequest struct {
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	AssigneeType string `json:"assignee_type"`
-	AssigneeID   string `json:"assignee_id"`
-	Prompt       string `json:"prompt"`
-	Visibility   string `json:"visibility"`
+	Name         string                  `json:"name"`
+	Description  string                  `json:"description"`
+	AssigneeType QuickActionAssigneeType `json:"assignee_type"`
+	AssigneeID   string                  `json:"assignee_id"`
+	Prompt       string                  `json:"prompt"`
+	Visibility   QuickActionVisibility   `json:"visibility"`
 }
 
 // UpdateQuickActionRequest is the body of PATCH /api/quick-actions/{id}. A
@@ -54,13 +84,13 @@ type CreateQuickActionRequest struct {
 //
 //upstream:type UpdateQuickActionRequest
 type UpdateQuickActionRequest struct {
-	Name         *string `json:"name,omitempty"`
-	Description  *string `json:"description,omitempty"`
-	AssigneeType *string `json:"assignee_type,omitempty"`
-	AssigneeID   *string `json:"assignee_id,omitempty"`
-	Prompt       *string `json:"prompt,omitempty"`
-	Visibility   *string `json:"visibility,omitempty"`
-	Status       *string `json:"status,omitempty"`
+	Name         *string                  `json:"name,omitempty"`
+	Description  *string                  `json:"description,omitempty"`
+	AssigneeType *QuickActionAssigneeType `json:"assignee_type,omitempty"`
+	AssigneeID   *string                  `json:"assignee_id,omitempty"`
+	Prompt       *string                  `json:"prompt,omitempty"`
+	Visibility   *QuickActionVisibility   `json:"visibility,omitempty"`
+	Status       *QuickActionStatus       `json:"status,omitempty"`
 }
 
 // QuickActionsService is the /api/quick-actions endpoints. Reach it as

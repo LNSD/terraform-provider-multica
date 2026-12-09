@@ -63,8 +63,8 @@ type Member struct {
 	// UserID is the UUID of the user. Other objects (a project lead, a squad
 	// member, an invocation target) refer to the member by this.
 	UserID MemberID `json:"user_id"`
-	// Role is "owner", "admin", "member" or "guest".
-	Role string `json:"role"`
+	// Role is the member's role.
+	Role Role `json:"role"`
 	// Name is the user's display name.
 	Name string `json:"name"`
 	// Email is the user's email address.

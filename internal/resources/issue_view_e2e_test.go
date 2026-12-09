@@ -119,7 +119,7 @@ func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *te
 			return err
 		}
 		_, err = multicaClient.IssueViews.Update(t.Context(), id, client.UpdateIssueViewRequest{
-			Visibility:        new("private"),
+			Visibility:        new(client.IssueViewPrivate),
 			Display:           json.RawMessage(`{"viewMode":"board"}`),
 			ExpectedRevision:  view.Revision,
 			DefinitionVersion: &view.DefinitionVersion,

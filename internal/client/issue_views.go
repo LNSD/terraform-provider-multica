@@ -8,6 +8,40 @@ import (
 	"net/url"
 )
 
+// IssueViewScopeType is which issues a view filters. It cannot change
+// after creation.
+type IssueViewScopeType string
+
+const (
+	// IssueViewScopeWorkspace filters every issue of the workspace.
+	IssueViewScopeWorkspace IssueViewScopeType = "workspace"
+	// IssueViewScopeProject filters the issues of one project.
+	IssueViewScopeProject IssueViewScopeType = "project"
+	// IssueViewScopeMy filters the issues of the token's user.
+	IssueViewScopeMy IssueViewScopeType = "my"
+)
+
+// IssueViewScopeVariant narrows a workspace or project view by who the
+// issues are assigned to.
+type IssueViewScopeVariant string
+
+const (
+	// IssueViewScopeMembers keeps issues assigned to members.
+	IssueViewScopeMembers IssueViewScopeVariant = "members"
+	// IssueViewScopeAgents keeps issues assigned to agents.
+	IssueViewScopeAgents IssueViewScopeVariant = "agents"
+)
+
+// IssueViewVisibility is who sees an issue view.
+type IssueViewVisibility string
+
+const (
+	// IssueViewWorkspace is shared with the workspace.
+	IssueViewWorkspace IssueViewVisibility = "workspace"
+	// IssueViewPrivate is seen by its owner only.
+	IssueViewPrivate IssueViewVisibility = "private"
+)
+
 // IssueView is a saved issue view: a filter over the workspace's issues and
 // the layout it opens in, as the server returns it.
 //
@@ -21,16 +55,16 @@ type IssueView struct {
 	OwnerID MemberID `json:"owner_id"`
 	// Name is 1 to 80 characters.
 	Name string `json:"name"`
-	// ScopeType is "workspace", "project" or "my". It cannot change after
-	// creation.
-	ScopeType string `json:"scope_type"`
-	// ScopeID is the project of a "project" view, nil otherwise.
+	// ScopeType is which issues the view filters.
+	ScopeType IssueViewScopeType `json:"scope_type"`
+	// ScopeID is the project of an IssueViewScopeProject view, nil
+	// otherwise.
 	ScopeID *ProjectID `json:"scope_id"`
-	// ScopeVariant narrows the view: "members" or "agents" for a workspace
-	// or project view, nil for all of them.
-	ScopeVariant *string `json:"scope_variant"`
-	// Visibility is "workspace" (shared) or "private" (the owner's only).
-	Visibility string `json:"visibility"`
+	// ScopeVariant narrows a workspace or project view, nil for all of its
+	// issues.
+	ScopeVariant *IssueViewScopeVariant `json:"scope_variant"`
+	// Visibility is who sees the view.
+	Visibility IssueViewVisibility `json:"visibility"`
 	// DefinitionVersion is the format Query and Display are written in. It
 	// cannot change after creation.
 	DefinitionVersion int64 `json:"definition_version"`
@@ -47,14 +81,14 @@ type IssueView struct {
 //
 //upstream:type CreateIssueViewRequest
 type CreateIssueViewRequest struct {
-	Name              string          `json:"name"`
-	ScopeType         string          `json:"scope_type"`
-	ScopeID           *ProjectID      `json:"scope_id,omitempty"`
-	ScopeVariant      *string         `json:"scope_variant,omitempty"`
-	Visibility        string          `json:"visibility"`
-	DefinitionVersion int64           `json:"definition_version"`
-	Query             json.RawMessage `json:"query"`
-	Display           json.RawMessage `json:"display"`
+	Name              string                 `json:"name"`
+	ScopeType         IssueViewScopeType     `json:"scope_type"`
+	ScopeID           *ProjectID             `json:"scope_id,omitempty"`
+	ScopeVariant      *IssueViewScopeVariant `json:"scope_variant,omitempty"`
+	Visibility        IssueViewVisibility    `json:"visibility"`
+	DefinitionVersion int64                  `json:"definition_version"`
+	Query             json.RawMessage        `json:"query"`
+	Display           json.RawMessage        `json:"display"`
 }
 
 // UpdateIssueViewRequest is the body of PATCH /api/issue-views/{id}. A nil
@@ -65,13 +99,13 @@ type CreateIssueViewRequest struct {
 //
 //upstream:type UpdateIssueViewRequest
 type UpdateIssueViewRequest struct {
-	Name              *string         `json:"name,omitempty"`
-	Visibility        *string         `json:"visibility,omitempty"`
-	ScopeVariant      *string         `json:"scope_variant,omitempty"`
-	Query             json.RawMessage `json:"query,omitempty"`
-	Display           json.RawMessage `json:"display,omitempty"`
-	ExpectedRevision  int64           `json:"expected_revision"`
-	DefinitionVersion *int64          `json:"definition_version,omitempty"`
+	Name              *string                `json:"name,omitempty"`
+	Visibility        *IssueViewVisibility   `json:"visibility,omitempty"`
+	ScopeVariant      *IssueViewScopeVariant `json:"scope_variant,omitempty"`
+	Query             json.RawMessage        `json:"query,omitempty"`
+	Display           json.RawMessage        `json:"display,omitempty"`
+	ExpectedRevision  int64                  `json:"expected_revision"`
+	DefinitionVersion *int64                 `json:"definition_version,omitempty"`
 }
 
 // IssueViewsService is the /api/issue-views endpoints. Reach it as

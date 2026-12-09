@@ -138,8 +138,8 @@ func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 		id := client.QuickActionID(state.RootModule().Resources["multica_quick_action.test"].Primary.ID)
 		_, err = multicaClient.QuickActions.Update(t.Context(), id, client.UpdateQuickActionRequest{
 			Description: new("Set in Multica"),
-			Visibility:  new("private"),
-			Status:      new("archived"),
+			Visibility:  new(client.QuickActionPrivate),
+			Status:      new(client.QuickActionArchived),
 		})
 		return err
 	}

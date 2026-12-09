@@ -76,10 +76,10 @@ func (d *quickActionDataSource) Read(ctx context.Context, req datasource.ReadReq
 	state := quickActionModel{
 		Name:         types.StringValue(item.Name),
 		ID:           types.StringValue(string(item.ID)),
-		AssigneeType: types.StringValue(item.AssigneeType),
+		AssigneeType: types.StringValue(string(item.AssigneeType)),
 		AssigneeID:   types.StringValue(item.AssigneeID),
-		Visibility:   types.StringValue(item.Visibility),
-		Status:       types.StringValue(item.Status),
+		Visibility:   types.StringValue(string(item.Visibility)),
+		Status:       types.StringValue(string(item.Status)),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

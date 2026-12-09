@@ -26,7 +26,7 @@ import (
 // webhookProviders are the webhook providers the server accepts.
 // Upstream: isAllowedWebhookProvider in
 // server/internal/handler/autopilot_webhook.go.
-var webhookProviders = []string{"generic", "github"}
+var webhookProviders = []string{string(client.WebhookProviderGeneric), string(client.WebhookProviderGitHub)}
 
 var (
 	_ resource.ResourceWithConfigure      = &autopilotTriggerResource{}
@@ -371,7 +371,7 @@ func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.Crea
 		Label:          nonEmptyPointer(config.Label),
 	}
 	if isKnown(plan.ProviderName) {
-		request.Provider = plan.ProviderName.ValueStringPointer()
+		request.Provider = (*client.WebhookProvider)(plan.ProviderName.ValueStringPointer())
 	}
 	if isKnown(plan.EventFilters) {
 		filters, diags := eventFiltersToSend(ctx, plan.EventFilters)
@@ -590,7 +590,7 @@ func applyAutopilotTrigger(ctx context.Context, model *autopilotTriggerModel, fo
 	// value that clears it, so a configuration holding "" plans no change.
 	model.Timezone = types.StringValue(stringOrEmpty(found.Timezone))
 	model.Label = types.StringValue(stringOrEmpty(found.Label))
-	model.ProviderName = types.StringPointerValue(found.Provider)
+	model.ProviderName = types.StringPointerValue((*string)(found.Provider))
 	model.Enabled = types.BoolValue(found.Enabled)
 	model.WebhookPath = types.StringPointerValue(found.WebhookPath)
 	model.WebhookURL = types.StringPointerValue(found.WebhookURL)
