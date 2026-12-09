@@ -120,7 +120,8 @@ func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"options": schema.ListNestedAttribute{
-				Description: "Choices of a `select` or `multi_select` property, at least one; required for those types and not allowed for any other. " +
+				Description: "Authoritative. Choices of a `select` or `multi_select` property, at least one; required for those types and not allowed for any other. " +
+					"This is the whole list: an option added in Multica is removed on the next apply. " +
 					"Options are matched by name: an option keeps its `id` while its name stays. " +
 					"Renaming an option removes it and adds a new one, which Multica refuses while an issue uses the old one.",
 				Optional: true,

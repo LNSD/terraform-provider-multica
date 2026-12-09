@@ -163,7 +163,7 @@ func (r *labelAttachmentResource) Metadata(_ context.Context, req resource.Metad
 func (r *labelAttachmentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	kind := r.target.kind
 	resp.Schema = schema.Schema{
-		Description: fmt.Sprintf("Attaches a label (`multica_label` with `resource_type = %q`) to a %s. ", kind, kind) +
+		Description: fmt.Sprintf("Non-authoritative. Attaches a label (`multica_label` with `resource_type = %q`) to a %s; other labels on the %s are kept. ", kind, kind, kind) +
 			fmt.Sprintf("Only the %s's owner or a workspace owner or admin may manage it.\n\n", kind) +
 			"Destroying it detaches the label; the label stays. " +
 			fmt.Sprintf("Destroying the label detaches it from every %s; the next plan creates this attachment again.", kind),
