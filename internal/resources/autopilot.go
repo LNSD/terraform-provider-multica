@@ -86,38 +86,50 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description: "Prompt given to the assignee on each run.",
-				Optional:    true,
+				Description: "Prompt given to the assignee on each run." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"project_id": schema.StringAttribute{
-				Description: "UUID of the project the autopilot's issues are filed in.",
-				Optional:    true,
+				Description: "UUID of the project the autopilot's issues are filed in." +
+					" Left unset, Terraform does not manage it, so a project set in Multica is kept; `\"\"` removes it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"assignee_type": schema.StringAttribute{
-				Description: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(string(client.AutopilotAssigneeAgent)),
+				Description: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`." +
+					" It keeps a default because it is sent with `assignee_id`, which Terraform always manages: the two must name the same assignee.",
+				Optional: true,
+				Computed: true,
+				Default:  stringdefault.StaticString(string(client.AutopilotAssigneeAgent)),
 			},
 			"assignee_id": schema.StringAttribute{
 				Description: "UUID of the agent or squad that does the work. An active autopilot needs an assignee with a runtime.",
 				Required:    true,
 			},
 			"status": schema.StringAttribute{
-				Description: "`active` (fires on its triggers) or `paused`. Defaults to `active`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(string(client.AutopilotActive)),
+				Description: "`active` (fires on its triggers) or `paused`." +
+					" Left unset, Terraform does not manage it, so the autopilot can be paused and resumed in Multica and an apply keeps that; a new autopilot is `active`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"execution_mode": schema.StringAttribute{
-				Description: "`create_issue` (each run files an issue) or `run_only`. Defaults to `create_issue`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString(string(client.AutopilotCreateIssue)),
+				Description: "`create_issue` (each run files an issue) or `run_only`." +
+					" Left unset, Terraform does not manage it, so a mode set in Multica is kept; a new autopilot is `create_issue`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"issue_title_template": schema.StringAttribute{
-				Description: "Title of the issues the autopilot files.",
-				Optional:    true,
+				Description: "Title of the issues the autopilot files." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}
@@ -162,20 +174,29 @@ func (r *autopilotResource) ValidateConfig(ctx context.Context, req resource.Val
 }
 
 func (r *autopilotResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan autopilotModel
+	var plan, config autopilotModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	// The server requires an execution mode; create_issue is what a new
+	// autopilot gets when the configuration leaves it unset.
+	executionMode := client.AutopilotCreateIssue
+	if isKnown(config.ExecutionMode) {
+		executionMode = client.AutopilotExecutionMode(config.ExecutionMode.ValueString())
+	}
+	// Only what the configuration sets is sent. An empty text or project
+	// means none, so it is not sent either.
 	request := client.CreateAutopilotRequest{
 		Title:              plan.Title.ValueString(),
-		Description:        plan.Description.ValueStringPointer(),
-		ProjectID:          projectIDPointer(plan.ProjectID),
+		Description:        nonEmptyPointer(config.Description),
+		ProjectID:          (*client.ProjectID)(nonEmptyPointer(config.ProjectID)),
 		AssigneeType:       client.AutopilotAssigneeType(plan.AssigneeType.ValueString()),
 		AssigneeID:         plan.AssigneeID.ValueString(),
-		ExecutionMode:      client.AutopilotExecutionMode(plan.ExecutionMode.ValueString()),
-		IssueTitleTemplate: plan.IssueTitleTemplate.ValueStringPointer(),
+		ExecutionMode:      executionMode,
+		IssueTitleTemplate: nonEmptyPointer(config.IssueTitleTemplate),
 	}
 	autopilot, err := r.client.Autopilots.Create(ctx, request)
 	if err != nil {
@@ -189,9 +210,10 @@ func (r *autopilotResource) Create(ctx context.Context, req resource.CreateReque
 	// The server creates every autopilot active; a paused one is paused
 	// right after. If that fails the autopilot exists, so its ID goes into
 	// the state and Terraform marks the resource tainted.
-	if plan.Status.ValueString() != string(autopilot.Status) {
+	if isKnown(config.Status) && config.Status.ValueString() != string(autopilot.Status) {
 		id := autopilot.ID
-		autopilot, err = r.client.Autopilots.Update(ctx, id, autopilotUpdateRequest(plan))
+		status := client.AutopilotStatus(config.Status.ValueString())
+		autopilot, err = r.client.Autopilots.Update(ctx, id, client.UpdateAutopilotRequest{Status: &status})
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Unable to set autopilot status",
@@ -243,15 +265,32 @@ func (r *autopilotResource) Read(ctx context.Context, req resource.ReadRequest, 
 }
 
 func (r *autopilotResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state autopilotModel
+	var plan, state, config autopilotModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	// The title and the assignee are always sent; an optional attribute only
+	// when the configuration sets it, so the server keeps a value set in
+	// Multica. An empty project removes it.
+	title := plan.Title.ValueString()
+	assigneeType := client.AutopilotAssigneeType(plan.AssigneeType.ValueString())
+	assigneeID := plan.AssigneeID.ValueString()
+	request := client.UpdateAutopilotRequest{
+		Title:              &title,
+		Description:        config.Description.ValueStringPointer(),
+		ProjectID:          (*client.ProjectID)(config.ProjectID.ValueStringPointer()),
+		AssigneeType:       &assigneeType,
+		AssigneeID:         &assigneeID,
+		Status:             (*client.AutopilotStatus)(config.Status.ValueStringPointer()),
+		ExecutionMode:      (*client.AutopilotExecutionMode)(config.ExecutionMode.ValueStringPointer()),
+		IssueTitleTemplate: config.IssueTitleTemplate.ValueStringPointer(),
+	}
 	id := client.AutopilotID(state.ID.ValueString())
-	autopilot, err := r.client.Autopilots.Update(ctx, id, autopilotUpdateRequest(plan))
+	autopilot, err := r.client.Autopilots.Update(ctx, id, request)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to update autopilot",
@@ -294,45 +333,19 @@ func (r *autopilotResource) ImportState(ctx context.Context, req resource.Import
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
-// autopilotUpdateRequest is the whole planned autopilot as an update
-// request: an unset attribute is sent as null, which clears it on the
-// server.
-func autopilotUpdateRequest(plan autopilotModel) client.UpdateAutopilotRequest {
-	return client.UpdateAutopilotRequest{
-		Title:              plan.Title.ValueString(),
-		Description:        plan.Description.ValueStringPointer(),
-		ProjectID:          projectIDPointer(plan.ProjectID),
-		AssigneeType:       client.AutopilotAssigneeType(plan.AssigneeType.ValueString()),
-		AssigneeID:         plan.AssigneeID.ValueString(),
-		Status:             client.AutopilotStatus(plan.Status.ValueString()),
-		ExecutionMode:      client.AutopilotExecutionMode(plan.ExecutionMode.ValueString()),
-		IssueTitleTemplate: plan.IssueTitleTemplate.ValueStringPointer(),
-	}
-}
-
-// projectIDPointer returns the project ID in value, or nil when it is null.
-func projectIDPointer(value types.String) *client.ProjectID {
-	if value.IsNull() {
-		return nil
-	}
-	projectID := client.ProjectID(value.ValueString())
-	return &projectID
-}
-
 // applyAutopilot copies what the server returned into model.
 func applyAutopilot(model *autopilotModel, autopilot *client.Autopilot) {
 	model.ID = types.StringValue(string(autopilot.ID))
 	model.Title = types.StringValue(autopilot.Title)
-	model.Description = types.StringPointerValue(autopilot.Description)
-	model.ProjectID = types.StringNull()
-	if autopilot.ProjectID != nil {
-		model.ProjectID = types.StringValue(string(*autopilot.ProjectID))
-	}
+	// A text or project the autopilot does not have is stored as "", the
+	// value that clears it, so a configuration holding "" plans no change.
+	model.Description = types.StringValue(stringOrEmpty(autopilot.Description))
+	model.ProjectID = types.StringValue(stringOrEmpty((*string)(autopilot.ProjectID)))
 	model.AssigneeType = types.StringValue(string(autopilot.AssigneeType))
 	model.AssigneeID = types.StringValue(autopilot.AssigneeID)
 	model.Status = types.StringValue(string(autopilot.Status))
 	model.ExecutionMode = types.StringValue(string(autopilot.ExecutionMode))
-	model.IssueTitleTemplate = types.StringPointerValue(autopilot.IssueTitleTemplate)
+	model.IssueTitleTemplate = types.StringValue(stringOrEmpty(autopilot.IssueTitleTemplate))
 }
 
 // listAutopilots is the lister of multica_autopilot.

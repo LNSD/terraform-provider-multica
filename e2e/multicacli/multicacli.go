@@ -245,6 +245,27 @@ func (c *CLI) runJSON(ctx context.Context, out any, args ...string) error {
 	return nil
 }
 
+// Autopilot is the autopilot in the JSON the CLI prints for
+// `multica autopilot get`.
+type Autopilot struct {
+	ID                 string  `json:"id"`
+	Title              string  `json:"title"`
+	Description        *string `json:"description"`
+	ProjectID          *string `json:"project_id"`
+	Status             string  `json:"status"`
+	ExecutionMode      string  `json:"execution_mode"`
+	IssueTitleTemplate *string `json:"issue_title_template"`
+}
+
+// AutopilotGet runs `multica autopilot get <id>`.
+func (c *CLI) AutopilotGet(ctx context.Context, id string) (Autopilot, error) {
+	var out struct {
+		Autopilot Autopilot `json:"autopilot"`
+	}
+	err := c.runJSON(ctx, &out, "autopilot", "get", id, "--output", "json")
+	return out.Autopilot, err
+}
+
 // AutopilotTrigger is one trigger in the JSON the CLI prints for
 // `multica autopilot trigger-list`. The CLI redacts the webhook token.
 type AutopilotTrigger struct {

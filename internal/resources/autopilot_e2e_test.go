@@ -55,12 +55,24 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			ImportStateKind: resource.ImportBlockWithResourceIdentity,
 		},
 		{
-			// Removing the optional attributes clears them on the server.
+			// Removing the optional attributes leaves them unmanaged: the
+			// server keeps them.
 			Config: autopilotConfig(runtimeID, title, ""),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("active")),
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.Null()),
-				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.Null()),
+				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("paused")),
+				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("terraform acceptance test")),
+				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("Run {{date}}")),
+			},
+		},
+		{
+			// "" clears a text.
+			Config: autopilotConfig(runtimeID, title, `
+  description          = ""
+  issue_title_template = ""
+`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("")),
 			},
 		},
 	}
