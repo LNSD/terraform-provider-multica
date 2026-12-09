@@ -1,14 +1,20 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestDocUpdate_RenameOnly_SendsNoContent(t *testing.T) {
 	//* Given
-	c, recorder := newRequestRecorder(t)
+	server := multicatest.Start(t)
+	server.AnswerJSON("PATCH /api/docs/d1", http.StatusOK, client.DocWrite{Doc: client.Doc{DocSummary: client.DocSummary{ID: "d1", Title: "new", Revision: 4}}})
+	c := newClient(t, server.URL)
 	prior := docModel{
 		ID:       types.StringValue("d1"),
 		Title:    types.StringValue("old"),
@@ -27,14 +33,18 @@ func TestDocUpdate_RenameOnly_SendsNoContent(t *testing.T) {
 
 	//* Then
 	// Content sent unchanged would overwrite an edit made since the plan.
-	expectFields(t, recorder, "title", "base_revision")
+	expectWrite(t, server, http.MethodPatch, "/api/docs/d1", "title", "base_revision")
 }
 
 func TestDocUpdate_MoveFails_StateHoldsWrittenTitle(t *testing.T) {
 	//* Given
-	c := newSecondCallFailingServer(t, map[string]string{
-		"PATCH /api/docs/d1": `{"id":"d1","title":"new","content":"# Body","revision":4}`,
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("PATCH /api/docs/d1", http.StatusOK, client.DocWrite{Doc: client.Doc{
+		DocSummary: client.DocSummary{ID: "d1", Title: "new", Revision: 4},
+		Content:    "# Body",
+	}})
+	server.AnswerJSON("POST /api/docs/d1/move", http.StatusBadRequest, nil)
+	c := newClient(t, server.URL)
 	prior := docModel{
 		ID:       types.StringValue("d1"),
 		Title:    types.StringValue("old"),
@@ -64,9 +74,10 @@ func TestDocUpdate_MoveFails_StateHoldsWrittenTitle(t *testing.T) {
 
 func TestDocFolderUpdate_MoveFails_StateHoldsRename(t *testing.T) {
 	//* Given
-	c := newSecondCallFailingServer(t, map[string]string{
-		"PATCH /api/doc-folders/f1": `{"id":"f1","title":"new"}`,
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("PATCH /api/doc-folders/f1", http.StatusOK, client.DocFolder{ID: "f1", Title: "new"})
+	server.AnswerJSON("POST /api/doc-folders/f1/move", http.StatusBadRequest, nil)
+	c := newClient(t, server.URL)
 	prior := docFolderModel{
 		ID:       types.StringValue("f1"),
 		Title:    types.StringValue("old"),

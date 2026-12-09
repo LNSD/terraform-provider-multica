@@ -1,14 +1,20 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestIssueWorkflowUpdate_RenameWithOptionalAttributesUnset_SendsNoDescriptionOrMapping(t *testing.T) {
 	//* Given
-	c, recorder := newRequestRecorder(t)
+	server := multicatest.Start(t)
+	server.AnswerJSON("PATCH /api/issue-workflows/wf1", http.StatusOK, client.IssueWorkflow{ID: "wf1", Name: "new"})
+	c := newClient(t, server.URL)
 	prior := issueWorkflowModel{
 		ID:            types.StringValue("wf1"),
 		Name:          types.StringValue("old"),
@@ -27,5 +33,5 @@ func TestIssueWorkflowUpdate_RenameWithOptionalAttributesUnset_SendsNoDescriptio
 
 	//* Then
 	// The steps are required, and the server replaces them on every update.
-	expectFields(t, recorder, "name", "steps")
+	expectWrite(t, server, http.MethodPatch, "/api/issue-workflows/wf1", "name", "steps")
 }

@@ -1,9 +1,8 @@
 package resources_test
 
 import (
-	"encoding/json"
+	"maps"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 
@@ -23,10 +22,23 @@ type squadServer struct {
 	members []map[string]any
 }
 
+const (
+	fakeSquadID   = "50000000-0000-4000-8000-000000000001"
+	fakeSquadPath = "/api/squads/" + fakeSquadID
+)
+
 func newSquadServer(t *testing.T) *squadServer {
 	t.Helper()
 	fake := &squadServer{}
-	startFakeMultica(t, fake.serve)
+	server := startFakeMultica(t)
+	server.Handle("POST /api/squads", fake.create)
+	server.Handle("GET "+fakeSquadPath, fake.get)
+	server.Handle("PUT "+fakeSquadPath, fake.update)
+	server.AnswerJSON("DELETE "+fakeSquadPath, http.StatusNoContent, nil)
+	server.Handle("GET "+fakeSquadPath+"/members", fake.listMembers)
+	server.Handle("POST "+fakeSquadPath+"/members", fake.addMember)
+	server.Handle("DELETE "+fakeSquadPath+"/members", fake.removeMember)
+	server.AnswerJSON("PATCH "+fakeSquadPath+"/members/role", http.StatusNoContent, nil)
 	return fake
 }
 
@@ -45,51 +57,59 @@ func (f *squadServer) addOutside() {
 	f.members = append(f.members, map[string]any{"member_type": "agent", "member_id": squadOutside, "role": ""})
 }
 
-func (f *squadServer) serve(w http.ResponseWriter, r *http.Request) {
+func (f *squadServer) create(w http.ResponseWriter, r *http.Request) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
-	body := map[string]any{}
-	_ = json.NewDecoder(r.Body).Decode(&body)
-	p := r.URL.Path
-	switch {
-	case p == "/api/config":
-		_, _ = w.Write([]byte(`{"server_version":"v0.14.1"}`))
-	case strings.HasSuffix(p, "/members") || strings.HasSuffix(p, "/members/role"):
-		switch r.Method {
-		case http.MethodGet:
-			_ = json.NewEncoder(w).Encode(f.members)
-			return
-		case http.MethodPost:
-			f.members = append(f.members, body)
-		case http.MethodDelete:
-			kept := []map[string]any{}
-			for _, m := range f.members {
-				if m["member_id"] != body["member_id"] {
-					kept = append(kept, m)
-				}
-			}
-			f.members = kept
-		}
-		w.WriteHeader(http.StatusNoContent)
-	case r.Method == http.MethodPost && p == "/api/squads":
-		f.squad = body
-		f.squad["id"] = "50000000-0000-4000-8000-000000000001"
-		f.members = []map[string]any{{"member_type": "agent", "member_id": body["leader_id"], "role": ""}}
-		_ = json.NewEncoder(w).Encode(f.squad)
-	case strings.HasPrefix(p, "/api/squads/"):
-		if r.Method == http.MethodPut {
-			for k, v := range body {
-				f.squad[k] = v
-			}
-			// Upstream adds a new leader as a member and keeps the previous one.
-			if leader, ok := body["leader_id"].(string); ok && !f.hasMember(leader) {
-				f.members = append(f.members, map[string]any{"member_type": "agent", "member_id": leader, "role": ""})
-			}
-		}
-		_ = json.NewEncoder(w).Encode(f.squad)
-	default:
-		w.WriteHeader(http.StatusNotFound)
+	body := decodeBody(r)
+	f.squad = body
+	f.squad["id"] = fakeSquadID
+	f.members = []map[string]any{{"member_type": "agent", "member_id": body["leader_id"], "role": ""}}
+	writeJSON(w, f.squad)
+}
+
+func (f *squadServer) get(w http.ResponseWriter, _ *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	writeJSON(w, f.squad)
+}
+
+func (f *squadServer) update(w http.ResponseWriter, r *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	body := decodeBody(r)
+	maps.Copy(f.squad, body)
+	// Upstream adds a new leader as a member and keeps the previous one.
+	if leader, ok := body["leader_id"].(string); ok && !f.hasMember(leader) {
+		f.members = append(f.members, map[string]any{"member_type": "agent", "member_id": leader, "role": ""})
 	}
+	writeJSON(w, f.squad)
+}
+
+func (f *squadServer) listMembers(w http.ResponseWriter, _ *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	writeJSON(w, f.members)
+}
+
+func (f *squadServer) addMember(w http.ResponseWriter, r *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.members = append(f.members, decodeBody(r))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *squadServer) removeMember(w http.ResponseWriter, r *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	removed := decodeBody(r)["member_id"]
+	kept := []map[string]any{}
+	for _, m := range f.members {
+		if m["member_id"] != removed {
+			kept = append(kept, m)
+		}
+	}
+	f.members = kept
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func fakeSquadConfig(name, leader, members string) string {

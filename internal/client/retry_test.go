@@ -7,12 +7,17 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
-// newRetryTestClient is newTestClient with a backoff short enough for tests.
+// newRetryTestClient returns a Client with a backoff short enough for tests,
+// for a server answering every request to /api/x with handler.
 func newRetryTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
-	c := newTestClient(t, handler)
+	server := multicatest.Start(t)
+	server.Handle("/api/x", handler)
+	c := newClient(t, server.URL)
 	c.retryBaseDelay = time.Millisecond
 	return c
 }

@@ -4,15 +4,15 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAgentsGet_WithID_RequestsAgentPath(t *testing.T) {
 	//* Given
-	var method, path string
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		method, path = r.Method, r.URL.Path
-		respond(t, w, http.StatusOK, `{"id":"a-1"}`)
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/agents/a-1", http.StatusOK, Agent{ID: "a-1"})
+	c := newClient(t, server.URL)
 	id := AgentID("a-1")
 
 	//* When
@@ -22,17 +22,17 @@ func TestAgentsGet_WithID_RequestsAgentPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Agents.Get() error = %v, want nil", err)
 	}
-	if method != http.MethodGet || path != "/api/agents/a-1" {
-		t.Errorf("request = %s %s, want GET /api/agents/a-1", method, path)
-	}
 }
 
 func TestAgentsGet_WithTimestampsAndTargets_DecodesThem(t *testing.T) {
 	//* Given
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	server := multicatest.Start(t)
+	// The answer is raw JSON: the wire shape is what this test decodes.
+	server.Handle("GET /api/agents/a-1", func(w http.ResponseWriter, r *http.Request) {
 		respond(t, w, http.StatusOK, `{"id":"a-1","created_at":"2026-12-05T10:00:00Z","archived_at":null,
 			"invocation_targets":[{"target_type":"team","target_id":"t-1"}]}`)
 	})
+	c := newClient(t, server.URL)
 	id := AgentID("a-1")
 
 	//* When
@@ -56,9 +56,9 @@ func TestAgentsGet_WithTimestampsAndTargets_DecodesThem(t *testing.T) {
 
 func TestAgentsGet_WhenServerAnswers404_ReturnsNotFoundError(t *testing.T) {
 	//* Given
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		respond(t, w, http.StatusNotFound, `{"error":"agent not found"}`)
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/agents/missing", http.StatusNotFound, errorBody{Error: "agent not found"})
+	c := newClient(t, server.URL)
 	id := AgentID("missing")
 
 	//* When
@@ -72,11 +72,8 @@ func TestAgentsGet_WhenServerAnswers404_ReturnsNotFoundError(t *testing.T) {
 
 func TestAgentsCreate_WithZeroPermission_ReturnsErrZeroPermissionWithoutSending(t *testing.T) {
 	//* Given
-	requests := 0
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		respond(t, w, http.StatusOK, `{}`)
-	})
+	server := multicatest.Start(t)
+	c := newClient(t, server.URL)
 	request := CreateAgentRequest{Name: "Bot", RuntimeID: "r-1", Permission: &Permission{}}
 
 	//* When
@@ -86,7 +83,7 @@ func TestAgentsCreate_WithZeroPermission_ReturnsErrZeroPermissionWithoutSending(
 	if !errors.Is(err, errZeroPermission) {
 		t.Errorf("Agents.Create() error = %v, want %v", err, errZeroPermission)
 	}
-	if requests != 0 {
-		t.Errorf("requests sent = %d, want 0", requests)
+	if requests := server.Requests(); len(requests) != 0 {
+		t.Errorf("requests sent = %d, want 0", len(requests))
 	}
 }

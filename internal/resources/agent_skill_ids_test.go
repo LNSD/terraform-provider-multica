@@ -1,63 +1,32 @@
 package resources_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"regexp"
-	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
 // skillID is the lower-case ID the fake server gives every skill, as
 // Multica does.
 const skillID = "5c2a0e0e-1111-4222-8333-944444444444"
 
-// agentAndSkillServer is a fake Multica API that serves one skill and one
-// agent. It counts the writes that create or change the agent; archiving it,
-// which the test framework does at the end, is not counted.
-type agentAndSkillServer struct {
-	mutex       sync.Mutex
-	agentWrites int
-	agent       map[string]any
-}
-
-func newAgentAndSkillServer(t *testing.T) *agentAndSkillServer {
+// newAgentAndSkillServer is an agentServer that also serves one skill.
+func newAgentAndSkillServer(t *testing.T) *agentServer {
 	t.Helper()
-	fake := &agentAndSkillServer{}
-	startFakeMultica(t, fake.serve)
-	return fake
-}
-
-func (f *agentAndSkillServer) serve(w http.ResponseWriter, r *http.Request) {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	body := map[string]any{}
-	// A GET or DELETE has no body; an empty map is what the handlers expect then.
-	_ = json.NewDecoder(r.Body).Decode(&body)
-
-	switch {
-	case r.URL.Path == "/api/config":
-		_, _ = w.Write([]byte(`{"server_version":"v0.14.1"}`))
-	case strings.HasPrefix(r.URL.Path, "/api/skills"):
-		_, _ = w.Write([]byte(`{"id":"` + skillID + `","name":"s","description":"","content":"c","files":[]}`))
-	case strings.HasPrefix(r.URL.Path, "/api/agents"):
-		if r.Method == http.MethodPost && r.URL.Path == "/api/agents" {
-			f.agentWrites++
-			f.agent = body
-			f.agent["id"] = "a0000000-0000-4000-8000-000000000001"
-			f.agent["max_concurrent_tasks"] = 1
-			f.agent["skills"] = []any{}
-		} else if r.Method == http.MethodPut {
-			f.agentWrites++
-		}
-		_ = json.NewEncoder(w).Encode(f.agent)
-	default:
-		w.WriteHeader(http.StatusNotFound)
+	fake := newAgentServer(t)
+	skill := client.SkillWithFiles{
+		Skill: client.Skill{ID: skillID, Name: "s", Content: "c"},
+		Files: []client.SkillFile{},
 	}
+	fake.server.AnswerJSON("POST /api/skills", http.StatusOK, skill)
+	fake.server.AnswerJSON("GET /api/skills/"+skillID, http.StatusOK, skill)
+	fake.server.AnswerJSON("DELETE /api/skills/"+skillID, http.StatusNoContent, nil)
+	return fake
 }
 
 // agentWithSkillIDs is a skill and an agent bound to it through skillIDs, an
@@ -92,8 +61,8 @@ func TestAgentCreate_WithSkillIDUpperCasedAtApply_WritesNoAgent(t *testing.T) {
 	})
 
 	//* Then
-	if fake.agentWrites != 0 {
-		t.Errorf("agent writes = %d, want 0", fake.agentWrites)
+	if writes := fake.writes(); writes != 0 {
+		t.Errorf("agent writes = %d, want 0", writes)
 	}
 }
 
@@ -109,7 +78,7 @@ func TestAgentUpdate_WithSkillIDUpperCasedAtApply_WritesNothing(t *testing.T) {
 			{
 				Config: agentWithSkillIDs(`[]`),
 				Check: func(_ *terraform.State) error {
-					writesBeforeUpdate = fake.agentWrites
+					writesBeforeUpdate = fake.writes()
 					return nil
 				},
 			},
@@ -123,8 +92,8 @@ func TestAgentUpdate_WithSkillIDUpperCasedAtApply_WritesNothing(t *testing.T) {
 	})
 
 	//* Then
-	if fake.agentWrites != writesBeforeUpdate {
-		t.Errorf("agent writes during update = %d, want 0", fake.agentWrites-writesBeforeUpdate)
+	if writes := fake.writes(); writes != writesBeforeUpdate {
+		t.Errorf("agent writes during update = %d, want 0", writes-writesBeforeUpdate)
 	}
 }
 
@@ -146,9 +115,7 @@ resource "multica_agent" "test" {
 			{
 				// A skill bound in the UI after the agent was created.
 				PreConfig: func() {
-					fake.mutex.Lock()
-					defer fake.mutex.Unlock()
-					fake.agent["skills"] = []any{map[string]any{"id": skillID, "name": "s"}}
+					fake.setAgentField("skills", []any{map[string]any{"id": skillID, "name": "s"}})
 				},
 				Config:   unset,
 				PlanOnly: true,

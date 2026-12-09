@@ -1,14 +1,20 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestProjectUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndVisibility(t *testing.T) {
 	//* Given
-	c, recorder := newRequestRecorder(t)
+	server := multicatest.Start(t)
+	server.AnswerJSON("PUT /api/projects/p1", http.StatusOK, client.Project{ID: "p1", Title: "new"})
+	c := newClient(t, server.URL)
 	prior := projectModel{
 		ID:                    types.StringValue("p1"),
 		Title:                 types.StringValue("old"),
@@ -51,14 +57,15 @@ func TestProjectUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndVisibi
 
 	//* Then
 	// visibility is always sent: the planned value, kept from state.
-	expectFields(t, recorder, "title", "visibility")
+	expectWrite(t, server, http.MethodPut, "/api/projects/p1", "title", "visibility")
 }
 
 func TestProjectUpdate_MemberReadFails_StateHoldsWrittenTitle(t *testing.T) {
 	//* Given
-	c := newSecondCallFailingServer(t, map[string]string{
-		"PUT /api/projects/p1": `{"id":"p1","title":"new","status":"planned","priority":"none","visibility":"workspace"}`,
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("PUT /api/projects/p1", http.StatusOK, client.Project{ID: "p1", Title: "new", Status: "planned", Priority: "none", Visibility: "workspace"})
+	server.AnswerJSON("GET /api/projects/p1/members", http.StatusBadRequest, nil)
+	c := newClient(t, server.URL)
 	prior := projectModel{
 		ID:                    types.StringValue("p1"),
 		Title:                 types.StringValue("old"),

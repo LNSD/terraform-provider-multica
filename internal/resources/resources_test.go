@@ -2,8 +2,8 @@ package resources
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -14,42 +14,17 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
-// requestRecorder, used by the <resource>_update_test.go files, is a Multica server that records the body of the first
-// write it receives and answers every request with an empty object.
-type requestRecorder struct {
-	body map[string]any
-}
-
-// newRequestRecorder starts a requestRecorder and returns a client for it.
-func newRequestRecorder(t *testing.T) (*client.Client, *requestRecorder) {
+// newClient returns a client for the server at url.
+func newClient(t *testing.T, url string) *client.Client {
 	t.Helper()
-	recorder := &requestRecorder{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && recorder.body == nil {
-			if err := json.NewDecoder(r.Body).Decode(&recorder.body); err != nil {
-				t.Errorf("decoding the %s %s body: %v", r.Method, r.URL.Path, err)
-			}
-		}
-		_, _ = w.Write([]byte("{}"))
-	}))
-	t.Cleanup(server.Close)
-	c, err := client.New(client.Config{ServerURL: server.URL, Token: "mul_test", WorkspaceID: "w"})
+	c, err := client.New(client.Config{ServerURL: url, Token: "mul_test", WorkspaceID: "w"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c, recorder
-}
-
-// fields returns the names of the recorded body's fields, sorted.
-func (r *requestRecorder) fields() []string {
-	names := []string{}
-	for name := range r.body {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
+	return c
 }
 
 // runUpdate calls r.Update with the given prior state, plan and
@@ -113,27 +88,6 @@ func runCreate(t *testing.T, r resource.Resource, planned, config any) tfsdk.Sta
 	return resp.State
 }
 
-// newSecondCallFailingServer starts a Multica server that answers each
-// "METHOD /path" in answers with its JSON, and every other request with a
-// 400, and returns a client for it.
-func newSecondCallFailingServer(t *testing.T, answers map[string]string) *client.Client {
-	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		answer, ok := answers[r.Method+" "+r.URL.Path]
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		_, _ = w.Write([]byte(answer))
-	}))
-	t.Cleanup(server.Close)
-	c, err := client.New(client.Config{ServerURL: server.URL, Token: "mul_test", WorkspaceID: "w"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
 // stateString returns the string attribute name of state.
 func stateString(t *testing.T, state tfsdk.State, name string) string {
 	t.Helper()
@@ -144,11 +98,27 @@ func stateString(t *testing.T, state tfsdk.State, name string) string {
 	return value.ValueString()
 }
 
-// expectFields fails t unless the recorded body has exactly the fields want.
-func expectFields(t *testing.T, recorder *requestRecorder, want ...string) {
+// expectWrite fails t unless the first write server received is method on
+// path, with a body of exactly the fields want.
+func expectWrite(t *testing.T, server *multicatest.Server, method, path string, want ...string) {
 	t.Helper()
-	slices.Sort(want)
-	if got := recorder.fields(); !slices.Equal(got, want) {
-		t.Errorf("request fields = %v, want %v", got, want)
+	for _, request := range server.Requests() {
+		if request.Method == http.MethodGet {
+			continue
+		}
+		if request.Method != method || request.Path != path {
+			t.Errorf("write = %s %s, want %s %s", request.Method, request.Path, method, path)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(request.Body, &body); err != nil {
+			t.Fatalf("decoding the %s %s body: %v", request.Method, request.Path, err)
+		}
+		got := slices.Sorted(maps.Keys(body))
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("request fields = %v, want %v", got, want)
+		}
+		return
 	}
+	t.Errorf("no write received, want %s %s", method, path)
 }

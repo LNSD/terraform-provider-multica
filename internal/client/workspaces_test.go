@@ -2,22 +2,17 @@ package client
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"testing"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestWorkspacesSetRepos_WithNil_SendsEmptyList(t *testing.T) {
 	//* Given
-	var body string
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		raw, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Fatalf("read request body: %v", err)
-		}
-		body = string(raw)
-		respond(t, w, http.StatusOK, `{"id":"ws-1"}`)
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("PUT /api/workspaces/ws-1", http.StatusOK, Workspace{ID: "ws-1"})
+	c := newClient(t, server.URL)
 
 	//* When
 	err := c.Workspaces.SetRepos(t.Context(), nil)
@@ -27,7 +22,7 @@ func TestWorkspacesSetRepos_WithNil_SendsEmptyList(t *testing.T) {
 		t.Fatalf("SetRepos() error = %v, want nil", err)
 	}
 	// The server ignores a null list, which would keep every repository.
-	if body != `{"repos":[]}` {
+	if body := string(server.Requests()[0].Body); body != `{"repos":[]}` {
 		t.Errorf("request body = %s, want {\"repos\":[]}", body)
 	}
 }

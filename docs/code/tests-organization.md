@@ -14,7 +14,7 @@ before opening a file whether it needs a server, and `go test ./...` on a laptop
 
 | Kind | File | Package | Runs |
 |---|---|---|---|
-| Unit | `<name>_test.go`, or `<name>_<facet>_test.go` beside a sibling | the package itself | always; no network, an HTTP client is tested against `httptest.NewServer` |
+| Unit | `<name>_test.go`, or `<name>_<facet>_test.go` beside a sibling | the package itself | always; no network, an HTTP client is tested against the fake server of `internal/multicatest` |
 | Provider against a fake server | `<name>_<facet>_test.go`, `resource.UnitTest` | `<package>_test` | always |
 | Acceptance | `<name>_e2e_test.go`, `TestAcc<Object>_...`, `resource.Test` | `<package>_test` | only under `TF_ACC=1`, against a Multica server |
 | Upstream contract | `upstream_<facet>_test.go` in `internal/client` | the package itself | the contract test only when `MULTICA_UPSTREAM_DIR` names a checked-out release; CI runs it |
@@ -68,6 +68,26 @@ func newWidgetServer(t *testing.T) *httptest.Server {
 }
 ```
 
+A test that runs without a real Multica server gets its fake one from `internal/multicatest`, never from its
+own `httptest.NewServer`. It registers only the routes it serves, with `http.ServeMux` patterns, and every
+other route answers 404, so a request sent to the wrong endpoint fails. A fixed answer is built from the
+client's own response type, so a misspelt field does not compile; a fake that keeps state registers its own
+handlers and keeps the upstream behaviour it copies in its object's test file.
+
+```go
+// ✅ Good — the route that fails is named, and the answer is the client's type
+server := multicatest.Start(t)
+server.AnswerJSON("PUT /api/squads/s1", http.StatusOK, client.Squad{ID: "s1", Name: "new"})
+server.AnswerJSON("GET /api/squads/s1/members", http.StatusBadRequest, nil)
+```
+
+```go
+// ❌ Bad — every route answers the same, and a misspelt key in the JSON is silently dropped
+server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	_, _ = w.Write([]byte(`{"id":"s1","nmae":"new"}`))
+}))
+```
+
 A helper about one object lives in that object's test file. A helper the acceptance tests of a package
 share lives in `<package>_e2e_test.go`, so the next author finds it without knowing which test needed it
 first.
@@ -78,6 +98,7 @@ first.
 - [ ] `<name>` is the file under test
 - [ ] Tests through Terraform live in `<package>_test`; tests of unexported code in the package itself
 - [ ] No test outside `TF_ACC=1`, the upstream contract and the e2e suite needs a server it did not start
+- [ ] A fake Multica server comes from `internal/multicatest`, its answers from the client's types
 - [ ] Helpers that receive `t` call `t.Helper()` and clean up with `t.Cleanup`; framework callbacks return errors
 - [ ] Shared acceptance helpers live in `<package>_e2e_test.go`
 
