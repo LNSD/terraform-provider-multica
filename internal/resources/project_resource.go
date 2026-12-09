@@ -72,7 +72,8 @@ func (r *projectResourceResource) Metadata(_ context.Context, req resource.Metad
 
 func (r *projectResourceResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. " +
+		MarkdownDescription: "Non-authoritative. Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. " +
+			"Other resources attached to the project are kept. " +
 			"Destroying the resource detaches it from the project.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

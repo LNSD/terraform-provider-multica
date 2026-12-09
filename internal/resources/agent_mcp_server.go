@@ -61,7 +61,7 @@ func (r *agentMCPServerResource) Metadata(_ context.Context, req resource.Metada
 
 func (r *agentMCPServerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Assigns an MCP server of the workspace library (`multica_mcp_server`) to an agent. " +
+		Description: "Non-authoritative. Assigns an MCP server of the workspace library (`multica_mcp_server`) to an agent; other servers assigned to the agent are kept. " +
 			"Only the agent's owner or a workspace owner or admin may manage it.\n\n" +
 			"At run time Multica adds every enabled assigned server to the agent's own `mcp_config`, under the server's name. " +
 			"When the agent's `mcp_config` has a server of the same name, the agent's own entry wins. " +

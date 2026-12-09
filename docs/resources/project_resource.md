@@ -3,12 +3,12 @@
 page_title: "multica_project_resource Resource - multica"
 subcategory: ""
 description: |-
-  Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. Destroying the resource detaches it from the project.
+  Non-authoritative. Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. Other resources attached to the project are kept. Destroying the resource detaches it from the project.
 ---
 
 # multica_project_resource (Resource)
 
-Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. Destroying the resource detaches it from the project.
+Non-authoritative. Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. Other resources attached to the project are kept. Destroying the resource detaches it from the project.
 
 ## Example Usage
 

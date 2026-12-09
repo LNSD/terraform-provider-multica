@@ -3,13 +3,13 @@
 page_title: "multica_skill_label Resource - multica"
 subcategory: ""
 description: |-
-  Attaches a label (multica_label with resource_type = "skill") to a skill. Only the skill's owner or a workspace owner or admin may manage it.
+  Non-authoritative. Attaches a label (multica_label with resource_type = "skill") to a skill; other labels on the skill are kept. Only the skill's owner or a workspace owner or admin may manage it.
   Destroying it detaches the label; the label stays. Destroying the label detaches it from every skill; the next plan creates this attachment again.
 ---
 
 # multica_skill_label (Resource)
 
-Attaches a label (`multica_label` with `resource_type = "skill"`) to a skill. Only the skill's owner or a workspace owner or admin may manage it.
+Non-authoritative. Attaches a label (`multica_label` with `resource_type = "skill"`) to a skill; other labels on the skill are kept. Only the skill's owner or a workspace owner or admin may manage it.
 
 Destroying it detaches the label; the label stays. Destroying the label detaches it from every skill; the next plan creates this attachment again.
 

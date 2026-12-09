@@ -139,6 +139,23 @@ configuration that uses the separate resource leaves it out, so the two never wr
 is how an existing inline attribute stays while a separate resource is added for the same relationship.
 Otherwise each apply of one undoes the other.
 
+The two owners have names, as in other providers (Google IAM `_policy` and `_member`, GitHub
+`team_members` and `team_membership`). The inline attribute is **authoritative**: set, it is the whole
+collection and removes entries added elsewhere. This naming is for a relationship (an agent's skills, a
+squad's or project's members) and for entries the UI adds one at a time (a property's options), not for a
+list of plain values such as `custom_args`. A resource for one entry is **non-authoritative**: it
+manages only its own entry and leaves the others alone. The description says which: an authoritative
+attribute's starts "Authoritative.", a non-authoritative resource's starts "Non-authoritative.". When both
+exist for one relationship, each description names the other in a sentence starting "Do not combine".
+
+```go
+// ✅ Good — the reader learns the kind, and which resource not to mix it with
+"members": schema.SetNestedAttribute{
+	Description: "Authoritative. Every member of the squad except the leader, as a whole set. " +
+		"Do not combine with `multica_squad_member` on the same squad. " +
+		"Left unset, the members on the server are not managed; `[]` removes every member except the leader.",
+```
+
 ## 6. A Partly Modelled JSON Document Manages Only Its Configured Keys
 
 A JSON attribute the provider owns whole, such as an agent's `mcp_config` or `runtime_config`, follows §1–§3;
@@ -187,6 +204,7 @@ err = r.client.UpdateWorkspaceSettings(ctx, id, current)
 - [ ] Each collection attribute is empty or unmanaged when unset, and its description has a "Left unset" sentence saying which
 - [ ] An optional scalar the UI can change is unmanaged when unset, sent only when set in the configuration, with a "Left unset" sentence naming the value that clears it; a `Default` stays only where the description says why
 - [ ] A relationship has one owner: an inline attribute or a separate resource, both only when the inline attribute is unmanaged when unset
+- [ ] A collection attribute for a relationship, or for entries the UI adds one at a time, has a description that starts "Authoritative.", a one-entry resource's "Non-authoritative."; when both exist, each names the other in a "Do not combine" sentence
 - [ ] A partly modelled JSON document: known keys are typed attributes; every write merges the managed keys into the document just read; a raw JSON attribute reads only the keys in prior state
 
 ## References

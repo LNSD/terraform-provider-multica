@@ -214,7 +214,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"invocation_targets": schema.SetNestedAttribute{
-				Description: "The allow-list of a `public_to` agent. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = \"private\"`. " +
+				Description: "Authoritative. The allow-list of a `public_to` agent, as a whole set. Setting it without `permission_mode` implies `public_to`. Cannot be set with `permission_mode = \"private\"`. " +
 					"Left unset, it follows the permission settings: with no `permission_mode` or `visibility` the allow-list on the server is not managed, " +
 					"`permission_mode = \"private\"` or `visibility = \"private\"` clears it, `visibility = \"workspace\"` sets a single `workspace` target, " +
 					"and `permission_mode = \"public_to\"` is rejected, since it needs at least one target. An empty set is rejected.",
@@ -245,7 +245,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"skill_ids": schema.SetAttribute{
-				Description: "UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. " +
+				Description: "Authoritative. UUIDs of the workspace skills bound to the agent. This is the whole set: a skill missing here is unbound from the agent. " +
 					"Left unset, the bindings on the server are not managed; `[]` unbinds every skill.",
 				ElementType: types.StringType,
 				Optional:    true,

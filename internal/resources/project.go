@@ -165,7 +165,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"member_ids": schema.SetAttribute{
-				MarkdownDescription: "User IDs of the members of a `private` project, as a whole set; use `multica_member.user_id`. Needs `visibility = \"private\"`. " +
+				MarkdownDescription: "Authoritative. User IDs of the members of a `private` project, as a whole set; use `multica_member.user_id`. Needs `visibility = \"private\"`. " +
 					"The user of the provider's token and a member lead are members without being listed, and are only reported here when listed. " +
 					"Left unset, the members on the server are not managed; `[]` removes every member the provider may remove.",
 				ElementType: types.StringType,
