@@ -405,31 +405,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	// The title is always sent; an optional attribute only when the
-	// configuration sets it, so the server keeps a value set in Multica.
-	// An empty date clears it on the server.
-	title := plan.Title.ValueString()
-	request := client.UpdateProjectRequest{
-		Title:       &title,
-		Description: config.Description.ValueStringPointer(),
-		Icon:        config.Icon.ValueStringPointer(),
-		Status:      (*client.ProjectStatus)(config.Status.ValueStringPointer()),
-		Priority:    (*client.ProjectPriority)(config.Priority.ValueStringPointer()),
-		StartDate:   config.StartDate.ValueStringPointer(),
-		DueDate:     config.DueDate.ValueStringPointer(),
-		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
-	}
-	// ValidateConfig makes lead_type and lead_id both set or both unset,
-	// and both empty or both not.
-	switch {
-	case config.LeadID.IsNull():
-		// Unmanaged: the server keeps its lead.
-	case config.LeadID.ValueString() == "":
-		request.ClearLead = true
-	default:
-		request.LeadType = (*client.ProjectLeadType)(config.LeadType.ValueStringPointer())
-		request.LeadID = config.LeadID.ValueStringPointer()
-	}
+	request := updateProjectRequest(plan, config)
 	planned, diags := memberIDsOf(ctx, plan.MemberIDs)
 	resp.Diagnostics.Append(diags...)
 	current, diags := memberIDsOf(ctx, state.MemberIDs)
@@ -556,6 +532,37 @@ func applyProject(model *projectModel, project *client.Project) {
 	model.Visibility = types.StringValue(string(project.Visibility))
 	// The Default workflow is stored as "", the value that picks it.
 	model.WorkflowID = types.StringValue(stringOrEmpty((*string)(project.WorkflowID)))
+}
+
+// updateProjectRequest is the update plan and config ask for, without the
+// members, which Update adds from the plan and state.
+func updateProjectRequest(plan, config projectModel) client.UpdateProjectRequest {
+	// The title is always sent; an optional attribute only when the
+	// configuration sets it, so the server keeps a value set in Multica.
+	// An empty date clears it on the server.
+	title := plan.Title.ValueString()
+	request := client.UpdateProjectRequest{
+		Title:       &title,
+		Description: config.Description.ValueStringPointer(),
+		Icon:        config.Icon.ValueStringPointer(),
+		Status:      (*client.ProjectStatus)(config.Status.ValueStringPointer()),
+		Priority:    (*client.ProjectPriority)(config.Priority.ValueStringPointer()),
+		StartDate:   config.StartDate.ValueStringPointer(),
+		DueDate:     config.DueDate.ValueStringPointer(),
+		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
+	}
+	// ValidateConfig makes lead_type and lead_id both set or both unset,
+	// and both empty or both not.
+	switch {
+	case config.LeadID.IsNull():
+		// Unmanaged: the server keeps its lead.
+	case config.LeadID.ValueString() == "":
+		request.ClearLead = true
+	default:
+		request.LeadType = (*client.ProjectLeadType)(config.LeadType.ValueStringPointer())
+		request.LeadID = config.LeadID.ValueStringPointer()
+	}
+	return request
 }
 
 // setWorkflowRequest is the workflow switch config asks for, with the
