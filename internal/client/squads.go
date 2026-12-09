@@ -103,10 +103,17 @@ type UpdateSquadRequest struct {
 	AvatarURL *string `json:"avatar_url,omitempty"`
 }
 
-// squadMemberKey is the body of DELETE /api/squads/{id}/members.
-type squadMemberKey struct {
+// SquadMemberKey names a member within a squad: what the member is and its
+// ID. A member's role is not part of its identity. It is also the body of
+// DELETE /api/squads/{id}/members.
+type SquadMemberKey struct {
 	MemberType SquadMemberType `json:"member_type"`
 	MemberID   string          `json:"member_id"`
+}
+
+// Key returns the key that names m within its squad.
+func (m SquadMember) Key() SquadMemberKey {
+	return SquadMemberKey{MemberType: m.MemberType, MemberID: m.MemberID}
 }
 
 // SquadsService is the /api/squads endpoints. Reach it as Client.Squads.
@@ -217,10 +224,9 @@ func (s *SquadsService) AddMember(ctx context.Context, id SquadID, member SquadM
 // DELETE /api/squads/{id}/members
 //
 //upstream:handler RemoveSquadMember
-func (s *SquadsService) RemoveMember(ctx context.Context, id SquadID, memberType SquadMemberType, memberID string) error {
-	body := squadMemberKey{MemberType: memberType, MemberID: memberID}
-	if err := s.client.do(ctx, http.MethodDelete, squadPath(id)+"/members", body, nil); err != nil {
-		return fmt.Errorf("remove %s %q from squad %q: %w", memberType, memberID, id, err)
+func (s *SquadsService) RemoveMember(ctx context.Context, id SquadID, member SquadMemberKey) error {
+	if err := s.client.do(ctx, http.MethodDelete, squadPath(id)+"/members", member, nil); err != nil {
+		return fmt.Errorf("remove %s %q from squad %q: %w", member.MemberType, member.MemberID, id, err)
 	}
 	return nil
 }
