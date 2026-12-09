@@ -18,9 +18,6 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
-// labelResourceTypes are what a label can be attached to.
-var labelResourceTypes = []string{string(client.LabelResourceIssue), string(client.LabelResourceAgent), string(client.LabelResourceSkill)}
-
 var (
 	_ resource.ResourceWithConfigure      = &labelResource{}
 	_ resource.ResourceWithImportState    = &labelResource{}
@@ -64,7 +61,7 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 		Attributes: map[string]schema.Attribute{
 			"id": idAttribute("label"),
 			"resource_type": schema.StringAttribute{
-				Validators:  []validator.String{stringvalidator.OneOf(labelResourceTypes...)},
+				Validators:  []validator.String{stringvalidator.OneOf(client.LabelResourceTypeNames()...)},
 				Description: "What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label, which removes it from everything it was attached to.",
 				Optional:    true,
 				Computed:    true,
@@ -253,7 +250,7 @@ func applyLabel(model *labelModel, label *client.Label) {
 // listLabels is the lister of multica_label.
 func listLabels(ctx context.Context, c *client.Client) ([]listedObject, error) {
 	var objects []listedObject
-	for _, resourceType := range []client.LabelResourceType{client.LabelResourceIssue, client.LabelResourceAgent, client.LabelResourceSkill} {
+	for _, resourceType := range client.LabelResourceTypes {
 		labels, err := c.Labels.List(ctx, resourceType)
 		if err != nil {
 			return nil, err

@@ -12,9 +12,6 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
-// labelResourceTypes are what a label can be attached to.
-var labelResourceTypes = []string{string(client.LabelResourceIssue), string(client.LabelResourceAgent), string(client.LabelResourceSkill)}
-
 var _ datasource.DataSourceWithConfigure = &labelDataSource{}
 
 // NewLabelDataSource returns the multica_label data source.
@@ -46,7 +43,7 @@ func (d *labelDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{Description: "Name of the label.", Required: true},
 			"resource_type": schema.StringAttribute{Description: "What the label attaches to: `issue` (the default), `agent` or `skill`.", Optional: true, Computed: true,
-				Validators: []validator.String{stringvalidator.OneOf(labelResourceTypes...)}},
+				Validators: []validator.String{stringvalidator.OneOf(client.LabelResourceTypeNames()...)}},
 			"id":    schema.StringAttribute{Description: "UUID of the label.", Computed: true},
 			"color": schema.StringAttribute{Description: "Hex color, lower-case `#rrggbb`.", Computed: true},
 		},

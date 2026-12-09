@@ -314,6 +314,7 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 		applySquad(&plan, squad)
 		applySquad(&written, squad)
 		resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -334,6 +335,7 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 	plan.Members = members
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -497,7 +499,7 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 
 	serverMembers, err := r.client.Squads.ListMembers(ctx, id)
 	if err != nil {
-		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q failed: %s.", id, err))
+		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", id, err))
 		return diags
 	}
 	leaderID := plan.LeaderID.ValueString()
@@ -561,7 +563,7 @@ func (r *squadResource) readMembers(ctx context.Context, squad *client.Squad) (t
 
 	serverMembers, err := r.client.Squads.ListMembers(ctx, squad.ID)
 	if err != nil {
-		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q failed: %s.", squad.ID, err))
+		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squad.ID, err))
 		return types.SetNull(memberType), diags
 	}
 

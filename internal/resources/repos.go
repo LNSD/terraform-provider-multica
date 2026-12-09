@@ -165,20 +165,22 @@ func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// shows only additions. Refuse rather than remove repositories added
 	// outside Terraform; importing brings them into the plan instead.
 	workspaceID := r.client.WorkspaceID()
-	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to read repositories",
-			fmt.Sprintf("Reading the repositories of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
-		)
+	held, found, diags := r.readRepos(ctx)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !found {
+		resp.Diagnostics.AddError("Workspace not found",
+			fmt.Sprintf("Workspace %q was not found in Multica. Check the provider's workspace setting.", r.client.WorkspaceID()))
 		return
 	}
 	planned := toClientRepos(plan.Repos)
-	if len(workspace.Repos) > 0 && !slices.Equal(workspace.Repos, planned) {
+	if len(held) > 0 && !slices.Equal(held, planned) {
 		resp.Diagnostics.AddError(
 			"Workspace already has repositories",
 			fmt.Sprintf("Workspace %q already lists %d repositories that differ from the configuration, and creating the resource would replace them. "+
-				"Import the existing list first, then apply to change it:\n\n  terraform import multica_repos.<name> %s", workspaceID, len(workspace.Repos), workspaceID),
+				"Import the existing list first, then apply to change it:\n\n  terraform import multica_repos.<name> %s", workspaceID, len(held), workspaceID),
 		)
 		return
 	}
@@ -205,24 +207,20 @@ func (r *reposResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	workspaceID := r.client.WorkspaceID()
-	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
-	// The workspace itself is gone, and its repositories with it.
-	if client.IsNotFound(err) {
-		resp.State.RemoveResource(ctx)
+	held, found, diags := r.readRepos(ctx)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to read repositories",
-			fmt.Sprintf("Reading the repositories of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
-		)
+	// The workspace itself is gone, and its repositories with it.
+	if !found {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
 	// Empty, not nil: a nil slice would make the list null in state.
 	state.Repos = []repoModel{}
-	for _, repo := range workspace.Repos {
+	for _, repo := range held {
 		state.Repos = append(state.Repos, repoModel{
 			URL:         types.StringValue(repo.URL),
 			Description: types.StringValue(repo.Description),
@@ -247,17 +245,18 @@ func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	// The plan holds every description ModifyPlan could take from state. The
 	// read below is only for the ones it left unknown, a repository new to
 	// state: the whole list is written, so it is sent as the server holds it.
-	workspaceID := r.client.WorkspaceID()
-	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to read repositories",
-			fmt.Sprintf("Reading the repositories of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
-		)
+	held, found, diags := r.readRepos(ctx)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !found {
+		resp.Diagnostics.AddError("Workspace not found",
+			fmt.Sprintf("Workspace %q was not found in Multica. Check the provider's workspace setting.", r.client.WorkspaceID()))
 		return
 	}
 	current := map[string]string{}
-	for _, repo := range workspace.Repos {
+	for _, repo := range held {
 		current[repo.URL] = repo.Description
 	}
 	planned := toClientRepos(plan.Repos)
@@ -293,6 +292,25 @@ func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 func (r *reposResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
+}
+
+// readRepos returns the repositories the workspace lists, and false when the
+// workspace itself is gone.
+func (r *reposResource) readRepos(ctx context.Context) ([]client.WorkspaceRepo, bool, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	workspaceID := r.client.WorkspaceID()
+	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
+	if client.IsNotFound(err) {
+		return nil, false, diags
+	}
+	if err != nil {
+		diags.AddError(
+			"Unable to read repositories",
+			fmt.Sprintf("Reading the repositories of workspace %q failed: %s. Check that the token can access the workspace.", workspaceID, err),
+		)
+		return nil, false, diags
+	}
+	return workspace.Repos, true, diags
 }
 
 // setRepos replaces the workspace's repositories with repos.

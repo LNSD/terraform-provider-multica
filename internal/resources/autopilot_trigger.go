@@ -133,6 +133,7 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 			"kind": schema.StringAttribute{
 				MarkdownDescription: "`schedule` or `webhook`. Changing it replaces the trigger.",
 				Required:            true,
+				Validators:          []validator.String{stringvalidator.OneOf(string(client.AutopilotTriggerSchedule), string(client.AutopilotTriggerWebhook))},
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"cron_expression": schema.StringAttribute{
@@ -313,8 +314,7 @@ func validateTriggerKind(config autopilotTriggerModel, diags *diag.Diagnostics) 
 		notAllowed = []namedValue{{"cron_expression", config.CronExpression}, {"timezone", config.Timezone}}
 		other = string(client.AutopilotTriggerSchedule)
 	default:
-		diags.AddAttributeError(path.Root("kind"), "Invalid trigger kind",
-			fmt.Sprintf("The kind %q is not supported. Use \"schedule\" or \"webhook\".", config.Kind.ValueString()))
+		// Unknown, or rejected by the kind validator.
 		return
 	}
 	for _, field := range notAllowed {
@@ -413,6 +413,7 @@ func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.Crea
 		}
 		plan.SigningSecretWOVersion = wantSecretVersion
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(plan))...)
 	}
 	// The server creates every trigger enabled; it is disabled only when the
 	// configuration says so.
@@ -430,6 +431,7 @@ func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.Crea
 	}
 	resp.Diagnostics.Append(applyAutopilotTrigger(ctx, &plan, disabled)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(plan))...)
 }
 
 func (r *autopilotTriggerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -534,6 +536,7 @@ func (r *autopilotTriggerResource) Update(ctx context.Context, req resource.Upda
 	}
 	plan.SigningSecretWOVersion = wantSecretVersion
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, autopilotTriggerIdentityOf(plan))...)
 }
 
 func (r *autopilotTriggerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

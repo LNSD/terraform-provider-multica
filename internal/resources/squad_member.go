@@ -171,12 +171,9 @@ func (r *squadMemberResource) Create(ctx context.Context, req resource.CreateReq
 	// Adding a member already in the squad is a 409. Check first, so the
 	// error can say to import the membership rather than show the conflict.
 	squadID, key := squadMemberOf(plan)
-	existing, err := r.findMember(ctx, squadID, key)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to read squad members",
-			fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squadID, err),
-		)
+	existing, diags := r.findMember(ctx, squadID, key)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	if existing != nil {
@@ -219,12 +216,9 @@ func (r *squadMemberResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	squadID, member := squadMemberOf(state)
-	found, err := r.findMember(ctx, squadID, member)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to read squad members",
-			fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squadID, err),
-		)
+	found, diags := r.findMember(ctx, squadID, member)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	if found == nil {
@@ -319,40 +313,41 @@ func (r *squadMemberResource) ImportState(ctx context.Context, req resource.Impo
 
 // findMember returns the member named by member in squad squadID, or nil when
 // the squad is gone or archived, or the member is not in it.
-func (r *squadMemberResource) findMember(ctx context.Context, squadID client.SquadID, member client.SquadMemberKey) (*client.SquadMember, error) {
+func (r *squadMemberResource) findMember(ctx context.Context, squadID client.SquadID, member client.SquadMemberKey) (*client.SquadMember, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	squad, err := r.client.Squads.Get(ctx, squadID)
 	if client.IsNotFound(err) {
-		return nil, nil
+		return nil, diags
 	}
 	if err != nil {
-		return nil, err
+		diags.AddError("Unable to read squad", fmt.Sprintf("Reading squad %q from Multica failed: %s.", squadID, err))
+		return nil, diags
 	}
 	// An archived squad can still be read, but reads as deleted
 	// (docs/code/tf-apply-safety.md §8).
 	if squad.ArchivedAt != nil {
-		return nil, nil
+		return nil, diags
 	}
 	members, err := r.client.Squads.ListMembers(ctx, squadID)
 	if err != nil {
-		return nil, err
+		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squadID, err))
+		return nil, diags
 	}
 	for _, candidate := range members {
 		if candidate.SquadMemberKey == member {
-			return &candidate, nil
+			return &candidate, diags
 		}
 	}
-	return nil, nil
+	return nil, diags
 }
 
 // readBack returns model with the role the server holds, after a write.
 // State comes from the server, so a role it did not keep shows as an
 // inconsistent result (docs/code/tf-apply-safety.md §4).
 func (r *squadMemberResource) readBack(ctx context.Context, model squadMemberResourceModel) (squadMemberResourceModel, diag.Diagnostics) {
-	var diags diag.Diagnostics
 	squadID, member := squadMemberOf(model)
-	found, err := r.findMember(ctx, squadID, member)
-	if err != nil {
-		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squadID, err))
+	found, diags := r.findMember(ctx, squadID, member)
+	if diags.HasError() {
 		return model, diags
 	}
 	if found == nil {

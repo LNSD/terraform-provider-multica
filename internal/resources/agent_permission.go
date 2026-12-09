@@ -141,12 +141,6 @@ func validateInvocationTarget(target invocationTargetModel, diags *diag.Diagnost
 				fmt.Sprintf("The %s id %q is not a lower-case UUID.", targetType, target.ID.ValueString()),
 			)
 		}
-	default:
-		diags.AddAttributeError(
-			path.Root("invocation_targets"),
-			"Invalid invocation target",
-			fmt.Sprintf("The target type %q is not supported. Use %q, %q or %q.", targetType, targetTypeWorkspace, targetTypeMember, targetTypeTeam),
-		)
 	}
 }
 
