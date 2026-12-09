@@ -184,8 +184,8 @@ func (r *squadMemberResource) Create(ctx context.Context, req resource.CreateReq
 
 	// Adding a member already in the squad is a 409. Check first, so the
 	// error can say to import the membership rather than show the conflict.
-	squadID, member := squadMemberOf(plan)
-	existing, err := r.findMember(ctx, squadID, member)
+	squadID, key := squadMemberOf(plan)
+	existing, err := r.findMember(ctx, squadID, key)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to read squad members",
@@ -198,11 +198,12 @@ func (r *squadMemberResource) Create(ctx context.Context, req resource.CreateReq
 			"Already a squad member",
 			fmt.Sprintf("The %s %q is already a member of squad %q. "+
 				"Import the membership first, then apply to manage it:\n\n  terraform import multica_squad_member.<name> %s/%s/%s",
-				member.MemberType, member.MemberID, squadID, squadID, member.MemberType, member.MemberID),
+				key.MemberType, key.MemberID, squadID, squadID, key.MemberType, key.MemberID),
 		)
 		return
 	}
 
+	member := client.SquadMember{MemberType: key.MemberType, MemberID: key.MemberID}
 	// An unset role is unknown in the plan; the new member then has none.
 	if isKnown(plan.Role) {
 		member.Role = plan.Role.ValueString()
@@ -260,8 +261,8 @@ func (r *squadMemberResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	squadID, member := squadMemberOf(plan)
-	member.Role = plan.Role.ValueString()
+	squadID, key := squadMemberOf(plan)
+	member := client.SquadMember{MemberType: key.MemberType, MemberID: key.MemberID, Role: plan.Role.ValueString()}
 	if err := r.client.Squads.UpdateMemberRole(ctx, squadID, member); err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to set squad member role",
@@ -287,7 +288,7 @@ func (r *squadMemberResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	squadID, member := squadMemberOf(state)
-	err := r.client.Squads.RemoveMember(ctx, squadID, member.MemberType, member.MemberID)
+	err := r.client.Squads.RemoveMember(ctx, squadID, member)
 	// A member already gone, alone or with its squad, is what Delete wants.
 	if client.IsNotFound(err) {
 		return
@@ -330,9 +331,9 @@ func (r *squadMemberResource) ImportState(ctx context.Context, req resource.Impo
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
 }
 
-// findMember returns the member named by member's type and ID in squad squadID, or nil when
+// findMember returns the member named by member in squad squadID, or nil when
 // the squad is gone or archived, or the member is not in it.
-func (r *squadMemberResource) findMember(ctx context.Context, squadID client.SquadID, member client.SquadMember) (*client.SquadMember, error) {
+func (r *squadMemberResource) findMember(ctx context.Context, squadID client.SquadID, member client.SquadMemberKey) (*client.SquadMember, error) {
 	squad, err := r.client.Squads.Get(ctx, squadID)
 	if client.IsNotFound(err) {
 		return nil, nil
@@ -350,7 +351,7 @@ func (r *squadMemberResource) findMember(ctx context.Context, squadID client.Squ
 		return nil, err
 	}
 	for _, candidate := range members {
-		if candidate.MemberType == member.MemberType && candidate.MemberID == member.MemberID {
+		if candidate.Key() == member {
 			return &candidate, nil
 		}
 	}
@@ -377,10 +378,9 @@ func (r *squadMemberResource) readBack(ctx context.Context, model squadMemberRes
 	return model, diags
 }
 
-// squadMemberOf returns the squad of model and the member it names,
-// without a role; a caller that writes the member sets Role first.
-func squadMemberOf(model squadMemberResourceModel) (client.SquadID, client.SquadMember) {
-	member := client.SquadMember{
+// squadMemberOf returns the squad of model and the key of the member it names.
+func squadMemberOf(model squadMemberResourceModel) (client.SquadID, client.SquadMemberKey) {
+	member := client.SquadMemberKey{
 		MemberType: client.SquadMemberType(model.MemberType.ValueString()),
 		MemberID:   model.MemberID.ValueString(),
 	}

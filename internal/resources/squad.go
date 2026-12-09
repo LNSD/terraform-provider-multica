@@ -495,13 +495,6 @@ func handoffModePointer(value types.String) *client.SquadHandoffMode {
 	return &handoffMode
 }
 
-// squadMemberKey identifies a member within a squad. A member's role is not
-// part of its identity.
-type squadMemberKey struct {
-	memberType client.SquadMemberType
-	id         string
-}
-
 // syncMembers makes the squad's members, other than the leader, exactly the
 // planned members: it removes the others, adds the missing ones and sets
 // each role. The members endpoints take one member per call, so there is no
@@ -514,9 +507,9 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 	if diags.HasError() {
 		return diags
 	}
-	planned := map[squadMemberKey]string{}
+	planned := map[client.SquadMemberKey]string{}
 	for _, member := range plannedMembers {
-		key := squadMemberKey{memberType: client.SquadMemberType(member.Type.ValueString()), id: member.ID.ValueString()}
+		key := client.SquadMemberKey{MemberType: client.SquadMemberType(member.Type.ValueString()), MemberID: member.ID.ValueString()}
 		planned[key] = member.Role.ValueString()
 	}
 
@@ -526,22 +519,22 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 		return diags
 	}
 	leaderID := plan.LeaderID.ValueString()
-	current := map[squadMemberKey]string{}
+	current := map[client.SquadMemberKey]string{}
 	for _, member := range nonLeaderMembers(serverMembers, leaderID) {
-		current[squadMemberKey{memberType: member.MemberType, id: member.MemberID}] = member.Role
+		current[member.Key()] = member.Role
 	}
 
 	for key := range current {
 		if _, keep := planned[key]; keep {
 			continue
 		}
-		if err := r.client.Squads.RemoveMember(ctx, id, key.memberType, key.id); err != nil {
+		if err := r.client.Squads.RemoveMember(ctx, id, key); err != nil {
 			diags.AddError("Unable to remove squad member", err.Error()+".")
 			return diags
 		}
 	}
 	for key, role := range planned {
-		member := client.SquadMember{MemberType: key.memberType, MemberID: key.id, Role: role}
+		member := client.SquadMember{MemberType: key.MemberType, MemberID: key.MemberID, Role: role}
 		currentRole, exists := current[key]
 		if !exists {
 			err = r.client.Squads.AddMember(ctx, id, member)
