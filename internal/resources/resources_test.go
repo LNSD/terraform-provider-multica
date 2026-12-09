@@ -53,10 +53,9 @@ func (r *requestRecorder) fields() []string {
 }
 
 // runUpdate calls r.Update with the given prior state, plan and
-// configuration, each a model of r. Its diagnostics are ignored: the server
-// answers with an empty object, which the tests do not look at.
-// runUpdate runs Update from prior to planned and returns the state it saved.
-func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) tfsdk.State {
+// configuration, each a model of r, and returns the response: the state it
+// saved and its diagnostics.
+func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) resource.UpdateResponse {
 	t.Helper()
 	ctx := t.Context()
 	var schemaResp resource.SchemaResponse
@@ -84,7 +83,7 @@ func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) tf
 	}
 
 	r.Update(ctx, req, &resp)
-	return resp.State
+	return resp
 }
 
 // runCreate runs Create for planned and returns the state it saved, null

@@ -79,11 +79,7 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 			ImportStateVerify:                    true,
 			ImportStateVerifyIdentifierAttribute: "rule",
 		},
-		{
-			ResourceName:    resourceName,
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: resourceName, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Back to what Multica ships: on, with the built-in instruction.
 			Config: systemWakeupConfig(true, ""),

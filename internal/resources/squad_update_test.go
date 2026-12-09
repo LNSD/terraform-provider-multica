@@ -108,7 +108,7 @@ func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
 	config.DeletionProtection = types.BoolNull()
 
 	//* When
-	state := runUpdate(t, &squadResource{client: c}, &prior, &planned, &config)
+	state := runUpdate(t, &squadResource{client: c}, &prior, &planned, &config).State
 
 	//* Then
 	if got := stateString(t, state, "name"); got != "new" {

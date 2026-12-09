@@ -70,16 +70,8 @@ resource "multica_project" "test" {
 				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("due_date"), knownvalue.StringExact("")),
 			},
 		},
-		{
-			ResourceName:      "multica_project.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_project.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_project.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_project.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When
@@ -214,11 +206,7 @@ resource "multica_project" "test" {
 				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
 			},
 		},
-		{
-			ResourceName:      "multica_project.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
+		{ResourceName: "multica_project.test", ImportState: true, ImportStateVerify: true},
 	}
 
 	//* When

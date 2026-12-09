@@ -86,14 +86,10 @@ func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) 
 			ResourceName:                         "multica_agent_mcp_server.test",
 			ImportState:                          true,
 			ImportStateVerify:                    true,
-			ImportStateIdFunc:                    agentMCPServerImportID,
+			ImportStateIdFunc:                    importID("multica_agent_mcp_server.test", "agent_id", "server_id"),
 			ImportStateVerifyIdentifierAttribute: "agent_id",
 		},
-		{
-			ResourceName:    "multica_agent_mcp_server.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_agent_mcp_server.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// Destroying only the assignment unassigns the server, which stays.
 			Config:            agentMCPServerParents(runtimeID, name),
@@ -175,10 +171,7 @@ func TestAccAgentMCPServer_CreateOverExistingAssignment_Refuses(t *testing.T) {
 // the agent called name and turns the assignment off.
 func assignDisabledOutsideTerraform(t *testing.T, name string) {
 	t.Helper()
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatal(err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	agents, err := multicaClient.Agents.List(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -239,15 +232,6 @@ func (expectAssignedDisabled) CheckState(ctx context.Context, req statecheck.Che
 	}
 }
 
-// agentMCPServerImportID is the import ID of multica_agent_mcp_server.test.
-func agentMCPServerImportID(s *terraform.State) (string, error) {
-	rs, ok := s.RootModule().Resources["multica_agent_mcp_server.test"]
-	if !ok {
-		return "", fmt.Errorf("multica_agent_mcp_server.test not in state")
-	}
-	return rs.Primary.Attributes["agent_id"] + "/" + rs.Primary.Attributes["server_id"], nil
-}
-
 // checkAgentMCPServerUnassigned fails while an assignment from the final
 // state is still on its agent.
 func checkAgentMCPServerUnassigned(s *terraform.State) error {
@@ -271,10 +255,7 @@ func checkAgentMCPServerUnassigned(s *terraform.State) error {
 // deleteMCPServerNamed deletes the library server called name.
 func deleteMCPServerNamed(t *testing.T, name string) {
 	t.Helper()
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatal(err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	servers, err := multicaClient.MCPServers.List(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -353,10 +334,7 @@ func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 // set outside Terraform as a user would in the UI.
 func setMCPServerAssignmentEnabled(t *testing.T, agentID, serverID string, enabled bool) {
 	t.Helper()
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatalf("acceptanceClient() error = %v", err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	if err := multicaClient.MCPServers.SetEnabled(t.Context(), client.AgentID(agentID), client.MCPServerID(serverID), enabled); err != nil {
 		t.Fatalf("MCPServers.SetEnabled() error = %v", err)
 	}

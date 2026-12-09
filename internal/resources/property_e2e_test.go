@@ -57,16 +57,8 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("icon"), knownvalue.StringExact("bug")),
 			},
 		},
-		{
-			ResourceName:      "multica_property.text",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_property.text",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_property.text", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_property.text", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When
@@ -103,11 +95,7 @@ func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 				lowIDSame.AddStateValue("multica_property.select", tfjsonpath.New("options").AtSliceIndex(1).AtMapKey("id")),
 			},
 		},
-		{
-			ResourceName:      "multica_property.select",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
+		{ResourceName: "multica_property.select", ImportState: true, ImportStateVerify: true},
 		{
 			Config: propertySelectConfig(name, low),
 			ConfigStateChecks: []statecheck.StateCheck{

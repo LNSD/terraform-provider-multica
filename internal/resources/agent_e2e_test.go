@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -15,37 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
-	"github.com/LNSD/terraform-provider-multica/internal/provider"
 )
-
-// envRuntimeID names the runtime the acceptance tests create agents on.
-const envRuntimeID = "MULTICA_TEST_RUNTIME_ID"
-
-// testProviderFactories serves the provider in-process to the test framework.
-var testProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
-	"multica": providerserver.NewProtocol6WithError(provider.New("test")()),
-}
-
-// requireAcceptanceEnv skips the test unless the variables it needs are set.
-// TF_ACC itself is checked by resource.Test.
-func requireAcceptanceEnv(t *testing.T) string {
-	t.Helper()
-	requireServerEnv(t)
-	if os.Getenv(envRuntimeID) == "" && os.Getenv("TF_ACC") != "" {
-		t.Fatalf("%s must be set for acceptance tests", envRuntimeID)
-	}
-	return os.Getenv(envRuntimeID)
-}
-
-// requireServerEnv is requireAcceptanceEnv for a test that needs no runtime.
-func requireServerEnv(t *testing.T) {
-	t.Helper()
-	for _, name := range []string{"MULTICA_SERVER_URL", "MULTICA_TOKEN", "MULTICA_WORKSPACE"} {
-		if os.Getenv(name) == "" && os.Getenv("TF_ACC") != "" {
-			t.Fatalf("%s must be set for acceptance tests", name)
-		}
-	}
-}
 
 // agentFixture holds the attributes the acceptance steps vary.
 type agentFixture struct {

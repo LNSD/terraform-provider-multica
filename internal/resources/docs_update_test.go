@@ -51,7 +51,7 @@ func TestDocUpdate_MoveFails_StateHoldsWrittenTitle(t *testing.T) {
 	config.Revision = types.Int64Null()
 
 	//* When
-	state := runUpdate(t, &docResource{client: c}, &prior, &planned, &config)
+	state := runUpdate(t, &docResource{client: c}, &prior, &planned, &config).State
 
 	//* Then
 	if got := stateString(t, state, "title"); got != "new" {
@@ -79,7 +79,7 @@ func TestDocFolderUpdate_MoveFails_StateHoldsRename(t *testing.T) {
 	config.ID = types.StringNull()
 
 	//* When
-	state := runUpdate(t, &docFolderResource{client: c}, &prior, &planned, &config)
+	state := runUpdate(t, &docFolderResource{client: c}, &prior, &planned, &config).State
 
 	//* Then
 	if got := stateString(t, state, "title"); got != "new" {

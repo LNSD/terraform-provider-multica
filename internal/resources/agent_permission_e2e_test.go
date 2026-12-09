@@ -55,13 +55,6 @@ const (
   invocation_targets = [{ type = "member", id = data.multica_member.owner.user_id }]`
 )
 
-// importStep imports multica_agent.test and compares it with the state.
-var importStep = resource.TestStep{
-	ResourceName:      "multica_agent.test",
-	ImportState:       true,
-	ImportStateVerify: true,
-}
-
 func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
@@ -79,7 +72,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
 			},
 		},
-		importStep,
+		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
 		{
 			Config: config(workspacePermission),
 			ConfigStateChecks: []statecheck.StateCheck{
@@ -90,7 +83,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
 			},
 		},
-		importStep,
+		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
 		{
 			Config: config(memberPermission),
 			ConfigStateChecks: []statecheck.StateCheck{
@@ -101,7 +94,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
 			},
 		},
-		importStep,
+		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
 		{
 			Config: config(privatePermission),
 			ConfigStateChecks: []statecheck.StateCheck{

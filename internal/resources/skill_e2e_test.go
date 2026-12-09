@@ -64,16 +64,8 @@ func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("skill_ids"), knownvalue.ListSizeExact(0)),
 			},
 		},
-		{
-			ResourceName:      "multica_skill.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_skill.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_skill.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_skill.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			Config: skillConfig(runtimeID, name, fmt.Sprintf("source_dir = %q", sourceDir), `[]`),
 			ConfigStateChecks: []statecheck.StateCheck{

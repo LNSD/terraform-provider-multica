@@ -89,16 +89,8 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 				),
 			},
 		},
-		{
-			ResourceName:      "multica_doc.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_doc.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_doc.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_doc.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When

@@ -3,7 +3,6 @@ package resources_test
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -25,11 +24,7 @@ type runtimeProfileServer struct {
 func newRuntimeProfileServer(t *testing.T) *runtimeProfileServer {
 	t.Helper()
 	fake := &runtimeProfileServer{}
-	server := httptest.NewServer(http.HandlerFunc(fake.serve))
-	t.Cleanup(server.Close)
-	t.Setenv("MULTICA_SERVER_URL", server.URL)
-	t.Setenv("MULTICA_TOKEN", "mul_test")
-	t.Setenv("MULTICA_WORKSPACE", "f51e759f-3104-4e9c-8d9c-15d12aef3087")
+	startFakeMultica(t, fake.serve)
 	return fake
 }
 

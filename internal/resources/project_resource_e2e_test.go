@@ -9,7 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -60,14 +59,10 @@ resource "multica_project_resource" "test" {
 		{
 			ResourceName:      "multica_project_resource.test",
 			ImportState:       true,
-			ImportStateIdFunc: projectResourceImportID("multica_project_resource.test"),
+			ImportStateIdFunc: importID("multica_project_resource.test", "project_id", "id"),
 			ImportStateVerify: true,
 		},
-		{
-			ResourceName:    "multica_project_resource.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_project_resource.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When
@@ -79,18 +74,6 @@ resource "multica_project_resource" "test" {
 
 	//* Then
 	// resource.Test has run every step's state checks and failed t on a mismatch.
-}
-
-// projectResourceImportID returns the <project_id>/<id> import ID of the
-// resource at address.
-func projectResourceImportID(address string) resource.ImportStateIdFunc {
-	return func(state *terraform.State) (string, error) {
-		found, ok := state.RootModule().Resources[address]
-		if !ok {
-			return "", fmt.Errorf("%s is not in state", address)
-		}
-		return found.Primary.Attributes["project_id"] + "/" + found.Primary.ID, nil
-	}
 }
 
 // getProjectResource is the lookup checkDestroyed runs for

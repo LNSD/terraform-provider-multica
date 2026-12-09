@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -90,14 +89,10 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 			ResourceName:                         "multica_squad_member.test",
 			ImportState:                          true,
 			ImportStateVerify:                    true,
-			ImportStateIdFunc:                    squadMemberImportID,
+			ImportStateIdFunc:                    importID("multica_squad_member.test", "squad_id", "member_type", "member_id"),
 			ImportStateVerifyIdentifierAttribute: "member_id",
 		},
-		{
-			ResourceName:    "multica_squad_member.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_squad_member.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		queryFinds("multica_squad_member", map[string]knownvalue.Check{
 			"squad_id":    expectCaptured{from: &squadID},
 			"member_type": knownvalue.StringExact("agent"),
@@ -148,10 +143,7 @@ func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 // squad, as a user would in the UI.
 func addSquadMemberOutsideTerraform(t *testing.T, squadID, agentName string) {
 	t.Helper()
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatal(err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	agents, err := multicaClient.Agents.List(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -171,10 +163,7 @@ func addSquadMemberOutsideTerraform(t *testing.T, squadID, agentName string) {
 // setSquadMemberRole sets an agent member's role outside Terraform.
 func setSquadMemberRole(t *testing.T, squadID, agentID, role string) {
 	t.Helper()
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatal(err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	member := client.SquadMember{MemberType: client.SquadMemberAgent, MemberID: agentID, Role: role}
 	if err := multicaClient.Squads.UpdateMemberRole(t.Context(), client.SquadID(squadID), member); err != nil {
 		t.Fatal(err)
@@ -206,14 +195,4 @@ func (c expectSquadMemberCount) CheckState(ctx context.Context, req statecheck.C
 	if len(members) != c.want {
 		resp.Error = fmt.Errorf("squad %s has %d members, want %d: %v", squadID, len(members), c.want, members)
 	}
-}
-
-// squadMemberImportID is the import ID of multica_squad_member.test.
-func squadMemberImportID(s *terraform.State) (string, error) {
-	rs, ok := s.RootModule().Resources["multica_squad_member.test"]
-	if !ok {
-		return "", fmt.Errorf("multica_squad_member.test not in state")
-	}
-	attrs := rs.Primary.Attributes
-	return attrs["squad_id"] + "/" + attrs["member_type"] + "/" + attrs["member_id"], nil
 }

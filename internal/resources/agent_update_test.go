@@ -8,10 +8,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -92,45 +89,18 @@ func agentUpdateModel(name, envValue string, skillIDs ...string) agentModel {
 	}
 }
 
-// updateAgent runs Update from prior to planned and returns the state it saved.
+// updateAgent runs Update from prior to planned and returns the state it saved
+// and whether it failed.
 func updateAgent(t *testing.T, c *client.Client, prior, planned agentModel) (agentModel, bool) {
 	t.Helper()
-	ctx := t.Context()
-	r := &agentResource{client: c}
-	var schemaResp resource.SchemaResponse
-	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
-	s := schemaResp.Schema
-
 	config := planned
 	config.Visibility = types.StringNull()
 	config.PermissionMode = types.StringNull()
 	config.InvocationTargets = types.SetNull(invocationTargetType)
-	req := resource.UpdateRequest{
-		Plan:   tfsdk.Plan{Schema: s},
-		State:  tfsdk.State{Schema: s},
-		Config: tfsdk.Config{Schema: s},
-	}
-	diags := req.Plan.Set(ctx, &planned)
-	diags.Append(req.State.Set(ctx, &prior)...)
-	var raw tfsdk.State
-	raw.Schema = s
-	diags.Append(raw.Set(ctx, &config)...)
-	req.Config.Raw = raw.Raw
-	if diags.HasError() {
-		t.Fatalf("building the request: %v", diags)
-	}
-	// As the framework does, the response starts from the prior state and
-	// the planned identity, null here as in a state written before identity.
-	identitySchema := idIdentitySchema()
-	resp := resource.UpdateResponse{
-		State:    tfsdk.State{Schema: s, Raw: req.State.Raw},
-		Identity: &tfsdk.ResourceIdentity{Schema: identitySchema, Raw: tftypes.NewValue(identitySchema.Type().TerraformType(ctx), nil)},
-	}
-
-	r.Update(ctx, req, &resp)
+	resp := runUpdate(t, &agentResource{client: c}, &prior, &planned, &config)
 
 	var saved agentModel
-	if d := resp.State.Get(ctx, &saved); d.HasError() {
+	if d := resp.State.Get(t.Context(), &saved); d.HasError() {
 		t.Fatalf("reading the saved state: %v", d)
 	}
 	return saved, resp.Diagnostics.HasError()

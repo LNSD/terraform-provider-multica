@@ -63,16 +63,8 @@ resource "multica_issue_status" "test" {
 				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
 			},
 		},
-		{
-			ResourceName:      "multica_issue_status.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
-		{
-			ResourceName:    "multica_issue_status.test",
-			ImportState:     true,
-			ImportStateKind: resource.ImportBlockWithResourceIdentity,
-		},
+		{ResourceName: "multica_issue_status.test", ImportState: true, ImportStateVerify: true},
+		{ResourceName: "multica_issue_status.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When
@@ -317,10 +309,7 @@ func builtInIssueStatuses(t *testing.T) []map[string]knownvalue.Check {
 	if os.Getenv("TF_ACC") == "" {
 		return nil
 	}
-	multicaClient, err := acceptanceClient()
-	if err != nil {
-		t.Fatalf("acceptanceClient() error = %v", err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	statuses, err := multicaClient.IssueStatuses.List(t.Context())
 	if err != nil {
 		t.Fatalf("IssueStatuses.List() error = %v", err)

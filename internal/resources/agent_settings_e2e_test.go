@@ -66,11 +66,7 @@ func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
 				statecheck.ExpectKnownValue("multica_agent.test", at("runtime_config"), knownvalue.StringExact("{}")),
 			},
 		},
-		{
-			ResourceName:      "multica_agent.test",
-			ImportState:       true,
-			ImportStateVerify: true,
-		},
+		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
 		{
 			// Unset again, the settings are left as the server has them.
 			Config: agentSettingsConfig(runtimeID, name, ""),
