@@ -8,7 +8,8 @@ import (
 )
 
 // SystemWakeupRuleChildDone is the one platform rule: it wakes a parent
-// issue's assignee when a stage of its sub-issues closes.
+// issue's assignee when a stage of its sub-issues closes. With one value
+// there is nothing to mix up, so the rule stays a plain string.
 const SystemWakeupRuleChildDone = "child_done"
 
 // MaxSystemWakeupInstruction is the most bytes Multica keeps of a rule's

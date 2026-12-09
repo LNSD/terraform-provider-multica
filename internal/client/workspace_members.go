@@ -7,12 +7,18 @@ import (
 	"net/url"
 )
 
-// Workspace roles. A guest sees only the projects it is given.
+// Role is a member's role in the workspace.
+type Role string
+
 const (
-	RoleOwner  = "owner"
-	RoleAdmin  = "admin"
-	RoleMember = "member"
-	RoleGuest  = "guest"
+	// RoleOwner may do everything, including manage other owners.
+	RoleOwner Role = "owner"
+	// RoleAdmin manages the workspace and its members, except owners.
+	RoleAdmin Role = "admin"
+	// RoleMember works in the workspace.
+	RoleMember Role = "member"
+	// RoleGuest sees only the projects it is given.
+	RoleGuest Role = "guest"
 )
 
 // guestsCapability is the client capability that makes the member and
@@ -32,7 +38,7 @@ type Invitation struct {
 	// InviteeEmail is lower case.
 	InviteeEmail string `json:"invitee_email"`
 	// Role is the role the invitee gets on accepting; never RoleOwner.
-	Role string `json:"role"`
+	Role Role `json:"role"`
 	// ProjectIDs are a guest invitee's projects that the token's user can
 	// see itself. Empty for other roles.
 	ProjectIDs []ProjectID `json:"project_ids"`
@@ -45,7 +51,7 @@ type InvitationRequest struct {
 	// Email is trimmed and lower-cased by the server.
 	Email string `json:"email"`
 	// Role must not be RoleOwner.
-	Role string `json:"role"`
+	Role Role `json:"role"`
 	// ProjectIDs are required for a guest and ignored otherwise.
 	ProjectIDs []ProjectID `json:"project_ids,omitempty"`
 }
@@ -54,7 +60,7 @@ type InvitationRequest struct {
 //
 //upstream:type UpdateMemberRequest
 type memberRoleUpdate struct {
-	Role string `json:"role"`
+	Role Role `json:"role"`
 	// ProjectIDs are required when the member becomes a guest.
 	ProjectIDs []ProjectID `json:"project_ids,omitempty"`
 }
@@ -152,7 +158,7 @@ func (s *WorkspaceMembersService) RevokeInvitation(ctx context.Context, id Invit
 // PATCH /api/workspaces/{id}/members/{memberId}
 //
 //upstream:handler UpdateMember
-func (s *WorkspaceMembersService) UpdateRole(ctx context.Context, id MembershipID, role string, projectIDs []ProjectID) (*Member, error) {
+func (s *WorkspaceMembersService) UpdateRole(ctx context.Context, id MembershipID, role Role, projectIDs []ProjectID) (*Member, error) {
 	var member Member
 	update := memberRoleUpdate{Role: role, ProjectIDs: projectIDs}
 	if err := s.client.do(ctx, http.MethodPatch, s.memberPath(id), update, &member); err != nil {

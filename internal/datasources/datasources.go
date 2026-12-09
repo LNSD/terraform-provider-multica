@@ -55,7 +55,7 @@ func newMemberModel(member client.Member) memberModel {
 		UserID: types.StringValue(string(member.UserID)),
 		Email:  types.StringValue(member.Email),
 		Name:   types.StringValue(member.Name),
-		Role:   types.StringValue(member.Role),
+		Role:   types.StringValue(string(member.Role)),
 	}
 }
 
@@ -196,7 +196,7 @@ func newAgentModel(agent client.Agent) agentModel {
 		AvatarURL:   types.StringValue(stringOrEmpty(agent.AvatarURL)),
 		RuntimeID:   types.StringValue(string(agent.RuntimeID)),
 		Model:       types.StringValue(agent.Model),
-		Status:      types.StringValue(string(agent.Status)),
+		Status:      types.StringValue(agent.Status),
 		OwnerID:     types.StringValue(ownerID),
 	}
 }

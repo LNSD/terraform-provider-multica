@@ -24,7 +24,7 @@ import (
 // projectResourceTypes are the resource types the server accepts.
 // Upstream: validateAndNormalizeResourceRef in
 // server/internal/handler/project_resource.go.
-var projectResourceTypes = []string{"github_repo", "local_directory"}
+var projectResourceTypes = []string{string(client.ProjectResourceGitHubRepo), string(client.ProjectResourceLocalDirectory)}
 
 var (
 	_ resource.ResourceWithConfigure      = &projectResourceResource{}
@@ -173,7 +173,7 @@ func (r *projectResourceResource) Create(ctx context.Context, req resource.Creat
 
 	projectID := client.ProjectID(plan.ProjectID.ValueString())
 	request := client.CreateProjectResourceRequest{
-		ResourceType: plan.ResourceType.ValueString(),
+		ResourceType: client.ProjectResourceType(plan.ResourceType.ValueString()),
 		ResourceRef:  json.RawMessage(plan.ResourceRef.ValueString()),
 		Label:        plan.Label.ValueStringPointer(),
 		Position:     int32Pointer(plan.Position),
@@ -308,7 +308,7 @@ func (r *projectResourceResource) ImportState(ctx context.Context, req resource.
 func applyProjectResource(model *projectResourceModel, found *client.ProjectResource) {
 	model.ID = types.StringValue(string(found.ID))
 	model.ProjectID = types.StringValue(string(found.ProjectID))
-	model.ResourceType = types.StringValue(found.ResourceType)
+	model.ResourceType = types.StringValue(string(found.ResourceType))
 	model.ResourceRef = jsontypes.NewNormalizedValue(string(found.ResourceRef))
 	model.Label = types.StringPointerValue(found.Label)
 	model.Position = types.Int64Value(int64(found.Position))
@@ -341,7 +341,7 @@ func listProjectResources(ctx context.Context, c *client.Client) ([]listedObject
 			return nil, err
 		}
 		for _, found := range resources {
-			name := found.ResourceType
+			name := string(found.ResourceType)
 			if found.Label != nil {
 				name = *found.Label
 			}

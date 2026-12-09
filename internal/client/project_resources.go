@@ -8,6 +8,17 @@ import (
 	"net/url"
 )
 
+// ProjectResourceType is the kind of a project resource, which decides the
+// shape of its ResourceRef.
+type ProjectResourceType string
+
+const (
+	// ProjectResourceGitHubRepo is a GitHub repository.
+	ProjectResourceGitHubRepo ProjectResourceType = "github_repo"
+	// ProjectResourceLocalDirectory is a directory on a daemon's machine.
+	ProjectResourceLocalDirectory ProjectResourceType = "local_directory"
+)
+
 // ProjectResource is something a project's agents work in, such as a GitHub
 // repository, as the server returns it.
 //
@@ -17,8 +28,8 @@ type ProjectResource struct {
 	ID ProjectResourceID `json:"id"`
 	// ProjectID is the project the resource is attached to.
 	ProjectID ProjectID `json:"project_id"`
-	// ResourceType is "github_repo" or "local_directory".
-	ResourceType string `json:"resource_type"`
+	// ResourceType is the kind of resource.
+	ResourceType ProjectResourceType `json:"resource_type"`
 	// ResourceRef is the type's JSON payload, as the server normalised it.
 	ResourceRef json.RawMessage `json:"resource_ref"`
 	// Label is a display name, or nil.
@@ -32,10 +43,10 @@ type ProjectResource struct {
 //
 //upstream:type CreateProjectResourceRequest
 type CreateProjectResourceRequest struct {
-	ResourceType string          `json:"resource_type"`
-	ResourceRef  json.RawMessage `json:"resource_ref"`
-	Label        *string         `json:"label,omitempty"`
-	Position     *int32          `json:"position,omitempty"`
+	ResourceType ProjectResourceType `json:"resource_type"`
+	ResourceRef  json.RawMessage     `json:"resource_ref"`
+	Label        *string             `json:"label,omitempty"`
+	Position     *int32              `json:"position,omitempty"`
 }
 
 // UpdateProjectResourceRequest is the body of PUT

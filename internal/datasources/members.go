@@ -68,7 +68,7 @@ func (d *membersDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	role := config.Role.ValueString()
+	role := client.Role(config.Role.ValueString())
 
 	switch role {
 	case "", client.RoleOwner, client.RoleAdmin, client.RoleMember:
