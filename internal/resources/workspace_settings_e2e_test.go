@@ -27,7 +27,7 @@ var seededSettings = client.WorkspaceSettings{
 func workspaceSettingsFullConfig(issuePrefix, agentContext string) string {
 	return fmt.Sprintf(`
 resource "multica_workspace_settings" "test" {
-  name                         = "tf-acc workspace"
+  name                         = %q
   description                  = ""
   context                      = %q
   issue_prefix                 = %q
@@ -37,7 +37,7 @@ resource "multica_workspace_settings" "test" {
   co_authored_by_enabled       = false
   pr_merge_status              = "none"
 }
-`, agentContext, issuePrefix)
+`, testName("workspace"), agentContext, issuePrefix)
 }
 
 // setWorkspaceSettingsDocument replaces the workspace's settings document.
@@ -49,28 +49,38 @@ func setWorkspaceSettingsDocument(t *testing.T, settings client.WorkspaceSetting
 	}
 }
 
-// checkWorkspaceStored fails unless the workspace holds issuePrefix and the
+// workspaceStored fails unless the workspace holds issuePrefix and the
 // settings document holds every key in want, byte for byte as JSON values.
-func checkWorkspaceStored(issuePrefix string, want client.WorkspaceSettings) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
-		}
-		workspace, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
-		if err != nil {
-			return err
-		}
-		if workspace.IssuePrefix != issuePrefix {
-			return fmt.Errorf("issue prefix is %q, want %q", workspace.IssuePrefix, issuePrefix)
-		}
-		for key, value := range want {
-			if !jsonEqual(workspace.Settings[key], value) {
-				return fmt.Errorf("settings key %q is %s, want %s", key, workspace.Settings[key], value)
-			}
-		}
-		return nil
+func workspaceStored(ctx context.Context, issuePrefix string, want client.WorkspaceSettings) error {
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		return err
 	}
+	workspace, err := multicaClient.Workspaces.Get(ctx, multicaClient.WorkspaceID())
+	if err != nil {
+		return err
+	}
+	if workspace.IssuePrefix != issuePrefix {
+		return fmt.Errorf("issue prefix is %q, want %q", workspace.IssuePrefix, issuePrefix)
+	}
+	for key, value := range want {
+		if !jsonEqual(workspace.Settings[key], value) {
+			return fmt.Errorf("settings key %q is %s, want %s", key, workspace.Settings[key], value)
+		}
+	}
+	return nil
+}
+
+// expectWorkspaceStored is a statecheck.StateCheck that runs workspaceStored
+// after a step.
+type expectWorkspaceStored struct {
+	issuePrefix string
+	want        client.WorkspaceSettings
+}
+
+// CheckState reads the workspace from Multica.
+func (e expectWorkspaceStored) CheckState(ctx context.Context, _ statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
+	resp.Error = workspaceStored(ctx, e.issuePrefix, e.want)
 }
 
 func jsonEqual(a, b json.RawMessage) bool {
@@ -90,7 +100,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	//* Given
 	requireServerEnv(t)
 	// The original values are read before resource.Test, which would skip.
-	if os.Getenv("TF_ACC") == "" {
+	if !acceptanceRun() {
 		t.Skip("acceptance tests need TF_ACC")
 	}
 	multicaClient := requireAcceptanceClient(t)
@@ -135,13 +145,13 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 			Config: `resource "multica_workspace_settings" "test" {
   github_pr_sidebar_enabled = false
 }`,
-			Check: checkWorkspaceStored(original.IssuePrefix, client.WorkspaceSettings{
-				"tf_acc_unknown":            seededSettings["tf_acc_unknown"],
-				"system_wakeup_child_done":  seededSettings["system_wakeup_child_done"],
-				"github_pr_sidebar_enabled": json.RawMessage(`false`),
-			}),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv("MULTICA_WORKSPACE"))),
+				expectWorkspaceStored{original.IssuePrefix, client.WorkspaceSettings{
+					"tf_acc_unknown":            seededSettings["tf_acc_unknown"],
+					"system_wakeup_child_done":  seededSettings["system_wakeup_child_done"],
+					"github_pr_sidebar_enabled": json.RawMessage(`false`),
+				}},
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
 				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("name"), knownvalue.StringExact(original.Name)),
 				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_enabled"), knownvalue.Bool(true)),
 				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
@@ -156,12 +166,12 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		},
 		{
 			Config: workspaceSettingsFullConfig("TFACC", agentContext),
-			Check: checkWorkspaceStored("TFACC", client.WorkspaceSettings{
-				"tf_acc_unknown":  seededSettings["tf_acc_unknown"],
-				"github_enabled":  json.RawMessage(`false`),
-				"pr_merge_status": json.RawMessage(`"none"`),
-			}),
 			ConfigStateChecks: []statecheck.StateCheck{
+				expectWorkspaceStored{"TFACC", client.WorkspaceSettings{
+					"tf_acc_unknown":  seededSettings["tf_acc_unknown"],
+					"github_enabled":  json.RawMessage(`false`),
+					"pr_merge_status": json.RawMessage(`"none"`),
+				}},
 				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("description"), knownvalue.StringExact("")),
 				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("context"), knownvalue.StringExact(agentContext)),
 				// The master switch off does not hide the stored sidebar value.
@@ -177,8 +187,8 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		{ResourceName: resourceName, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
 			// The prefix set back restores the original keys.
-			Config: workspaceSettingsFullConfig(original.IssuePrefix, agentContext),
-			Check:  checkWorkspaceStored(original.IssuePrefix, nil),
+			Config:            workspaceSettingsFullConfig(original.IssuePrefix, agentContext),
+			ConfigStateChecks: []statecheck.StateCheck{expectWorkspaceStored{original.IssuePrefix, nil}},
 		},
 	}
 
@@ -186,8 +196,10 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		// Destroy changes nothing, so the workspace keeps the last prefix.
-		CheckDestroy: checkWorkspaceStored(original.IssuePrefix, nil),
-		Steps:        steps,
+		CheckDestroy: func(*terraform.State) error {
+			return workspaceStored(t.Context(), original.IssuePrefix, nil)
+		},
+		Steps: steps,
 	})
 
 	//* Then

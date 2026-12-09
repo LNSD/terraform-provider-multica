@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -29,7 +28,7 @@ resource "multica_label" "test" {
 
 func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-%d", os.Getpid())
+	name := testName("label")
 	steps := []resource.TestStep{
 		{
 			Config: labelConfig(name, "#3b82f6"),
@@ -53,7 +52,7 @@ func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_label", getLabel),
+		CheckDestroy:             checkLabelDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -67,9 +66,15 @@ func getLabel(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
+// checkLabelDestroyed is the CheckDestroy of every multica_label test.
+func checkLabelDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_label", getLabel)
+}
+
 func TestAccLabel_Query_FindsLabel(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-label-query-%d", os.Getpid())
+	name := testName("label-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -84,8 +89,8 @@ func TestAccLabel_Query_FindsLabel(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkDestroyed(t, "multica_label", getLabel),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkLabelDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -95,7 +100,7 @@ func TestAccLabel_Query_FindsLabel(t *testing.T) {
 
 func TestAccLabel_QueryWithIncludeResource_ReturnsState(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-label-state-query-%d", os.Getpid())
+	name := testName("label-state-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -121,7 +126,7 @@ func TestAccLabel_QueryWithIncludeResource_ReturnsState(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_label", getLabel),
+		CheckDestroy:             checkLabelDestroyed(t),
 		Steps:                    steps,
 	})
 

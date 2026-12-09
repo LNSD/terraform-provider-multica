@@ -46,7 +46,7 @@ resource "multica_doc" "test" {
 
 func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	prefix := fmt.Sprintf("tf-acc-doc-%d", os.Getpid())
+	prefix := testName("doc")
 	contentFile := filepath.Join(t.TempDir(), "doc.md")
 	if err := os.WriteFile(contentFile, []byte("# Second"), 0o600); err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		// Destroy leaves the doc in Multica: a token cannot delete it.
-		CheckDestroy: checkLeftInPlace(t, "multica_doc", getDoc),
+		CheckDestroy: checkDocLeftInPlace(t),
 		Steps:        steps,
 	})
 
@@ -107,7 +107,7 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 
 func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 	//* Given
-	prefix := fmt.Sprintf("tf-acc-doc-edit-%d", os.Getpid())
+	prefix := testName("doc-edit")
 	planned := "# Doc\n\nIntro.\n\nBody."
 	fromApp := "# Doc\n\nIntro from the app.\n\nBody."
 	fromTerraform := "# Doc\n\nIntro.\n\nBody from Terraform."
@@ -138,7 +138,7 @@ func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		// Destroy leaves the doc in Multica: a token cannot delete it.
-		CheckDestroy: checkLeftInPlace(t, "multica_doc", getDoc),
+		CheckDestroy: checkDocLeftInPlace(t),
 		Steps:        steps,
 	})
 
@@ -148,7 +148,7 @@ func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 
 func TestAccDoc_EditedBeforeMove_NextPlanShowsEdit(t *testing.T) {
 	//* Given
-	prefix := fmt.Sprintf("tf-acc-doc-move-%d", os.Getpid())
+	prefix := testName("doc-move")
 	steps := []resource.TestStep{
 		{
 			Config: docConfig(prefix, prefix, "# Planned", false),
@@ -175,7 +175,7 @@ func TestAccDoc_EditedBeforeMove_NextPlanShowsEdit(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		// Destroy leaves the doc in Multica: a token cannot delete it.
-		CheckDestroy: checkLeftInPlace(t, "multica_doc", getDoc),
+		CheckDestroy: checkDocLeftInPlace(t),
 		Steps:        steps,
 	})
 
@@ -219,9 +219,15 @@ func getDoc(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
+// checkDocLeftInPlace is the CheckDestroy of every multica_doc test.
+func checkDocLeftInPlace(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkLeftInPlace(t, "multica_doc", getDoc)
+}
+
 func TestAccDoc_Query_FindsDoc(t *testing.T) {
 	//* Given
-	prefix := fmt.Sprintf("tf-acc-doc-query-%d", os.Getpid())
+	prefix := testName("doc-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -236,8 +242,8 @@ func TestAccDoc_Query_FindsDoc(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkLeftInPlace(t, "multica_doc", getDoc),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDocLeftInPlace(t),
 		Steps:                    steps,
 	})
 

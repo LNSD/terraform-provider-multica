@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -57,7 +56,7 @@ resource "multica_squad_member" "test" {
 func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-squad-member-%d", os.Getpid())
+	name := testName("squad-member")
 	var squadID, memberID string
 	steps := []resource.TestStep{
 		{
@@ -108,6 +107,7 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a squad and an agent and never deletes them.
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
@@ -120,7 +120,7 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-squad-member-leader-%d", os.Getpid())
+	name := testName("squad-member-leader")
 	steps := []resource.TestStep{
 		{Config: squadMemberParents(runtimeID, name)},
 		{
@@ -131,6 +131,7 @@ func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a squad and an agent and never deletes them.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})

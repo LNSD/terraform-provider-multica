@@ -35,7 +35,7 @@ resource "multica_agent" "test" {
 func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-skill-%d", os.Getpid())
+	name := testName("skill")
 	// SKILL.md is the skill's content, so source_dir leaves it out.
 	sourceDir := t.TempDir()
 	for filePath, content := range map[string]string{"SKILL.md": "# Test skill", "a.md": "a3", "scripts/c.sh": "c"} {
@@ -82,7 +82,7 @@ func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_skill", getSkill),
+		CheckDestroy:             checkSkillDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -96,9 +96,15 @@ func getSkill(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
+// checkSkillDestroyed is the CheckDestroy of every multica_skill test.
+func checkSkillDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_skill", getSkill)
+}
+
 func TestAccSkill_Query_FindsSkill(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-skill-query-%d", os.Getpid())
+	name := testName("skill-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -118,8 +124,8 @@ resource "multica_skill" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkDestroyed(t, "multica_skill", getSkill),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkSkillDestroyed(t),
 		Steps:                    steps,
 	})
 

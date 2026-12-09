@@ -21,7 +21,7 @@ import (
 func workspaceMemberConfig(email, role, projects string) string {
 	return fmt.Sprintf(`
 resource "multica_project" "test" {
-  title = "tf-acc-guest-project"
+  title = %q
 }
 
 resource "multica_workspace_member" "test" {
@@ -29,12 +29,12 @@ resource "multica_workspace_member" "test" {
   role        = %q
   project_ids = %s
 }
-`, email, role, projects)
+`, testName("guest-project"), email, role, projects)
 }
 
 func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	email := fmt.Sprintf("tf-acc-member-%d@example.com", os.Getpid())
+	email := testName("member") + "@example.com"
 	address := "multica_workspace_member.test"
 	var invitationID string
 	steps := []resource.TestStep{
@@ -110,7 +110,7 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 
 func TestAccWorkspaceMember_Query_FindsInvitation(t *testing.T) {
 	//* Given
-	email := fmt.Sprintf("tf-acc-member-query-%d@example.com", os.Getpid())
+	email := testName("member-query") + "@example.com"
 	steps := []resource.TestStep{
 		{
 			Config: fmt.Sprintf(`
@@ -125,8 +125,8 @@ resource "multica_workspace_member" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
 		TerraformVersionChecks:   queryVersionChecks,
+		ProtoV6ProviderFactories: testProviderFactories,
 		CheckDestroy:             checkNotInWorkspace(t, email),
 		Steps:                    steps,
 	})
@@ -175,7 +175,7 @@ const testVerificationCode = "888888"
 func acceptInvitation(t *testing.T, email, invitationID string) {
 	t.Helper()
 	ctx := t.Context()
-	server := strings.TrimRight(os.Getenv("MULTICA_SERVER_URL"), "/")
+	server := strings.TrimRight(os.Getenv(envServerURL), "/")
 
 	postJSON(ctx, t, server+"/auth/send-code", "", map[string]string{"email": email}, nil)
 	var session struct {

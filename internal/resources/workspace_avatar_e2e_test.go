@@ -63,7 +63,7 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 		{
 			Config: workspaceAvatarConfig("https://example.com/tf-acc/one.png"),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv("MULTICA_WORKSPACE"))),
+				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
 				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/one.png")),
 			},
 		},
@@ -128,7 +128,7 @@ func TestAccWorkspaceAvatar_CreateOverExistingAvatar_RefusesThenImportKeepsIt(t 
 		// the ImportState step fails in the harness with an inconsistent
 		// dependency lock file.
 		{
-			Config: workspaceAvatarImportExistingConfig(os.Getenv("MULTICA_WORKSPACE"), existingURL),
+			Config: workspaceAvatarImportExistingConfig(os.Getenv(envWorkspace), existingURL),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact(existingURL)),
 			},

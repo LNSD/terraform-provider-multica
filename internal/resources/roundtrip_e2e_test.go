@@ -67,9 +67,12 @@ func testRoundTrip(t *testing.T, label, text string) {
 	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	config := roundTripConfig(runtimeID, fmt.Sprintf("tf-acc-roundtrip-%s-%d", label, os.Getpid()), text, file)
+	config := roundTripConfig(runtimeID, testName("roundtrip-"+label), text, file)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy: resource.ComposeAggregateTestCheckFunc(
+			checkMCPServerDestroyed(t), checkSkillDestroyed(t), checkDocLeftInPlace(t), checkProjectDestroyed(t),
+		),
 		Steps: []resource.TestStep{
 			{Config: config},
 			{

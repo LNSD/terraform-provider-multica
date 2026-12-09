@@ -22,7 +22,7 @@ func startFakeMultica(t *testing.T, handler http.HandlerFunc) {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	t.Setenv("MULTICA_SERVER_URL", server.URL)
-	t.Setenv("MULTICA_TOKEN", "mul_test")
-	t.Setenv("MULTICA_WORKSPACE", "f51e759f-3104-4e9c-8d9c-15d12aef3087")
+	t.Setenv(envServerURL, server.URL)
+	t.Setenv(envToken, "mul_test")
+	t.Setenv(envWorkspace, "f51e759f-3104-4e9c-8d9c-15d12aef3087")
 }

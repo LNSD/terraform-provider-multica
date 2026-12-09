@@ -27,23 +27,32 @@ resource "multica_system_wakeup" "test" {
 `, enabled, instruction)
 }
 
-// checkSystemWakeupStored fails unless Multica holds the child_done
-// default given.
-func checkSystemWakeupStored(enabled bool, instruction string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
-		}
-		rule, err := multicaClient.SystemWakeups.Get(context.Background(), client.SystemWakeupRuleChildDone)
-		if err != nil {
-			return err
-		}
-		if rule.Enabled != enabled || rule.Instruction != instruction {
-			return fmt.Errorf("child_done is enabled=%t instruction=%q, want enabled=%t instruction=%q", rule.Enabled, rule.Instruction, enabled, instruction)
-		}
-		return nil
+// systemWakeupStored fails unless Multica holds the child_done default given.
+func systemWakeupStored(ctx context.Context, enabled bool, instruction string) error {
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		return err
 	}
+	rule, err := multicaClient.SystemWakeups.Get(ctx, client.SystemWakeupRuleChildDone)
+	if err != nil {
+		return err
+	}
+	if rule.Enabled != enabled || rule.Instruction != instruction {
+		return fmt.Errorf("child_done is enabled=%t instruction=%q, want enabled=%t instruction=%q", rule.Enabled, rule.Instruction, enabled, instruction)
+	}
+	return nil
+}
+
+// expectSystemWakeupStored is a statecheck.StateCheck that runs
+// systemWakeupStored after a step.
+type expectSystemWakeupStored struct {
+	enabled     bool
+	instruction string
+}
+
+// CheckState reads the child_done default from Multica.
+func (e expectSystemWakeupStored) CheckState(ctx context.Context, _ statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
+	resp.Error = systemWakeupStored(ctx, e.enabled, e.instruction)
 }
 
 // The test changes the workspace's child_done default and leaves it as
@@ -52,7 +61,7 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 	//* Given
 	requireServerEnv(t)
 	const resourceName = "multica_system_wakeup.test"
-	importID := os.Getenv("MULTICA_WORKSPACE") + "/child_done"
+	importID := os.Getenv(envWorkspace) + "/child_done"
 	steps := []resource.TestStep{
 		{
 			// Multica trims the instruction, so surrounding whitespace fails the plan.
@@ -62,9 +71,9 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 		},
 		{
 			Config: systemWakeupConfig(false, "Advance the next stage."),
-			Check:  checkSystemWakeupStored(false, "Advance the next stage."),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("workspace_id"), knownvalue.StringExact(os.Getenv("MULTICA_WORKSPACE"))),
+				expectSystemWakeupStored{false, "Advance the next stage."},
+				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("workspace_id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
 				statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("builtin_instruction"), knownvalue.NotNull()),
 			},
 		},
@@ -86,7 +95,7 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate)},
 			},
-			Check: checkSystemWakeupStored(true, ""),
+			ConfigStateChecks: []statecheck.StateCheck{expectSystemWakeupStored{true, ""}},
 		},
 	}
 
@@ -94,8 +103,10 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		// Destroy changes nothing.
-		CheckDestroy: checkSystemWakeupStored(true, ""),
-		Steps:        steps,
+		CheckDestroy: func(*terraform.State) error {
+			return systemWakeupStored(t.Context(), true, "")
+		},
+		Steps: steps,
 	})
 
 	//* Then

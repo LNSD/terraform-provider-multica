@@ -24,7 +24,7 @@ const envMemberEmail = "MULTICA_TEST_MEMBER_EMAIL"
 func requireMemberEmail(t *testing.T) string {
 	t.Helper()
 	email := os.Getenv(envMemberEmail)
-	if email == "" && os.Getenv("TF_ACC") != "" {
+	if email == "" && acceptanceRun() {
 		t.Fatalf("%s must be set for acceptance tests", envMemberEmail)
 	}
 	return email
@@ -59,7 +59,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	email := requireMemberEmail(t)
-	name := fmt.Sprintf("tf-acc-agent-permission-%d", os.Getpid())
+	name := testName("agent-permission")
 	config := func(permission string) string {
 		return agentPermissionConfig(runtimeID, name, email, "permission", permission)
 	}
@@ -119,7 +119,7 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	email := requireMemberEmail(t)
-	name := fmt.Sprintf("tf-acc-agent-allow-list-%d", os.Getpid())
+	name := testName("agent-allow-list")
 	var agentID, ownerID string
 	steps := []resource.TestStep{
 		{
@@ -174,14 +174,7 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 // outside Terraform as a user would in the UI.
 func setAgentPermission(t *testing.T, agentID, memberID string) {
 	t.Helper()
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
-	if err != nil {
-		t.Fatalf("client.New() error = %v", err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	permission := client.PublicPermission(client.MemberTarget(client.MemberID(memberID)))
 	request := client.UpdateAgentRequest{Permission: &permission}
 	if _, err := multicaClient.Agents.Update(t.Context(), client.AgentID(agentID), request); err != nil {

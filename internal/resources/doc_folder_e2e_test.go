@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -40,7 +39,7 @@ resource "multica_doc_folder" "test" {
 
 func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	prefix := fmt.Sprintf("tf-acc-folder-%d", os.Getpid())
+	prefix := testName("folder")
 	steps := []resource.TestStep{
 		{
 			Config: docFolderConfig(prefix, prefix, "a"),
@@ -74,7 +73,7 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		// Destroy leaves the folders in Multica: a token cannot delete them.
-		CheckDestroy: checkLeftInPlace(t, "multica_doc_folder", getDocFolder),
+		CheckDestroy: checkDocFolderLeftInPlace(t),
 		Steps:        steps,
 	})
 
@@ -88,9 +87,15 @@ func getDocFolder(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
+// checkDocFolderLeftInPlace is the CheckDestroy of every multica_doc_folder test.
+func checkDocFolderLeftInPlace(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkLeftInPlace(t, "multica_doc_folder", getDocFolder)
+}
+
 func TestAccDocFolder_Query_FindsDocFolder(t *testing.T) {
 	//* Given
-	title := fmt.Sprintf("tf-acc-folder-query-%d", os.Getpid())
+	title := testName("folder-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -109,8 +114,8 @@ resource "multica_doc_folder" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkLeftInPlace(t, "multica_doc_folder", getDocFolder),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkDocFolderLeftInPlace(t),
 		Steps:                    steps,
 	})
 

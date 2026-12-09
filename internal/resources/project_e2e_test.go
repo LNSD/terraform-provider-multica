@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -17,7 +16,7 @@ import (
 
 func TestAccProject_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	title := fmt.Sprintf("tf-acc-project-%d", os.Getpid())
+	title := testName("project")
 	steps := []resource.TestStep{
 		{
 			Config: fmt.Sprintf(`
@@ -77,7 +76,7 @@ resource "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
+		CheckDestroy:             checkProjectDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -87,7 +86,7 @@ resource "multica_project" "test" {
 
 func TestAccProject_RemovedBlock_RefusesDestroy(t *testing.T) {
 	//* Given
-	title := fmt.Sprintf("tf-acc-protected-%d", os.Getpid())
+	title := testName("protected")
 	config := func(protected bool) string {
 		return fmt.Sprintf(`
 resource "multica_project" "test" {
@@ -110,7 +109,7 @@ resource "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
+		CheckDestroy:             checkProjectDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -125,9 +124,15 @@ func getProject(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
+// checkProjectDestroyed is the CheckDestroy of every multica_project test.
+func checkProjectDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_project", getProject)
+}
+
 func TestAccProject_Query_FindsProject(t *testing.T) {
 	//* Given
-	title := fmt.Sprintf("tf-acc-project-query-%d", os.Getpid())
+	title := testName("project-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -146,8 +151,8 @@ resource "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkProjectDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -158,7 +163,7 @@ resource "multica_project" "test" {
 func TestAccProject_Private_NeverPlansToRemoveTokenUser(t *testing.T) {
 	//* Given
 	email := requireMemberEmail(t)
-	title := fmt.Sprintf("tf-acc-project-private-%d", os.Getpid())
+	title := testName("project-private")
 	config := func(lines string) string {
 		return fmt.Sprintf(`
 data "multica_member" "owner" {
@@ -212,7 +217,7 @@ resource "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_project", getProject),
+		CheckDestroy:             checkProjectDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -237,6 +242,7 @@ resource "multica_project" "test" {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
+		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})

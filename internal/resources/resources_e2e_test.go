@@ -10,21 +10,39 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/querycheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
-// envRuntimeID names the runtime the acceptance tests create agents on.
-const envRuntimeID = "MULTICA_TEST_RUNTIME_ID"
+// The variables that name the server, token and workspace the acceptance
+// tests run against, and the runtime they create agents on.
+const (
+	envServerURL = "MULTICA_SERVER_URL"
+	envToken     = "MULTICA_TOKEN"
+	envWorkspace = "MULTICA_WORKSPACE"
+	envRuntimeID = "MULTICA_TEST_RUNTIME_ID"
+)
+
+// acceptanceRun reports whether this is an acceptance run, one with TF_ACC set.
+func acceptanceRun() bool {
+	return os.Getenv("TF_ACC") != ""
+}
+
+// testName returns a name unique to this test process, so runs against a
+// shared server do not see each other's objects.
+func testName(object string) string {
+	return fmt.Sprintf("tf-acc-%s-%d", object, os.Getpid())
+}
 
 // requireAcceptanceEnv skips the test unless the variables it needs are set.
 // TF_ACC itself is checked by resource.Test.
 func requireAcceptanceEnv(t *testing.T) string {
 	t.Helper()
 	requireServerEnv(t)
-	if os.Getenv(envRuntimeID) == "" && os.Getenv("TF_ACC") != "" {
+	if os.Getenv(envRuntimeID) == "" && acceptanceRun() {
 		t.Fatalf("%s must be set for acceptance tests", envRuntimeID)
 	}
 	return os.Getenv(envRuntimeID)
@@ -33,8 +51,8 @@ func requireAcceptanceEnv(t *testing.T) string {
 // requireServerEnv is requireAcceptanceEnv for a test that needs no runtime.
 func requireServerEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"MULTICA_SERVER_URL", "MULTICA_TOKEN", "MULTICA_WORKSPACE"} {
-		if os.Getenv(name) == "" && os.Getenv("TF_ACC") != "" {
+	for _, name := range []string{envServerURL, envToken, envWorkspace} {
+		if os.Getenv(name) == "" && acceptanceRun() {
 			t.Fatalf("%s must be set for acceptance tests", name)
 		}
 	}
@@ -44,9 +62,9 @@ func requireServerEnv(t *testing.T) {
 // tests run against.
 func acceptanceClient() (*client.Client, error) {
 	return client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
+		ServerURL:   os.Getenv(envServerURL),
+		Token:       os.Getenv(envToken),
+		WorkspaceID: client.WorkspaceID(os.Getenv(envWorkspace)),
 	})
 }
 
@@ -78,7 +96,8 @@ func importID(address string, attributes ...string) resource.ImportStateIdFunc {
 }
 
 // checkDestroyed is a CheckDestroy that fails while get still finds a
-// resource of resourceType from the final state.
+// resource of resourceType from the final state. It fails too when the state
+// holds no such resource, so a misspelt type cannot pass unchecked.
 func checkDestroyed(t *testing.T, resourceType string, get func(context.Context, *client.Client, string) error) resource.TestCheckFunc {
 	t.Helper()
 	return func(s *terraform.State) error {
@@ -86,13 +105,18 @@ func checkDestroyed(t *testing.T, resourceType string, get func(context.Context,
 		if err != nil {
 			return err
 		}
+		checked := 0
 		for _, rs := range s.RootModule().Resources {
 			if rs.Type != resourceType {
 				continue
 			}
+			checked++
 			if err := get(t.Context(), multicaClient, rs.Primary.ID); !client.IsNotFound(err) {
 				return fmt.Errorf("%s %s after destroy: err = %v, want 404", resourceType, rs.Primary.ID, err) //nolint:errorlint // err may be nil, and the message only reports it
 			}
+		}
+		if checked == 0 {
+			return fmt.Errorf("no %s in the final state to check", resourceType)
 		}
 		return nil
 	}
@@ -100,7 +124,8 @@ func checkDestroyed(t *testing.T, resourceType string, get func(context.Context,
 
 // checkLeftInPlace is a CheckDestroy for a resource whose destroy only
 // forgets the object: it fails unless get still finds every resource of
-// resourceType from the final state.
+// resourceType from the final state. It fails too when the state holds no
+// such resource, so a misspelt type cannot pass unchecked.
 func checkLeftInPlace(t *testing.T, resourceType string, get func(context.Context, *client.Client, string) error) resource.TestCheckFunc {
 	t.Helper()
 	return func(s *terraform.State) error {
@@ -108,13 +133,18 @@ func checkLeftInPlace(t *testing.T, resourceType string, get func(context.Contex
 		if err != nil {
 			return err
 		}
+		checked := 0
 		for _, rs := range s.RootModule().Resources {
 			if rs.Type != resourceType {
 				continue
 			}
+			checked++
 			if err := get(t.Context(), multicaClient, rs.Primary.ID); err != nil {
 				return fmt.Errorf("%s %s after destroy: %w, want it left in place", resourceType, rs.Primary.ID, err)
 			}
+		}
+		if checked == 0 {
+			return fmt.Errorf("no %s in the final state to check", resourceType)
 		}
 		return nil
 	}
@@ -137,21 +167,28 @@ func (c captureString) CheckValue(value any) error {
 // String names the check in failure messages.
 func (c captureString) String() string { return "any string" }
 
-// checkNotInState fails when any attribute of the resource at address holds
-// secret, so a write-only value has not leaked into state.
-func checkNotInState(address, secret string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[address]
-		if !ok {
-			return fmt.Errorf("%s not in state", address)
+// expectNotInState is a statecheck.StateCheck that fails when any attribute
+// of the resource at address holds secret, so a write-only value has not
+// leaked into state.
+type expectNotInState struct {
+	address string
+	secret  string
+}
+
+// CheckState looks for secret in every attribute value of the resource.
+func (e expectNotInState) CheckState(_ context.Context, req statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
+	for _, r := range req.State.Values.RootModule.Resources {
+		if r.Address != e.address {
+			continue
 		}
-		for name, value := range rs.Primary.Attributes {
-			if strings.Contains(value, secret) {
-				return fmt.Errorf("%s.%s holds the write-only secret", address, name)
+		for name, value := range r.AttributeValues {
+			if strings.Contains(fmt.Sprint(value), e.secret) {
+				resp.Error = fmt.Errorf("%s.%s holds the write-only secret", e.address, name)
 			}
 		}
-		return nil
+		return
 	}
+	resp.Error = fmt.Errorf("%s not in state", e.address)
 }
 
 // queryVersionChecks skips a query test on a CLI without list resources:

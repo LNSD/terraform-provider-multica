@@ -2,7 +2,6 @@ package resources_test
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -25,7 +24,7 @@ resource "multica_agent" "test" {
 func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-settings-%d", os.Getpid())
+	name := testName("agent-settings")
 	// The server masks the gateway token on read; the plan after each apply
 	// must still be empty.
 	set := `

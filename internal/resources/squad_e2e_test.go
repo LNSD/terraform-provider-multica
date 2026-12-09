@@ -2,7 +2,6 @@ package resources_test
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -47,7 +46,7 @@ resource "multica_squad" "test" {
 func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-squad-%d", os.Getpid())
+	name := testName("squad")
 	steps := []resource.TestStep{
 		{
 			Config: squadConfig(runtimeID, name, "one", true),
@@ -116,7 +115,7 @@ resource "multica_squad" "test" {
 func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-squad-avatar-%d", os.Getpid())
+	name := testName("squad-avatar")
 	steps := []resource.TestStep{
 		{
 			Config:            squadWithAvatar(runtimeID, name, blackPixelPNG),
@@ -155,7 +154,7 @@ func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 func TestAccSquad_HandoffModeOnMinimumServer_FailsPlan(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	if os.Getenv("TF_ACC") != "" {
+	if acceptanceRun() {
 		multicaClient := requireAcceptanceClient(t)
 		if err := multicaClient.LoadServerVersion(t.Context()); err != nil {
 			t.Fatal(err)
@@ -164,7 +163,7 @@ func TestAccSquad_HandoffModeOnMinimumServer_FailsPlan(t *testing.T) {
 			t.Skipf("the server (%q) has handoff_mode", multicaClient.ServerVersion())
 		}
 	}
-	name := fmt.Sprintf("tf-acc-squad-old-%d", os.Getpid())
+	name := testName("squad-old")
 	withMode := fmt.Sprintf(`
 resource "multica_agent" "leader" {
   name       = "%[2]s-leader"
@@ -193,6 +192,7 @@ resource "multica_squad" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives a squad and an agent and never deletes them.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
@@ -204,7 +204,7 @@ resource "multica_squad" "test" {
 func TestAccSquad_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-squad-query-%d", os.Getpid())
+	name := testName("squad-query")
 	kept := fmt.Sprintf(`
 resource "multica_agent" "leader" {
   name       = "%[2]s-leader"

@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -48,7 +47,7 @@ resource "multica_mcp_server" "test" {
 func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-mcp-%d", os.Getpid())
+	name := testName("agent-mcp")
 	var agentID, serverID string
 	steps := []resource.TestStep{
 		{
@@ -111,7 +110,7 @@ func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) 
 func TestAccAgentMCPServer_ServerDestroyedUnderIt_Reassigns(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-mcp-gone-%d", os.Getpid())
+	name := testName("agent-mcp-gone")
 	steps := []resource.TestStep{
 		{Config: agentMCPServerConfig(runtimeID, name, "false")},
 		{
@@ -141,7 +140,7 @@ func TestAccAgentMCPServer_ServerDestroyedUnderIt_Reassigns(t *testing.T) {
 func TestAccAgentMCPServer_CreateOverExistingAssignment_Refuses(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-mcp-existing-%d", os.Getpid())
+	name := testName("agent-mcp-existing")
 	steps := []resource.TestStep{
 		{Config: agentMCPServerParents(runtimeID, name)},
 		{
@@ -160,6 +159,7 @@ func TestAccAgentMCPServer_CreateOverExistingAssignment_Refuses(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkMCPServerDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -302,7 +302,7 @@ func (expectUnassigned) CheckState(ctx context.Context, req statecheck.CheckStat
 func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-mcp-query-%d", os.Getpid())
+	name := testName("agent-mcp-query")
 	var agentID, serverID string
 	steps := []resource.TestStep{
 		{
@@ -321,8 +321,8 @@ func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkAgentMCPServerUnassigned,
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkAgentMCPServerUnassigned,
 		Steps:                    steps,
 	})
 
