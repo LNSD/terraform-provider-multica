@@ -32,7 +32,7 @@ resource "multica_agent_mcp_server" "reviewer_docs" {
 
 ### Optional
 
-- `enabled` (Boolean) Whether the agent gets the server on its runs. A disabled assignment stays in place. Defaults to `true`.
+- `enabled` (Boolean) Whether the agent gets the server on its runs. A disabled assignment stays in place. Left unset, Terraform does not manage it, so a toggle made in Multica is kept; a new assignment then starts as the server sets it. `true` or `false` sets it.
 
 ## Import
 
