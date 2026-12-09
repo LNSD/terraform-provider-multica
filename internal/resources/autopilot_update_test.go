@@ -76,9 +76,13 @@ func TestAutopilotCreate_StatusCallFails_StateHoldsCreatedAutopilot(t *testing.T
 	config.DeletionProtection = types.BoolNull()
 
 	//* When
-	state := runCreate(t, &autopilotResource{client: c}, &planned, &config)
+	resp := runCreate(t, &autopilotResource{client: c}, &planned, &config)
+	state := resp.State
 
 	//* Then
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create reported no error, want the failed call reported")
+	}
 	if got := stateString(t, state, "id"); got != "ap1" {
 		t.Errorf("id in state = %q, want the created autopilot ap1", got)
 	}

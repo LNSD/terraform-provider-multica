@@ -82,3 +82,16 @@ func TestVisibilityFor_WithMemberTargetOnly_ReturnsPrivate(t *testing.T) {
 		t.Errorf("visibilityFor() = %s, want %q", got, visibilityPrivate)
 	}
 }
+
+func TestAgentModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
+	//* Given
+	object := NewAgentResource()
+
+	//* When
+	diags := readNullStateInto(t, object, &agentModel{})
+
+	//* Then
+	if diags.HasError() {
+		t.Errorf("agentModel does not match the schema: %v", diags)
+	}
+}

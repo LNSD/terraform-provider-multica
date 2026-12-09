@@ -104,6 +104,8 @@ func TestAgentPlan_WithSkillIDsUnsetAndSkillBoundOutsideTerraform_PlansNoChange(
 resource "multica_agent" "test" {
   name       = "a"
   runtime_id = "r0000000-0000-4000-8000-000000000001"
+	//* Then
+	// The framework fails a PlanOnly step whose plan is not empty.
 }
 `
 

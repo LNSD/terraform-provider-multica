@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -63,7 +64,7 @@ func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) re
 
 // runCreate runs Create for planned and returns the state it saved, null
 // when it saved none.
-func runCreate(t *testing.T, r resource.Resource, planned, config any) tfsdk.State {
+func runCreate(t *testing.T, r resource.Resource, planned, config any) resource.CreateResponse {
 	t.Helper()
 	ctx := t.Context()
 	var schemaResp resource.SchemaResponse
@@ -85,7 +86,7 @@ func runCreate(t *testing.T, r resource.Resource, planned, config any) tfsdk.Sta
 	}
 
 	r.Create(ctx, req, &resp)
-	return resp.State
+	return resp
 }
 
 // stateString returns the string attribute name of state.
@@ -121,4 +122,25 @@ func expectWrite(t *testing.T, server *multicatest.Server, method, path string, 
 		return
 	}
 	t.Errorf("no write received, want %s %s", method, path)
+}
+
+// readNullStateInto reads a state of r's schema, every attribute null, into
+// model. A tfsdk tag that names no attribute, or an attribute with no field,
+// is an error diagnostic.
+func readNullStateInto(t *testing.T, r resource.Resource, model any) diag.Diagnostics {
+	t.Helper()
+	ctx := t.Context()
+	var schemaResp resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+	s := schemaResp.Schema
+	object, ok := s.Type().TerraformType(ctx).(tftypes.Object)
+	if !ok {
+		t.Fatalf("schema type = %T, want tftypes.Object", s.Type().TerraformType(ctx))
+	}
+	attributes := map[string]tftypes.Value{}
+	for name, attributeType := range object.AttributeTypes {
+		attributes[name] = tftypes.NewValue(attributeType, nil)
+	}
+	state := tfsdk.State{Schema: s, Raw: tftypes.NewValue(object, attributes)}
+	return state.Get(ctx, model)
 }

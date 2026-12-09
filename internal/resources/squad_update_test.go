@@ -70,9 +70,13 @@ func TestSquadCreate_InstructionsCallFails_StateHoldsCreatedSquad(t *testing.T) 
 	config.DeletionProtection = types.BoolNull()
 
 	//* When
-	state := runCreate(t, &squadResource{client: c}, &planned, &config)
+	resp := runCreate(t, &squadResource{client: c}, &planned, &config)
+	state := resp.State
 
 	//* Then
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create reported no error, want the failed call reported")
+	}
 	if got := stateString(t, state, "id"); got != "s1" {
 		t.Errorf("id in state = %q, want the created squad s1", got)
 	}
@@ -116,9 +120,13 @@ func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
 	config.DeletionProtection = types.BoolNull()
 
 	//* When
-	state := runUpdate(t, &squadResource{client: c}, &prior, &planned, &config).State
+	resp := runUpdate(t, &squadResource{client: c}, &prior, &planned, &config)
+	state := resp.State
 
 	//* Then
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update reported no error, want the failed call reported")
+	}
 	if got := stateString(t, state, "name"); got != "new" {
 		t.Errorf("name in state = %q, want the written name new", got)
 	}

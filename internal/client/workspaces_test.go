@@ -27,36 +27,116 @@ func TestWorkspacesSetRepos_WithNil_SendsEmptyList(t *testing.T) {
 	}
 }
 
-func TestWorkspaceSettingsPRMergeStatus_ReadsAsTheServerDoes(t *testing.T) {
-	tests := []struct {
-		name     string
-		settings string
-		want     string
-	}{
-		{"empty document", `{}`, "done"},
-		{"stored choice", `{"pr_merge_status":"in_review"}`, "in_review"},
-		{"stored choice, unnormalized", `{"pr_merge_status":" Done "}`, "done"},
-		{"empty choice", `{"pr_merge_status":""}`, "none"},
-		{"legacy switch off", `{"pr_auto_complete_enabled":false}`, "none"},
-		{"legacy switch on", `{"pr_auto_complete_enabled":true}`, "done"},
-		{"legacy switch not a boolean", `{"pr_auto_complete_enabled":"no"}`, "none"},
-		{"choice wins over legacy switch", `{"pr_merge_status":"done","pr_auto_complete_enabled":false}`, "done"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			//* Given
-			var settings WorkspaceSettings
-			if err := json.Unmarshal([]byte(tt.settings), &settings); err != nil {
-				t.Fatal(err)
-			}
+func TestWorkspaceSettingsPRMergeStatus_WithEmptyDocument_ReturnsDone(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{}`)
 
-			//* When
-			got := settings.PRMergeStatus()
+	//* When
+	got := settings.PRMergeStatus()
 
-			//* Then
-			if got != tt.want {
-				t.Errorf("PRMergeStatus() = %q, want %q", got, tt.want)
-			}
-		})
+	//* Then
+	if got != "done" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "done")
 	}
+}
+
+func TestWorkspaceSettingsPRMergeStatus_WithStoredChoice_ReturnsIt(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"pr_merge_status":"in_review"}`)
+
+	//* When
+	got := settings.PRMergeStatus()
+
+	//* Then
+	if got != "in_review" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "in_review")
+	}
+}
+
+func TestWorkspaceSettingsPRMergeStatus_WithUnnormalizedChoice_ReturnsItNormalized(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"pr_merge_status":" Done "}`)
+
+	//* When
+	got := settings.PRMergeStatus()
+
+	//* Then
+	if got != "done" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "done")
+	}
+}
+
+func TestWorkspaceSettingsPRMergeStatus_WithEmptyChoice_ReturnsNone(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"pr_merge_status":""}`)
+
+	//* When
+	got := settings.PRMergeStatus()
+
+	//* Then
+	if got != "none" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "none")
+	}
+}
+
+func TestWorkspaceSettingsPRMergeStatus_WithLegacySwitchOff_ReturnsNone(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"pr_auto_complete_enabled":false}`)
+
+	//* When
+	got := settings.PRMergeStatus()
+
+	//* Then
+	if got != "none" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "none")
+	}
+}
+
+func TestWorkspaceSettingsPRMergeStatus_WithLegacySwitchOn_ReturnsDone(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"pr_auto_complete_enabled":true}`)
+
+	//* When
+	got := settings.PRMergeStatus()
+
+	//* Then
+	if got != "done" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "done")
+	}
+}
+
+func TestWorkspaceSettingsPRMergeStatus_WithLegacySwitchNotABoolean_ReturnsNone(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"pr_auto_complete_enabled":"no"}`)
+
+	//* When
+	got := settings.PRMergeStatus()
+
+	//* Then
+	if got != "none" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "none")
+	}
+}
+
+func TestWorkspaceSettingsPRMergeStatus_WithChoiceAndLegacySwitch_ReturnsTheChoice(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"pr_merge_status":"done","pr_auto_complete_enabled":false}`)
+
+	//* When
+	got := settings.PRMergeStatus()
+
+	//* Then
+	if got != "done" {
+		t.Errorf("PRMergeStatus() = %q, want %q", got, "done")
+	}
+}
+
+// decodeWorkspaceSettings decodes document as the server's settings JSON.
+func decodeWorkspaceSettings(t *testing.T, document string) WorkspaceSettings {
+	t.Helper()
+	var settings WorkspaceSettings
+	if err := json.Unmarshal([]byte(document), &settings); err != nil {
+		t.Fatalf("decoding %s: %v", document, err)
+	}
+	return settings
 }

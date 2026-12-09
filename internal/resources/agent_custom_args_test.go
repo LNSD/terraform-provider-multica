@@ -35,6 +35,8 @@ func TestAgentPlan_WithCustomArgsUnsetAndArgsSetOutsideTerraform_PlansNoChange(t
 			},
 		},
 	})
+	//* Then
+	// The framework fails a PlanOnly step whose plan is not empty.
 }
 
 func TestAgentUpdate_WithCustomArgsUnset_SendsNoCustomArgs(t *testing.T) {
