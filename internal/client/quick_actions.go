@@ -133,7 +133,7 @@ func (s *QuickActionsService) List(ctx context.Context) ([]QuickAction, error) {
 func (s *QuickActionsService) Get(ctx context.Context, id QuickActionID) (*QuickAction, error) {
 	actions, err := s.List(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get quick action %q: %w", id, err)
 	}
 	for i := range actions {
 		// The server returns a UUID in lower case, whatever case it was sent in.
@@ -141,7 +141,7 @@ func (s *QuickActionsService) Get(ctx context.Context, id QuickActionID) (*Quick
 			return &actions[i], nil
 		}
 	}
-	return nil, notFoundInList(quickActionsPath, "quick action not found")
+	return nil, fmt.Errorf("get quick action %q: %w", id, notFoundInList(quickActionsPath, "quick action not found"))
 }
 
 // Create creates an active action owned by the token's user and returns it.

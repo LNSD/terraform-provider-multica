@@ -158,7 +158,8 @@ func addSquadMemberOutsideTerraform(t *testing.T, squadID, agentName string) {
 	}
 	for _, agent := range agents {
 		if agent.Name == agentName {
-			member := client.SquadMember{MemberType: client.SquadMemberAgent, MemberID: string(agent.ID)}
+			key := client.SquadMemberKey{MemberType: client.SquadMemberAgent, MemberID: string(agent.ID)}
+			member := client.SquadMember{SquadMemberKey: key}
 			if err := multicaClient.Squads.AddMember(t.Context(), client.SquadID(squadID), member); err != nil {
 				t.Fatal(err)
 			}
@@ -172,7 +173,8 @@ func addSquadMemberOutsideTerraform(t *testing.T, squadID, agentName string) {
 func setSquadMemberRole(t *testing.T, squadID, agentID, role string) {
 	t.Helper()
 	multicaClient := requireAcceptanceClient(t)
-	member := client.SquadMember{MemberType: client.SquadMemberAgent, MemberID: agentID, Role: role}
+	key := client.SquadMemberKey{MemberType: client.SquadMemberAgent, MemberID: agentID}
+	member := client.SquadMember{SquadMemberKey: key, Role: role}
 	if err := multicaClient.Squads.UpdateMemberRole(t.Context(), client.SquadID(squadID), member); err != nil {
 		t.Fatal(err)
 	}

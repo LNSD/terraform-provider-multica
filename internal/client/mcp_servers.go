@@ -72,8 +72,16 @@ func (s *MCPServersService) libraryPath() string {
 	return workspacePath(s.client.workspaceID) + "/mcp-servers"
 }
 
+func (s *MCPServersService) mcpServerPath(id MCPServerID) string {
+	return s.libraryPath() + "/" + url.PathEscape(string(id))
+}
+
 func agentMCPServersPath(agentID AgentID) string {
 	return agentPath(agentID) + "/mcp-servers"
+}
+
+func agentMCPServerPath(agentID AgentID, id MCPServerID) string {
+	return agentMCPServersPath(agentID) + "/" + url.PathEscape(string(id))
 }
 
 // List returns the servers of the client's workspace library.
@@ -100,9 +108,13 @@ func (s *MCPServersService) List(ctx context.Context) ([]MCPServer, error) {
 func (s *MCPServersService) Get(ctx context.Context, id MCPServerID) (*MCPServer, error) {
 	servers, err := s.List(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get MCP server %q: %w", id, err)
 	}
-	return findMCPServer(servers, id, s.libraryPath())
+	server, err := findMCPServer(servers, id, s.libraryPath())
+	if err != nil {
+		return nil, fmt.Errorf("get MCP server %q: %w", id, err)
+	}
+	return server, nil
 }
 
 // Create adds a server to the library and returns it. A name already taken
@@ -127,7 +139,7 @@ func (s *MCPServersService) Create(ctx context.Context, request MCPServerRequest
 //upstream:handler UpdateWorkspaceMcpServer
 func (s *MCPServersService) Update(ctx context.Context, id MCPServerID, request MCPServerRequest) (*MCPServer, error) {
 	var server MCPServer
-	path := s.libraryPath() + "/" + url.PathEscape(string(id))
+	path := s.mcpServerPath(id)
 	if err := s.client.do(ctx, http.MethodPut, path, request, &server); err != nil {
 		return nil, fmt.Errorf("update MCP server %q: %w", id, err)
 	}
@@ -141,7 +153,7 @@ func (s *MCPServersService) Update(ctx context.Context, id MCPServerID, request 
 //
 //upstream:handler DeleteWorkspaceMcpServer
 func (s *MCPServersService) Delete(ctx context.Context, id MCPServerID) error {
-	path := s.libraryPath() + "/" + url.PathEscape(string(id))
+	path := s.mcpServerPath(id)
 	if err := s.client.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
 		return fmt.Errorf("delete MCP server %q: %w", id, err)
 	}
@@ -213,7 +225,7 @@ func (s *MCPServersService) Assign(ctx context.Context, agentID AgentID, id MCPS
 //
 //upstream:handler SetAgentMcpServerEnabled
 func (s *MCPServersService) SetEnabled(ctx context.Context, agentID AgentID, id MCPServerID, enabled bool) error {
-	path := agentMCPServersPath(agentID) + "/" + url.PathEscape(string(id)) + "/enabled"
+	path := agentMCPServerPath(agentID, id) + "/enabled"
 	if err := s.client.do(ctx, http.MethodPut, path, setAgentMCPServerEnabled{Enabled: enabled}, nil); err != nil {
 		return fmt.Errorf("set MCP server %q of agent %q enabled: %w", id, agentID, err)
 	}
@@ -227,7 +239,7 @@ func (s *MCPServersService) SetEnabled(ctx context.Context, agentID AgentID, id 
 //
 //upstream:handler RemoveAgentMcpServer
 func (s *MCPServersService) Unassign(ctx context.Context, agentID AgentID, id MCPServerID) error {
-	path := agentMCPServersPath(agentID) + "/" + url.PathEscape(string(id))
+	path := agentMCPServerPath(agentID, id)
 	if err := s.client.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
 		return fmt.Errorf("unassign MCP server %q from agent %q: %w", id, agentID, err)
 	}

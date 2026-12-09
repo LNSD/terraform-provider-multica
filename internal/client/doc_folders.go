@@ -82,7 +82,7 @@ func (s *DocFoldersService) List(ctx context.Context) ([]DocFolder, error) {
 func (s *DocFoldersService) Get(ctx context.Context, id DocFolderID) (*DocFolder, error) {
 	folders, err := s.List(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get doc folder %q: %w", id, err)
 	}
 	for i := range folders {
 		// The server returns a UUID in lower case, whatever case it was sent in.
@@ -90,7 +90,7 @@ func (s *DocFoldersService) Get(ctx context.Context, id DocFolderID) (*DocFolder
 			return &folders[i], nil
 		}
 	}
-	return nil, notFoundInList(docTreePath, "doc folder not found")
+	return nil, fmt.Errorf("get doc folder %q: %w", id, notFoundInList(docTreePath, "doc folder not found"))
 }
 
 // Create creates a folder and returns it.

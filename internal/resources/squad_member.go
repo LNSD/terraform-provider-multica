@@ -189,7 +189,7 @@ func (r *squadMemberResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	member := client.SquadMember{MemberType: key.MemberType, MemberID: key.MemberID}
+	member := client.SquadMember{SquadMemberKey: key}
 	// An unset role is unknown in the plan; the new member then has none.
 	if isKnown(plan.Role) {
 		member.Role = plan.Role.ValueString()
@@ -248,7 +248,7 @@ func (r *squadMemberResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	squadID, key := squadMemberOf(plan)
-	member := client.SquadMember{MemberType: key.MemberType, MemberID: key.MemberID, Role: plan.Role.ValueString()}
+	member := client.SquadMember{SquadMemberKey: key, Role: plan.Role.ValueString()}
 	if err := r.client.Squads.UpdateMemberRole(ctx, squadID, member); err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to set squad member role",
@@ -337,7 +337,7 @@ func (r *squadMemberResource) findMember(ctx context.Context, squadID client.Squ
 		return nil, err
 	}
 	for _, candidate := range members {
-		if candidate.Key() == member {
+		if candidate.SquadMemberKey == member {
 			return &candidate, nil
 		}
 	}

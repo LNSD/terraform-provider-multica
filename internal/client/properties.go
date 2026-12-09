@@ -76,7 +76,7 @@ type PropertyConfig struct {
 type PropertyOption struct {
 	// ID is the option's UUID. The server makes one when it is empty, and
 	// issue values refer to it, so an option keeps it for life.
-	ID string `json:"id,omitempty"`
+	ID PropertyOptionID `json:"id,omitempty"`
 	// Name is unique among the property's options, compared
 	// case-insensitively. At most 32 characters.
 	Name string `json:"name"`

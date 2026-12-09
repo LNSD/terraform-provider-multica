@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/hashicorp/go-version"
 )
@@ -60,17 +61,15 @@ type Squad struct {
 	AvatarURL *string `json:"avatar_url"`
 	// ArchivedAt is when the squad was deleted, or nil. Deleting a squad
 	// archives it, and an archived squad can still be read.
-	ArchivedAt *string `json:"archived_at"`
+	ArchivedAt *time.Time `json:"archived_at"`
 }
 
 // SquadMember is one member of a squad.
 //
 //upstream:type SquadMemberResponse
 type SquadMember struct {
-	// MemberType says what MemberID names.
-	MemberType SquadMemberType `json:"member_type"`
-	// MemberID is the UUID of the agent or workspace member.
-	MemberID string `json:"member_id"`
+	// SquadMemberKey names the member. Its fields stay flat in the JSON.
+	SquadMemberKey
 	// Role is free text describing the member's part in the squad. The
 	// leader added by the server has the role "leader".
 	Role string `json:"role"`
@@ -106,14 +105,13 @@ type UpdateSquadRequest struct {
 // SquadMemberKey names a member within a squad: what the member is and its
 // ID. A member's role is not part of its identity. It is also the body of
 // DELETE /api/squads/{id}/members.
+//
+//upstream:type SquadMemberResponse
 type SquadMemberKey struct {
+	// MemberType says what MemberID names.
 	MemberType SquadMemberType `json:"member_type"`
-	MemberID   string          `json:"member_id"`
-}
-
-// Key returns the key that names m within its squad.
-func (m SquadMember) Key() SquadMemberKey {
-	return SquadMemberKey{MemberType: m.MemberType, MemberID: m.MemberID}
+	// MemberID is the UUID of the agent or workspace member.
+	MemberID string `json:"member_id"`
 }
 
 // SquadsService is the /api/squads endpoints. Reach it as Client.Squads.

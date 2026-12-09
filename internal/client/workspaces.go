@@ -116,23 +116,30 @@ type WorkspaceUpdate struct {
 	Settings WorkspaceSettings `json:"settings,omitzero"`
 }
 
-// Keys of the workspace settings document the provider manages. Each flag
-// counts as on when absent.
+// SettingFlag is the key of a boolean in the workspace settings document.
+// Each flag counts as on when absent.
+type SettingFlag string
+
+// Flags of the workspace settings document the provider manages.
 const (
 	// SettingGitHubEnabled is the GitHub master switch. When off, the other
 	// GitHub flags have no effect, but they keep their stored values.
-	SettingGitHubEnabled = "github_enabled"
+	SettingGitHubEnabled SettingFlag = "github_enabled"
 	// SettingGitHubPRSidebarEnabled shows linked pull requests on issues.
-	SettingGitHubPRSidebarEnabled = "github_pr_sidebar_enabled"
+	SettingGitHubPRSidebarEnabled SettingFlag = "github_pr_sidebar_enabled"
 	// SettingGitHubAutoLinkPRsEnabled links pull requests to the issues
 	// they name.
-	SettingGitHubAutoLinkPRsEnabled = "github_auto_link_prs_enabled"
+	SettingGitHubAutoLinkPRsEnabled SettingFlag = "github_auto_link_prs_enabled"
 	// SettingCoAuthoredByEnabled makes the daemon add a Co-authored-by
 	// trailer to agents' commits.
-	SettingCoAuthoredByEnabled = "co_authored_by_enabled"
-	// SettingPRMergeStatus is "none", or the key of the status an issue
+	SettingCoAuthoredByEnabled SettingFlag = "co_authored_by_enabled"
+)
+
+// Other keys of the workspace settings document.
+const (
+	// settingPRMergeStatus is "none", or the key of the status an issue
 	// moves to when every linked pull request is merged.
-	SettingPRMergeStatus = "pr_merge_status"
+	settingPRMergeStatus = "pr_merge_status"
 	// settingPRAutoCompleteEnabled is the retired switch pr_merge_status
 	// replaced. The server keeps it in step on every settings write; it
 	// only decides pr_merge_status when that key is absent.
@@ -152,11 +159,12 @@ type WorkspaceSettings map[string]json.RawMessage
 
 // Flag returns the flag stored under key, or true when it is absent or not
 // a boolean, as the server and the daemon read it.
-func (s WorkspaceSettings) Flag(key string) bool {
+func (s WorkspaceSettings) Flag(key SettingFlag) bool {
 	var on bool
+	raw := s[string(key)]
 	// Decoding JSON null into a bool succeeds and leaves false, so null is
 	// checked apart: it counts as absent.
-	if err := json.Unmarshal(s[key], &on); err != nil || string(s[key]) == "null" {
+	if err := json.Unmarshal(raw, &on); err != nil || string(raw) == "null" {
 		return true
 	}
 	return on
@@ -169,7 +177,7 @@ func (s WorkspaceSettings) Flag(key string) bool {
 //
 //upstream:func prMergeStatusFromSettings
 func (s WorkspaceSettings) PRMergeStatus() string {
-	raw, ok := s[SettingPRMergeStatus]
+	raw, ok := s[settingPRMergeStatus]
 	if !ok || string(raw) == "null" {
 		switch legacy, ok := s[settingPRAutoCompleteEnabled]; {
 		case !ok, string(legacy) == "null", string(legacy) == "true":
@@ -189,13 +197,14 @@ func (s WorkspaceSettings) PRMergeStatus() string {
 }
 
 // WithFlag returns a copy of s with the flag key set to on.
-func (s WorkspaceSettings) WithFlag(key string, on bool) WorkspaceSettings {
-	return s.with(key, json.RawMessage(strconv.FormatBool(on)))
+func (s WorkspaceSettings) WithFlag(key SettingFlag, on bool) WorkspaceSettings {
+	return s.with(string(key), json.RawMessage(strconv.FormatBool(on)))
 }
 
-// WithString returns a copy of s with key set to value.
-func (s WorkspaceSettings) WithString(key, value string) WorkspaceSettings {
-	return s.with(key, json.RawMessage(strconv.Quote(value)))
+// WithPRMergeStatus returns a copy of s with pr_merge_status set to
+// statusKey: "none", or the key of an issue status.
+func (s WorkspaceSettings) WithPRMergeStatus(statusKey string) WorkspaceSettings {
+	return s.with(settingPRMergeStatus, json.RawMessage(strconv.Quote(statusKey)))
 }
 
 // with returns a copy of s with key set to raw. s is left unchanged.
@@ -287,26 +296,4 @@ func (s *WorkspacesService) Update(ctx context.Context, update WorkspaceUpdate) 
 		return nil, fmt.Errorf("update workspace %q: %w", id, err)
 	}
 	return &workspace, nil
-}
-
-// ListMembers returns the members of the client's workspace.
-//
-// The server leaves out guests unless the request declares that its client
-// can show them. This method does not declare it, so guests are never
-// returned: the multica_member(s) data sources have always read the
-// workspace without them. WorkspaceMembersService.List includes them.
-//
-// The response is a JSON array.
-//
-// GET /api/workspaces/{id}/members
-//
-//upstream:handler ListMembersWithUser
-func (s *WorkspacesService) ListMembers(ctx context.Context) ([]Member, error) {
-	id := s.client.workspaceID
-	var members []Member
-	path := workspacePath(id) + "/members"
-	if err := s.client.do(ctx, http.MethodGet, path, nil, &members); err != nil {
-		return nil, fmt.Errorf("list members of workspace %q: %w", id, err)
-	}
-	return members, nil
 }

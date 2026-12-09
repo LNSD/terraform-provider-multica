@@ -450,7 +450,7 @@ func plannedPropertyConfig(ctx context.Context, plan propertyModel) (*client.Pro
 	config := &client.PropertyConfig{Options: make([]client.PropertyOption, len(planned))}
 	for i, option := range planned {
 		config.Options[i] = client.PropertyOption{
-			ID:    option.ID.ValueString(),
+			ID:    client.PropertyOptionID(option.ID.ValueString()),
 			Name:  option.Name.ValueString(),
 			Color: option.Color.ValueString(),
 		}
@@ -473,7 +473,7 @@ func applyProperty(ctx context.Context, model *propertyModel, property *client.P
 	options := make([]propertyOptionModel, len(property.Config.Options))
 	for i, option := range property.Config.Options {
 		options[i] = propertyOptionModel{
-			ID:    types.StringValue(option.ID),
+			ID:    types.StringValue(string(option.ID)),
 			Name:  types.StringValue(option.Name),
 			Color: types.StringValue(option.Color),
 		}

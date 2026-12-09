@@ -503,7 +503,7 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 	leaderID := plan.LeaderID.ValueString()
 	current := map[client.SquadMemberKey]string{}
 	for _, member := range nonLeaderMembers(serverMembers, leaderID) {
-		current[member.Key()] = member.Role
+		current[member.SquadMemberKey] = member.Role
 	}
 
 	for key := range current {
@@ -516,7 +516,7 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 		}
 	}
 	for key, role := range planned {
-		member := client.SquadMember{MemberType: key.MemberType, MemberID: key.MemberID, Role: role}
+		member := client.SquadMember{SquadMemberKey: key, Role: role}
 		currentRole, exists := current[key]
 		if !exists {
 			err = r.client.Squads.AddMember(ctx, id, member)

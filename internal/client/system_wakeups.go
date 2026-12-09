@@ -72,12 +72,12 @@ func (s *SystemWakeupsService) List(ctx context.Context) ([]SystemWakeup, error)
 func (s *SystemWakeupsService) Get(ctx context.Context, rule string) (*SystemWakeup, error) {
 	rules, err := s.List(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get system wakeup rule %q: %w", rule, err)
 	}
 	if found := findSystemWakeup(rules, rule); found != nil {
 		return found, nil
 	}
-	return nil, notFoundInList(systemWakeupsPath, "system wakeup rule not found")
+	return nil, fmt.Errorf("get system wakeup rule %q: %w", rule, notFoundInList(systemWakeupsPath, "system wakeup rule not found"))
 }
 
 // Update changes the non-nil fields of rule's workspace default and returns
