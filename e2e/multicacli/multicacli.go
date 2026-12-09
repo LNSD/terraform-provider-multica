@@ -56,6 +56,7 @@ type Project struct {
 	StartDate   *string `json:"start_date"`
 	DueDate     *string `json:"due_date"`
 	Visibility  string  `json:"visibility"`
+	WorkflowID  *string `json:"workflow_id"`
 }
 
 // ProjectResource is one entry the CLI prints for `multica project resource
@@ -308,4 +309,52 @@ func (c *CLI) AgentEnvSet(ctx context.Context, id string, env map[string]string)
 		return err
 	}
 	return c.runJSON(ctx, nil, "agent", "env", "set", id, "--custom-env", string(encoded))
+}
+
+// Workflow is the JSON the CLI prints for `multica workflow get`.
+type Workflow struct {
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Steps       []WorkflowStep `json:"steps"`
+}
+
+// WorkflowStep is one step of a Workflow.
+type WorkflowStep struct {
+	StatusKey string `json:"status_key"`
+	Handler   struct {
+		Type string `json:"type"`
+		ID   string `json:"id"`
+	} `json:"handler"`
+	Instructions  string `json:"instructions"`
+	NextStatusKey string `json:"next_status_key"`
+}
+
+// WorkflowGet runs `multica workflow get <id>`.
+func (c *CLI) WorkflowGet(ctx context.Context, id string) (Workflow, error) {
+	var workflow Workflow
+	err := c.runJSON(ctx, &workflow, "workflow", "get", id, "--output", "json")
+	return workflow, err
+}
+
+// Issue is the JSON the CLI prints for `multica issue get`, reduced to what
+// the suite checks.
+type Issue struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+// IssueCreate runs `multica issue create` for an issue of the project on
+// the status.
+func (c *CLI) IssueCreate(ctx context.Context, title, projectID, status string) (Issue, error) {
+	var issue Issue
+	err := c.runJSON(ctx, &issue, "issue", "create", "--title", title, "--project", projectID, "--status", status, "--output", "json")
+	return issue, err
+}
+
+// IssueGet runs `multica issue get <id>`.
+func (c *CLI) IssueGet(ctx context.Context, id string) (Issue, error) {
+	var issue Issue
+	err := c.runJSON(ctx, &issue, "issue", "get", id, "--output", "json")
+	return issue, err
 }

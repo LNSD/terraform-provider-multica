@@ -95,6 +95,9 @@ type Project struct {
 	DueDate *string `json:"due_date"`
 	// Visibility says who can see the project.
 	Visibility ProjectVisibility `json:"visibility"`
+	// WorkflowID is the issue workflow the project uses, or nil for the
+	// workspace's Default workflow.
+	WorkflowID *IssueWorkflowID `json:"workflow_id"`
 }
 
 // CreateProjectRequest is the body of POST /api/projects. Fields mean the
@@ -119,6 +122,10 @@ type CreateProjectRequest struct {
 	// MemberIDs are the members of a private project. The server adds the
 	// token's user and a member lead itself.
 	MemberIDs []MemberID `json:"member_ids,omitempty"`
+	// WorkflowID is the issue workflow the project uses; nil uses the
+	// workspace's Default workflow. The update request has no such field:
+	// SetWorkflow changes it.
+	WorkflowID *IssueWorkflowID `json:"workflow_id,omitempty"`
 }
 
 // UpdateProjectRequest is the body of PUT /api/projects/{id}.
@@ -289,4 +296,54 @@ func (s *ProjectsService) RemoveMember(ctx context.Context, id ProjectID, userID
 		return fmt.Errorf("remove member %q from project %q: %w", userID, id, err)
 	}
 	return nil
+}
+
+// SetProjectWorkflowRequest is the body of POST /api/projects/{id}/workflow.
+//
+//upstream:type SetProjectWorkflowRequest
+type SetProjectWorkflowRequest struct {
+	// WorkflowID is the workflow to use; nil switches to the workspace's
+	// Default workflow.
+	WorkflowID *IssueWorkflowID `json:"workflow_id"`
+	// StatusMapping moves the project's issues on each status the new
+	// workflow does not list (key) to one it lists (value).
+	StatusMapping map[string]string `json:"status_mapping,omitempty"`
+	// DryRun returns the issues the switch would move, without switching.
+	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// SetWorkflow switches the project to another issue workflow and returns
+// the project. When issues sit on a status the new workflow does not list,
+// request.StatusMapping must name where they go, or the server answers 409
+// and changes nothing. request.DryRun must be false; see PlanSetWorkflow.
+//
+// POST /api/projects/{id}/workflow
+//
+//upstream:handler SetProjectWorkflow
+func (s *ProjectsService) SetWorkflow(ctx context.Context, id ProjectID, request SetProjectWorkflowRequest) (*Project, error) {
+	var response struct {
+		Project Project `json:"project"`
+	}
+	if err := s.client.do(ctx, http.MethodPost, projectPath(id)+"/workflow", request, &response); err != nil {
+		return nil, fmt.Errorf("set workflow of project %q: %w", id, err)
+	}
+	return &response.Project, nil
+}
+
+// PlanSetWorkflow checks request as SetWorkflow would, without switching,
+// and returns the statuses whose issues it would move. The status mapping
+// is not checked.
+//
+// POST /api/projects/{id}/workflow with dry_run
+//
+//upstream:handler SetProjectWorkflow
+func (s *ProjectsService) PlanSetWorkflow(ctx context.Context, id ProjectID, request SetProjectWorkflowRequest) (*StatusMappingPlan, error) {
+	request.DryRun = true
+	var response struct {
+		Plan StatusMappingPlan `json:"plan"`
+	}
+	if err := s.client.do(ctx, http.MethodPost, projectPath(id)+"/workflow", request, &response); err != nil {
+		return nil, fmt.Errorf("check workflow switch of project %q: %w", id, err)
+	}
+	return &response.Plan, nil
 }

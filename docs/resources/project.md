@@ -56,6 +56,8 @@ resource "multica_project" "example" {
 - `start_date` (String) Start day, as `YYYY-MM-DD`. Left unset, Terraform does not manage it, so a date set in Multica is kept; `""` clears it.
 - `status` (String) One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`. Left unset, Terraform does not manage it, so a status set in Multica is kept; a new project is `planned`.
 - `visibility` (String) Who can see the project: `workspace` (every member) or `private` (its members only). Left unset, the visibility on the server is not managed; a new project is `workspace`. Only a workspace owner or admin, or the member who manages the project's access, may change it.
+- `workflow_id` (String) UUID of the issue workflow the project uses (`multica_issue_workflow.id`); `""` uses the workspace's Default workflow, which cannot be named by its ID. Left unset, Terraform does not manage it, so a workflow chosen in Multica is kept; a new project uses Default. Switching to a workflow that does not list a status the project's issues are on needs `workflow_status_mapping`.
+- `workflow_status_mapping` (Map of String) Where to move the project's issues when `workflow_id` changes to a workflow that does not list a status they are on: that status key to the key of a status the new workflow lists. The plan fails when such a status has no entry, so no issue moves unless named here. Remove the attribute once the switch is applied, so a later switch does not move issues by an old entry.
 
 ### Read-Only
 

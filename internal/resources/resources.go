@@ -326,3 +326,29 @@ func validateWriteOnly(stored, writeOnly attr.Value, version types.Int64, name s
 		)
 	}
 }
+
+// checkStatusMapping fails when mapping, a status_mapping value, has no
+// entry for a status the server would move issues off.
+func checkStatusMapping(ctx context.Context, at path.Path, mapping types.Map, plan *client.StatusMappingPlan) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if len(plan.Required) == 0 || mapping.IsUnknown() {
+		return diags
+	}
+	targets := map[string]string{}
+	if !mapping.IsNull() {
+		diags.Append(mapping.ElementsAs(ctx, &targets, false)...)
+		if diags.HasError() {
+			return diags
+		}
+	}
+	for _, required := range plan.Required {
+		if targets[required.StatusKey] != "" {
+			continue
+		}
+		diags.AddAttributeError(at, "Issues would have to move",
+			fmt.Sprintf("%d issue(s) are on the status %q, which the change leaves out. The provider never moves issues on its own: "+
+				"name the status to move them to in %s, for example { %s = \"todo\" }, or move the issues in Multica first.",
+				required.IssueCount, required.StatusKey, at, required.StatusKey))
+	}
+	return diags
+}
