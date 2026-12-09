@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"os"
 	"regexp"
 	"testing"
@@ -186,10 +185,7 @@ func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 // getQuickAction is the lookup checkDestroyed runs for multica_quick_action.
 // An action the client cannot find is reported as a 404.
 func getQuickAction(ctx context.Context, c *client.Client, id string) error {
-	action, err := c.QuickActions.Get(ctx, client.QuickActionID(id))
-	if err == nil && action == nil {
-		return &client.APIError{StatusCode: http.StatusNotFound, Message: "quick action not in the list"}
-	}
+	_, err := c.QuickActions.Get(ctx, client.QuickActionID(id))
 	return err
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // DocFolder is a knowledge-base folder, as the server returns it.
@@ -58,6 +59,9 @@ func docFolderPath(id DocFolderID) string {
 	return "/api/doc-folders/" + url.PathEscape(string(id))
 }
 
+// docTreePath lists the doc tree, folders included.
+const docTreePath = "/api/docs"
+
 // List returns every folder in the workspace, nested ones included.
 //
 // GET /api/docs
@@ -67,26 +71,26 @@ func (s *DocFoldersService) List(ctx context.Context) ([]DocFolder, error) {
 	var tree struct {
 		Folders []DocFolder `json:"folders"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, "/api/docs", nil, &tree); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, docTreePath, nil, &tree); err != nil {
 		return nil, fmt.Errorf("list doc folders: %w", err)
 	}
 	return tree.Folders, nil
 }
 
-// Get returns one folder by UUID, or nil when the workspace has none with
-// that ID. The server has no endpoint that reads one folder, so it lists the
-// doc tree.
+// Get returns one folder by UUID. A folder the workspace does not have is a 404 (IsNotFound) built
+// by the client. The server has no endpoint that reads one folder, so it lists the doc tree.
 func (s *DocFoldersService) Get(ctx context.Context, id DocFolderID) (*DocFolder, error) {
 	folders, err := s.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("get doc folder %q: %w", id, err)
+		return nil, err
 	}
 	for i := range folders {
-		if folders[i].ID == id {
+		// The server returns a UUID in lower case, whatever case it was sent in.
+		if strings.EqualFold(string(folders[i].ID), string(id)) {
 			return &folders[i], nil
 		}
 	}
-	return nil, nil
+	return nil, notFoundInList(docTreePath, "doc folder not found")
 }
 
 // Create creates a folder and returns it.

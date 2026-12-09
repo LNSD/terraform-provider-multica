@@ -226,17 +226,17 @@ func (r *issueStatusResource) Read(ctx context.Context, req resource.ReadRequest
 
 	id := client.IssueStatusID(state.ID.ValueString())
 	status, err := r.client.IssueStatuses.GetActive(ctx, id)
+	// Deleted or archived: an archived status is gone for good, it cannot be
+	// restored or edited.
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to read issue status",
 			fmt.Sprintf("Reading issue status %q from Multica failed: %s. Check that the token can access the workspace.", id, err),
 		)
-		return
-	}
-
-	// An archived status is gone for good: it cannot be restored or edited.
-	if status == nil {
-		resp.State.RemoveResource(ctx)
 		return
 	}
 	if status.IsSystem {

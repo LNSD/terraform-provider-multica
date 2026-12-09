@@ -49,6 +49,9 @@ type SystemWakeupsService struct {
 	client *Client
 }
 
+// systemWakeupsPath lists the workspace default of every rule.
+const systemWakeupsPath = "/api/system-wakeups"
+
 // List returns the workspace default of every platform rule. Every rule
 // always exists.
 //
@@ -57,20 +60,23 @@ type SystemWakeupsService struct {
 //upstream:handler ListWorkspaceSystemWakeups
 func (s *SystemWakeupsService) List(ctx context.Context) ([]SystemWakeup, error) {
 	var rules []SystemWakeup
-	if err := s.client.do(ctx, http.MethodGet, "/api/system-wakeups", nil, &rules); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, systemWakeupsPath, nil, &rules); err != nil {
 		return nil, fmt.Errorf("list system wakeups: %w", err)
 	}
 	return rules, nil
 }
 
-// Get returns the workspace default of rule, or nil when Multica has no
-// such rule. There is no endpoint for one rule, so it lists them.
+// Get returns the workspace default of rule. A rule Multica does not have is a 404 (IsNotFound)
+// built by the client. There is no endpoint for one rule, so it lists them.
 func (s *SystemWakeupsService) Get(ctx context.Context, rule string) (*SystemWakeup, error) {
 	rules, err := s.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return findSystemWakeup(rules, rule), nil
+	if found := findSystemWakeup(rules, rule); found != nil {
+		return found, nil
+	}
+	return nil, notFoundInList(systemWakeupsPath, "system wakeup rule not found")
 }
 
 // Update changes the non-nil fields of rule's workspace default and returns

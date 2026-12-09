@@ -92,10 +92,7 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 
 // getDocFolder is the lookup checkLeftInPlace runs for multica_doc_folder.
 func getDocFolder(ctx context.Context, c *client.Client, id string) error {
-	folder, err := c.DocFolders.Get(ctx, client.DocFolderID(id))
-	if err == nil && folder == nil {
-		return fmt.Errorf("doc folder %s not found", id)
-	}
+	_, err := c.DocFolders.Get(ctx, client.DocFolderID(id))
 	return err
 }
 

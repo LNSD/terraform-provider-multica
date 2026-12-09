@@ -192,11 +192,6 @@ func (r *systemWakeupResource) Read(ctx context.Context, req resource.ReadReques
 		)
 		return
 	}
-	// A rule this server does not know is gone.
-	if current == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
 
 	state = systemWakeupToModel(r.client.WorkspaceID(), current)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -262,9 +257,6 @@ func (r *systemWakeupResource) apply(ctx context.Context, config systemWakeupMod
 	var diags diag.Diagnostics
 	rule := config.Rule.ValueString()
 	current, err := r.client.SystemWakeups.Get(ctx, rule)
-	if err == nil && current == nil {
-		err = fmt.Errorf("the server has no rule %q", rule)
-	}
 	if err != nil {
 		diags.AddError(
 			"Unable to read system wakeup",

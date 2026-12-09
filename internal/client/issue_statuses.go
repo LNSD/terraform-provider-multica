@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // IssueStatusCategory is the lifecycle category of an issue status, in the
@@ -128,6 +129,9 @@ func issueStatusPath(id IssueStatusID) string {
 	return "/api/issue-statuses/" + url.PathEscape(string(id))
 }
 
+// issueStatusesPath lists every status, archived ones included.
+const issueStatusesPath = "/api/issue-statuses?include_archived=true"
+
 // List returns the workspace's whole catalog, archived statuses included.
 // The server has no endpoint that reads one status.
 //
@@ -138,29 +142,31 @@ func (s *IssueStatusesService) List(ctx context.Context) ([]IssueStatus, error) 
 	var response struct {
 		Statuses []IssueStatus `json:"statuses"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, "/api/issue-statuses?include_archived=true", nil, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, issueStatusesPath, nil, &response); err != nil {
 		return nil, fmt.Errorf("list issue statuses: %w", err)
 	}
 	return response.Statuses, nil
 }
 
-// GetActive returns the status with the given ID, or nil when there is none
-// or it is archived. The server has no endpoint that reads one status, so it
-// lists the catalog.
+// GetActive returns the active status with the given ID. A status that is
+// archived counts as gone: both answer a 404 (IsNotFound) built by the
+// client. The server has no endpoint that reads one status, so it lists the
+// catalog.
 func (s *IssueStatusesService) GetActive(ctx context.Context, id IssueStatusID) (*IssueStatus, error) {
 	statuses, err := s.List(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for i := range statuses {
-		if statuses[i].ID == id {
+		// The server returns a UUID in lower case, whatever case it was sent in.
+		if strings.EqualFold(string(statuses[i].ID), string(id)) {
 			if statuses[i].ArchivedAt != nil {
-				return nil, nil
+				break
 			}
 			return &statuses[i], nil
 		}
 	}
-	return nil, nil
+	return nil, notFoundInList(issueStatusesPath, "issue status not found")
 }
 
 // Create adds a custom status and returns it. A name an active status already

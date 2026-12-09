@@ -256,6 +256,11 @@ func (r *quickActionResource) Read(ctx context.Context, req resource.ReadRequest
 
 	id := client.QuickActionID(state.ID.ValueString())
 	action, err := r.client.QuickActions.Get(ctx, id)
+	// Not in the list: deleted, or another user's private action.
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to read quick action",
@@ -263,12 +268,6 @@ func (r *quickActionResource) Read(ctx context.Context, req resource.ReadRequest
 		)
 		return
 	}
-	// Not in the list: deleted, or another user's private action.
-	if action == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
 	applyQuickAction(&state, action)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)

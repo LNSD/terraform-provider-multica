@@ -151,6 +151,10 @@ func (r *docFolderResource) Read(ctx context.Context, req resource.ReadRequest, 
 
 	id := client.DocFolderID(state.ID.ValueString())
 	folder, err := r.client.DocFolders.Get(ctx, id)
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to read doc folder",
@@ -158,11 +162,6 @@ func (r *docFolderResource) Read(ctx context.Context, req resource.ReadRequest, 
 		)
 		return
 	}
-	if folder == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
 	applyDocFolder(&state, folder)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)

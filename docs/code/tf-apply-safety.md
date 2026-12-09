@@ -185,7 +185,7 @@ issues to its leader. A destroy that cannot be undone or repeated warns in the p
 
 ```go
 // ❌ Bad — an archived squad stays in state, so the plan never proposes to create it again
-if errors.Is(err, client.ErrNotFound) {
+if client.IsNotFound(err) {
 	resp.State.RemoveResource(ctx)
 	return
 }
@@ -193,7 +193,7 @@ if errors.Is(err, client.ErrNotFound) {
 
 ```go
 // ✅ Good — an archived squad reads as deleted; other errors stay errors
-if errors.Is(err, client.ErrNotFound) {
+if client.IsNotFound(err) {
 	resp.State.RemoveResource(ctx)
 	return
 }

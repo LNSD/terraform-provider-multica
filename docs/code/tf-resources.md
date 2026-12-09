@@ -76,7 +76,7 @@ if err != nil {
 ```go
 // ✅ Good — drift is reported as a planned create, not as a failure
 widget, err := r.client.GetWidget(ctx, state.ID.ValueString())
-if errors.Is(err, client.ErrNotFound) {
+if client.IsNotFound(err) {
 	resp.State.RemoveResource(ctx)
 	return
 }
