@@ -190,8 +190,14 @@ func (r *docFolderResource) Update(ctx context.Context, req resource.UpdateReque
 		}
 	}
 	if !plan.ParentID.Equal(state.ParentID) {
+		renamed := folder
 		folder, err = r.client.DocFolders.Move(ctx, id, client.MoveDocFolderRequest{ParentID: docFolderIDPointer(plan.ParentID)})
 		if err != nil {
+			// A rename that landed is recorded, under the parent the folder
+			// is still in.
+			applyDocFolder(&plan, renamed)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 			resp.Diagnostics.AddError(
 				"Unable to move doc folder",
 				fmt.Sprintf("Moving folder %q in Multica failed: %s. A folder cannot move into itself or one of its subfolders.", id, err),

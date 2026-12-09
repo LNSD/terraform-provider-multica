@@ -53,3 +53,51 @@ func TestProjectUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndVisibi
 	// visibility is always sent: the planned value, kept from state.
 	expectFields(t, recorder, "title", "visibility")
 }
+
+func TestProjectUpdate_MemberReadFails_StateHoldsWrittenTitle(t *testing.T) {
+	//* Given
+	c := newSecondCallFailingServer(t, map[string]string{
+		"PUT /api/projects/p1": `{"id":"p1","title":"new","status":"planned","priority":"none","visibility":"workspace"}`,
+	})
+	prior := projectModel{
+		ID:                    types.StringValue("p1"),
+		Title:                 types.StringValue("old"),
+		Description:           types.StringValue(""),
+		Icon:                  types.StringValue(""),
+		Status:                types.StringValue("planned"),
+		Priority:              types.StringValue("none"),
+		LeadType:              types.StringValue(""),
+		LeadID:                types.StringValue(""),
+		StartDate:             types.StringValue(""),
+		DueDate:               types.StringValue(""),
+		Visibility:            types.StringValue("workspace"),
+		MemberIDs:             types.SetValueMust(types.StringType, nil),
+		DeletionProtection:    types.BoolValue(false),
+		WorkflowID:            types.StringValue(""),
+		WorkflowStatusMapping: types.MapNull(types.StringType),
+	}
+	planned := prior
+	planned.Title = types.StringValue("new")
+	config := prior
+	config.ID = types.StringNull()
+	config.Title = types.StringValue("new")
+	config.Description = types.StringNull()
+	config.Icon = types.StringNull()
+	config.Status = types.StringNull()
+	config.Priority = types.StringNull()
+	config.LeadType = types.StringNull()
+	config.LeadID = types.StringNull()
+	config.StartDate = types.StringNull()
+	config.DueDate = types.StringNull()
+	config.Visibility = types.StringNull()
+	config.DeletionProtection = types.BoolNull()
+	config.WorkflowID = types.StringNull()
+
+	//* When
+	state := runUpdate(t, &projectResource{client: c}, &prior, &planned, &config)
+
+	//* Then
+	if got := stateString(t, state, "title"); got != "new" {
+		t.Errorf("title in state = %q, want the written title new", got)
+	}
+}

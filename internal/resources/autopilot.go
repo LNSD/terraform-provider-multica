@@ -207,28 +207,31 @@ func (r *autopilotResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	// The server creates every autopilot active; a paused one is paused
-	// right after. If that fails the autopilot exists, so its ID goes into
-	// the state and Terraform marks the resource tainted.
-	if isKnown(config.Status) && config.Status.ValueString() != string(autopilot.Status) {
-		id := autopilot.ID
-		status := client.AutopilotStatus(config.Status.ValueString())
-		autopilot, err = r.client.Autopilots.Update(ctx, id, client.UpdateAutopilotRequest{Status: &status})
-		if err != nil {
-			resp.Diagnostics.AddError(
-				"Unable to set autopilot status",
-				fmt.Sprintf("Setting the status of the new autopilot %q in Multica failed: %s.", id, err),
-			)
-			plan.ID = types.StringValue(string(id))
-			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
-			return
-		}
-	}
-
+	// The autopilot exists from here on: state records it before the call
+	// that can still fail, so a failure leaves a tainted resource.
 	applyAutopilot(&plan, autopilot)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The server creates every autopilot active; a paused one is paused
+	// right after.
+	if !isKnown(config.Status) || config.Status.ValueString() == string(autopilot.Status) {
+		return
+	}
+	status := client.AutopilotStatus(config.Status.ValueString())
+	updated, err := r.client.Autopilots.Update(ctx, autopilot.ID, client.UpdateAutopilotRequest{Status: &status})
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to set autopilot status",
+			fmt.Sprintf("Setting the status of the new autopilot %q in Multica failed: %s.", autopilot.ID, err),
+		)
+		return
+	}
+	applyAutopilot(&plan, updated)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *autopilotResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

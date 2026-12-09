@@ -252,6 +252,13 @@ func (r *docResource) Update(ctx context.Context, req resource.UpdateRequest, re
 	if !plan.FolderID.Equal(state.FolderID) {
 		moved, err := r.client.Docs.Move(ctx, id, client.MoveDocRequest{FolderID: docFolderIDPointer(plan.FolderID)})
 		if err != nil {
+			// A title or content write that landed is recorded, in the
+			// folder the doc is still in.
+			if summary.ID != "" {
+				applyDoc(&plan, &summary)
+				resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+				resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
+			}
 			resp.Diagnostics.AddError(
 				"Unable to move doc",
 				fmt.Sprintf("Moving doc %q in Multica failed: %s. Check that folder_id names a folder of the workspace.", id, err),
