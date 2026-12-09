@@ -48,7 +48,8 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 			},
 		},
 		{
-			// Removing label and timezone clears them, in place.
+			// Removing enabled, label and timezone leaves them unmanaged:
+			// the server keeps them.
 			Config: autopilotTriggerConfig(runtimeID, title, `
   kind            = "schedule"
   cron_expression = "30 8 * * *"`),
@@ -57,9 +58,23 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 			},
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue(address, tfjsonpath.New("cron_expression"), knownvalue.StringExact("30 8 * * *")),
+				statecheck.ExpectKnownValue(address, tfjsonpath.New("enabled"), knownvalue.Bool(false)),
+				statecheck.ExpectKnownValue(address, tfjsonpath.New("timezone"), knownvalue.StringExact("Europe/Madrid")),
+				statecheck.ExpectKnownValue(address, tfjsonpath.New("label"), knownvalue.StringExact("mornings")),
+			},
+		},
+		{
+			// "" clears a label or time zone; the plan after it is empty.
+			Config: autopilotTriggerConfig(runtimeID, title, `
+  kind            = "schedule"
+  cron_expression = "30 8 * * *"
+  timezone        = ""
+  label           = ""
+  enabled         = true`),
+			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue(address, tfjsonpath.New("enabled"), knownvalue.Bool(true)),
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("timezone"), knownvalue.Null()),
-				statecheck.ExpectKnownValue(address, tfjsonpath.New("label"), knownvalue.Null()),
+				statecheck.ExpectKnownValue(address, tfjsonpath.New("timezone"), knownvalue.StringExact("")),
+				statecheck.ExpectKnownValue(address, tfjsonpath.New("label"), knownvalue.StringExact("")),
 			},
 		},
 		{

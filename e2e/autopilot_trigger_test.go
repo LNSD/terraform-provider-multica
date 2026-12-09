@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -109,6 +110,84 @@ func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) 
 		{Config: signed("e2e-signing-secret-AAAA", 1), Check: secretHint("AAAA")},
 		{Config: signed("e2e-signing-secret-BBBB", 1), Check: secretHint("AAAA")},
 		{Config: signed("e2e-signing-secret-BBBB", 2), Check: secretHint("BBBB")},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// resource.Test has run every step's Check and failed t on a mismatch.
+}
+
+// scheduleTriggerConfig declares a schedule trigger that sets only its cron
+// expression, so enabled, label and timezone are unmanaged.
+func scheduleTriggerConfig(cron string) string {
+	return fmt.Sprintf(`
+resource "multica_agent" "test" {
+  name       = "e2e-autopilot-trigger-ui-agent"
+  runtime_id = %q
+}
+
+resource "multica_autopilot" "test" {
+  title       = "e2e-autopilot-trigger-ui"
+  assignee_id = multica_agent.test.id
+}
+
+resource "multica_autopilot_trigger" "test" {
+  autopilot_id    = multica_autopilot.test.id
+  kind            = "schedule"
+  cron_expression = %q
+}
+`, os.Getenv(e2eRuntimeEnv), cron)
+}
+
+// editAutopilotTriggerInMultica disables the trigger and changes its label
+// and time zone through the CLI, as a user would in the UI.
+func editAutopilotTriggerInMultica(cli *multicacli.CLI) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		attributes := state.RootModule().Resources["multica_autopilot_trigger.test"].Primary.Attributes
+		return cli.Run(context.Background(), nil, "autopilot", "trigger-update", attributes["autopilot_id"], attributes["id"],
+			"--enabled=false", "--label", "set in the UI", "--timezone", "Europe/Madrid", "--output", "json")
+	}
+}
+
+func TestAutopilotTrigger_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	editsKept := checkAutopilotTrigger(cli, func(trigger multicacli.AutopilotTrigger) []testlib.Field {
+		return []testlib.Field{
+			{Name: "cron_expression", Got: testlib.Optional(trigger.CronExpression), Want: "30 8 * * *"},
+			{Name: "enabled", Got: fmt.Sprint(trigger.Enabled), Want: "false"},
+			{Name: "label", Got: testlib.Optional(trigger.Label), Want: "set in the UI"},
+			{Name: "timezone", Got: testlib.Optional(trigger.Timezone), Want: "Europe/Madrid"},
+		}
+	})
+	steps := []resource.TestStep{
+		{
+			Config: scheduleTriggerConfig("0 9 * * 1-5"),
+			Check:  editAutopilotTriggerInMultica(cli),
+		},
+		{
+			// The edits are not drift: the attributes are unmanaged.
+			Config: scheduleTriggerConfig("0 9 * * 1-5"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+		},
+		{
+			// A new cron expression is an update in place, which must not
+			// send the attributes the configuration leaves unset.
+			Config: scheduleTriggerConfig("30 8 * * *"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("multica_autopilot_trigger.test", plancheck.ResourceActionUpdate),
+				},
+			},
+			Check: editsKept,
+		},
 	}
 
 	//* When
