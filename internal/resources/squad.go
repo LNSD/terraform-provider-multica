@@ -139,6 +139,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"members": schema.SetNestedAttribute{
 				Description: "Authoritative. Every member of the squad except the leader. Set, it is the whole set: a member added elsewhere shows as drift. " +
+					"Do not combine with `multica_squad_member` on the same squad. " +
 					"Left unset, the members on the server are not managed; `[]` removes every member except the leader.",
 				Optional: true,
 				Computed: true,

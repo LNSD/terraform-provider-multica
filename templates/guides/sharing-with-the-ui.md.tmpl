@@ -47,6 +47,8 @@ Two resources always own a whole collection, because they exist to manage it:
 
 To share a single entry rather than a whole collection, use a resource per entry where there is one:
 `multica_agent_mcp_server` assigns one library MCP server to an agent and leaves the other assignments alone.
+`multica_squad_member` adds one member to a squad and leaves the other members alone; leave `multica_squad.members`
+unset on that squad.
 
 ## Ignoring changes made in the UI
 

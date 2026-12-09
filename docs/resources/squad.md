@@ -42,7 +42,7 @@ resource "multica_squad" "dev" {
 - `description` (String) Free-text description. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
 - `handoff_mode` (String) How members pass an issue to each other: `leader` (through the leader) or `direct`. A new squad hands off through the leader, the only mode before Multica 0.13. Left unset, Terraform does not manage it, so a mode picked in Multica is kept.
 - `instructions` (String) Instructions given to the squad's agents. Left unset, Terraform does not manage them, so a change made in Multica is kept; `""` clears them.
-- `members` (Attributes Set) Authoritative. Every member of the squad except the leader. Set, it is the whole set: a member added elsewhere shows as drift. Left unset, the members on the server are not managed; `[]` removes every member except the leader. (see [below for nested schema](#nestedatt--members))
+- `members` (Attributes Set) Authoritative. Every member of the squad except the leader. Set, it is the whole set: a member added elsewhere shows as drift. Do not combine with `multica_squad_member` on the same squad. Left unset, the members on the server are not managed; `[]` removes every member except the leader. (see [below for nested schema](#nestedatt--members))
 
 ### Read-Only
 
