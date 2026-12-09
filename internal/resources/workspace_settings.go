@@ -61,8 +61,8 @@ type workspaceSettingsModel struct {
 
 // settingFlags pairs each boolean attribute with its settings key. The map
 // lets the update and the read loop over the flags without naming each one.
-func (m *workspaceSettingsModel) settingFlags() map[string]*types.Bool {
-	return map[string]*types.Bool{
+func (m *workspaceSettingsModel) settingFlags() map[client.SettingFlag]*types.Bool {
+	return map[client.SettingFlag]*types.Bool{
 		client.SettingGitHubEnabled:            &m.GitHubEnabled,
 		client.SettingGitHubPRSidebarEnabled:   &m.GitHubPRSidebarEnabled,
 		client.SettingGitHubAutoLinkPRsEnabled: &m.GitHubAutoLinkPRsEnabled,
@@ -312,7 +312,7 @@ func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace
 		}
 	}
 	if isKnown(config.PRMergeStatus) && config.PRMergeStatus.ValueString() != current.Settings.PRMergeStatus() {
-		settings = settings.WithString(client.SettingPRMergeStatus, config.PRMergeStatus.ValueString())
+		settings = settings.WithPRMergeStatus(config.PRMergeStatus.ValueString())
 		settingsChanged = true
 	}
 	if settingsChanged {

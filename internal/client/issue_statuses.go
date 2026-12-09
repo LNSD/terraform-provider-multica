@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // IssueStatusCategory is the lifecycle category of an issue status, in the
@@ -74,7 +75,7 @@ type IssueStatus struct {
 	IsSystem bool `json:"is_system"`
 	// ArchivedAt is set once the status is archived, which is what DELETE
 	// does.
-	ArchivedAt *string `json:"archived_at"`
+	ArchivedAt *time.Time `json:"archived_at"`
 }
 
 // LifecycleCategory returns the status's category as create takes it. A
@@ -155,7 +156,7 @@ func (s *IssueStatusesService) List(ctx context.Context) ([]IssueStatus, error) 
 func (s *IssueStatusesService) GetActive(ctx context.Context, id IssueStatusID) (*IssueStatus, error) {
 	statuses, err := s.List(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get issue status %q: %w", id, err)
 	}
 	for i := range statuses {
 		// The server returns a UUID in lower case, whatever case it was sent in.
@@ -166,7 +167,7 @@ func (s *IssueStatusesService) GetActive(ctx context.Context, id IssueStatusID) 
 			return &statuses[i], nil
 		}
 	}
-	return nil, notFoundInList(issueStatusesPath, "issue status not found")
+	return nil, fmt.Errorf("get issue status %q: %w", id, notFoundInList(issueStatusesPath, "issue status not found"))
 }
 
 // Create adds a custom status and returns it. A name an active status already

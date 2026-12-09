@@ -81,7 +81,7 @@ func (d *membersDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	members, err := d.client.Workspaces.ListMembers(ctx)
+	members, err := d.client.WorkspaceMembers.ListWithoutGuests(ctx)
 	if err != nil {
 		listError("members", err, &resp.Diagnostics)
 		return

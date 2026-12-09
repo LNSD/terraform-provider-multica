@@ -197,6 +197,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `Squad` (squads.go) | type | [`SquadResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L27) |
 | `Squad.handoff_mode` | field since v0.13.0 | |
 | `SquadMember` (squads.go) | type | [`SquadMemberResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L56) |
+| `SquadMemberKey` (squads.go) | type | [`SquadMemberResponse`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L56) |
 | `SquadsService.AddMember` (squads.go) | handler | [`AddSquadMember`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L852) |
 | `SquadsService.Create` (squads.go) | handler | [`CreateSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L269) |
 | `SquadsService.Delete` (squads.go) | handler | [`DeleteSquad`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/squad.go#L537) |
@@ -214,6 +215,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `WorkspaceMembersService.Invite` (workspace_members.go) | handler | [`CreateInvitation`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/invitation.go#L63) |
 | `WorkspaceMembersService.List` (workspace_members.go) | handler | [`ListMembersWithUser`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L633) |
 | `WorkspaceMembersService.ListInvitations` (workspace_members.go) | handler | [`ListWorkspaceInvitations`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/invitation.go#L308) |
+| `WorkspaceMembersService.ListWithoutGuests` (workspace_members.go) | handler | [`ListMembersWithUser`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L633) |
 | `WorkspaceMembersService.Remove` (workspace_members.go) | handler | [`DeleteMember`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L892) |
 | `WorkspaceMembersService.RevokeInvitation` (workspace_members.go) | handler | [`RevokeInvitation`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/invitation.go#L356) |
 | `WorkspaceMembersService.SetProjects` (workspace_members.go) | handler | [`SetMemberProjects`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/guest.go#L519) |
@@ -226,7 +228,6 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `WorkspaceSettings.PRMergeStatus` (workspaces.go) | func | [`prMergeStatusFromSettings`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/pr_auto_complete.go#L103) |
 | `WorkspaceUpdate` (workspaces.go) | type | [`UpdateWorkspaceRequest`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L442) |
 | `WorkspacesService.Get` (workspaces.go) | handler | [`GetWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L272) |
-| `WorkspacesService.ListMembers` (workspaces.go) | handler | [`ListMembersWithUser`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L633) |
 | `WorkspacesService.SetAvatarURL` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
 | `WorkspacesService.SetRepos` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |
 | `WorkspacesService.Update` (workspaces.go) | handler | [`UpdateWorkspace`](https://github.com/multica-ai/multica/blob/v0.14.1/server/internal/handler/workspace.go#L493) |

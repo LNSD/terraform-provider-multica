@@ -87,9 +87,8 @@ func (s *WorkspaceMembersService) memberPath(id MembershipID) string {
 	return s.basePath() + "/members/" + url.PathEscape(string(id))
 }
 
-// List returns every member of the workspace, guests included. It is the
-// same endpoint as WorkspacesService.ListMembers, which leaves guests out;
-// this one declares the client capability that makes Multica return them.
+// List returns every member of the workspace, guests included: it declares
+// the client capability that makes Multica return them.
 //
 // GET /api/workspaces/{id}/members
 //
@@ -97,6 +96,23 @@ func (s *WorkspaceMembersService) memberPath(id MembershipID) string {
 func (s *WorkspaceMembersService) List(ctx context.Context) ([]Member, error) {
 	var members []Member
 	request := rawRequest{method: http.MethodGet, path: s.basePath() + "/members", clientCapabilities: guestsCapability}
+	if err := s.client.send(ctx, request, &members); err != nil {
+		return nil, fmt.Errorf("list members of workspace %q: %w", s.client.workspaceID, err)
+	}
+	return members, nil
+}
+
+// ListWithoutGuests returns the members of the workspace, guests left out.
+// It is List without the client capability: the server leaves out guests
+// unless the request declares it, and the multica_member(s) data sources
+// have always read the workspace without them.
+//
+// GET /api/workspaces/{id}/members
+//
+//upstream:handler ListMembersWithUser
+func (s *WorkspaceMembersService) ListWithoutGuests(ctx context.Context) ([]Member, error) {
+	var members []Member
+	request := rawRequest{method: http.MethodGet, path: s.basePath() + "/members"}
 	if err := s.client.send(ctx, request, &members); err != nil {
 		return nil, fmt.Errorf("list members of workspace %q: %w", s.client.workspaceID, err)
 	}
