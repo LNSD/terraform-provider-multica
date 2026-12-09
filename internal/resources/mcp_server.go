@@ -10,8 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -65,13 +63,7 @@ func (r *mcpServerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"server has no `config` in state until the next apply writes it. Destroying the server also removes every " +
 			"assignment of it to an agent.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the server. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("server"),
 			"name": schema.StringAttribute{
 				Description: "Name, unique in the workspace: letters, digits, `-` and `_`. The agent's runtime mounts the server under it. " +
 					"Renaming keeps the server's assignments.",

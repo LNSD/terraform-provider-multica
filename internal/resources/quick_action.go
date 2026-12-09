@@ -86,13 +86,7 @@ func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"(an agent, or a squad's leader, with `invocation_targets = [{ type = \"workspace\" }]`). A workspace holds at most 30 active actions. " +
 			"Destroying the action deletes it for everyone; comments it already posted stay.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the action. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("action"),
 			"name": schema.StringAttribute{
 				Description: "Name shown in the issue sidebar, 1 to 32 characters.",
 				Required:    true,

@@ -92,13 +92,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"A token whose user is not a member reads the project as deleted.",
 		Attributes: map[string]schema.Attribute{
 			"deletion_protection": deletionProtectionAttribute("project"),
-			"id": schema.StringAttribute{
-				Description: "UUID of the project. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id":                  idAttribute("project"),
 			"title": schema.StringAttribute{
 				Description: "Name of the project.",
 				Required:    true,
@@ -695,7 +689,7 @@ func (r *projectResource) removeUnplannedMembers(ctx context.Context, project *c
 // memberIDsOf returns the IDs in a member_ids value; none when it is null
 // or unknown.
 func memberIDsOf(ctx context.Context, value types.Set) ([]client.MemberID, diag.Diagnostics) {
-	if value.IsNull() || value.IsUnknown() {
+	if !isKnown(value) {
 		return nil, nil
 	}
 	var ids []client.MemberID

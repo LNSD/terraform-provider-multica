@@ -62,13 +62,7 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 	resp.Schema = schema.Schema{
 		Description: "A custom runtime profile: the command a machine's daemon launches for a custom runtime, and the arguments every agent on it inherits. The daemon registers the runtime once it picks the profile up; the provider does not wait for it. Destroying the profile also removes the runtimes registered from it, and Multica refuses while active agents are bound to them; the provider never unbinds or archives agents. Otherwise Multica unbinds archived agents from those runtimes, cancels their running tasks and deletes their system agents. Only workspace owners and admins can manage profiles.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the profile. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("profile"),
 			"display_name": schema.StringAttribute{
 				Description: "Name, unique in the workspace.",
 				Required:    true,

@@ -63,13 +63,7 @@ func (r *issueStatusResource) Schema(_ context.Context, _ resource.SchemaRequest
 	resp.Schema = schema.Schema{
 		Description: "A custom issue status in the Multica workspace. Destroying it archives it: Multica refuses while any issue has the status or a workflow other than the workspace's Default workflow lists it, and the provider never moves issues off it. Archiving also removes it from the Default workflow. Built-in statuses cannot be managed.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the status. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("status"),
 			"key": schema.StringAttribute{
 				Description: "Key that issues and workflows refer to the status by. Multica derives it from the name on create, avoiding every key in use, archived statuses included, and never changes it.",
 				Computed:    true,

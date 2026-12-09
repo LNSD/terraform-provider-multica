@@ -87,13 +87,7 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"An edit made in the app to `name` or `query` shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. " +
 			"Destroying the view deletes it for everyone who uses it.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the view. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("view"),
 			"name": schema.StringAttribute{
 				Description: "Name, 1 to 80 characters.",
 				Required:    true,

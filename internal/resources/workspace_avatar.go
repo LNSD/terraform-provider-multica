@@ -8,8 +8,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -50,13 +48,7 @@ func (r *workspaceAvatarResource) Schema(_ context.Context, _ resource.SchemaReq
 			"Creating the resource fails when the workspace already shows another picture; import it first. " +
 			"Destroying the resource clears the picture. Only workspace owners and admins may change it.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the workspace. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("workspace"),
 			"avatar_url": schema.StringAttribute{
 				Description: "URL of the workspace's picture, for example the `url` of a `multica_file`. " +
 					"Sensitive because a URL to a private upload carries its download signature.",
@@ -78,19 +70,10 @@ func (r *workspaceAvatarResource) Configure(_ context.Context, req resource.Conf
 func (r *workspaceAvatarResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var config workspaceAvatarModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() || !isKnown(config.AvatarURL) {
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Multica trims the URL and treats an empty one as unset, so either
-	// would never match the state. The value is sensitive, so it is not quoted.
-	avatarURL := config.AvatarURL.ValueString()
-	if avatarURL == "" || hasSurroundingSpace(avatarURL) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("avatar_url"),
-			"Invalid avatar URL",
-			"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Destroy the resource to clear the picture, or remove the whitespace.",
-		)
-	}
+	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
 }
 
 func (r *workspaceAvatarResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -142,7 +125,7 @@ func (r *workspaceAvatarResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the avatar")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -184,7 +167,7 @@ func (r *workspaceAvatarResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the avatar")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -205,7 +188,7 @@ func (r *workspaceAvatarResource) Delete(ctx context.Context, req resource.Delet
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the avatar")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -214,21 +197,6 @@ func (r *workspaceAvatarResource) Delete(ctx context.Context, req resource.Delet
 
 func (r *workspaceAvatarResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
-}
-
-// checkWorkspace reports an error when the state belongs to another workspace
-// than the one the provider is configured for. Writing anyway would change
-// the picture of the wrong workspace.
-func (r *workspaceAvatarResource) checkWorkspace(stateID types.String) diag.Diagnostics {
-	var diags diag.Diagnostics
-	workspaceID := client.WorkspaceID(stateID.ValueString())
-	if workspaceID != r.client.WorkspaceID() {
-		diags.AddError(
-			"Avatar of another workspace",
-			fmt.Sprintf("The resource holds the avatar of workspace %q, but the provider is configured for workspace %q. Configure the provider for that workspace, or remove the resource from the state and import it with the provider's workspace ID.", workspaceID, r.client.WorkspaceID()),
-		)
-	}
-	return diags
 }
 
 // setAvatarURL sets the workspace's picture. An empty avatarURL clears it.

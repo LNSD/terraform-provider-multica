@@ -128,7 +128,7 @@ func (r *labelAttachmentResource) ModifyPlan(ctx context.Context, req resource.M
 	}
 	var labelID types.String
 	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("label_id"), &labelID)...)
-	if resp.Diagnostics.HasError() || labelID.IsUnknown() || labelID.IsNull() {
+	if resp.Diagnostics.HasError() || !isKnown(labelID) {
 		return
 	}
 	label, err := r.client.Labels.Get(ctx, client.LabelID(labelID.ValueString()))

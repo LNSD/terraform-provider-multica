@@ -52,7 +52,7 @@ func (r *fileResource) Metadata(_ context.Context, req resource.MetadataRequest,
 }
 
 func (r *fileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	keepID := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
+	keepState := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		Description: "A file uploaded to the Multica workspace, for example an image to use as an agent's `avatar_url`. " +
@@ -61,11 +61,7 @@ func (r *fileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"Multica does not return the content of a file, so after an import the first apply takes the configured content " +
 			"without uploading it again when its size matches the stored file, and replaces the file when it does not.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description:   "UUID of the file. Also the import ID.",
-				Computed:      true,
-				PlanModifiers: keepID,
-			},
+			"id": idAttribute("file"),
 			"filename": schema.StringAttribute{
 				Description: "Name the file is uploaded with. Its extension decides the content type; " +
 					"an avatar needs an image extension such as `.png`, `.jpg`, `.gif` or `.webp`.",
@@ -86,12 +82,12 @@ func (r *fileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"url": schema.StringAttribute{
 				Description:   "Where the file is stored. Use it as an agent's `avatar_url`.",
 				Computed:      true,
-				PlanModifiers: keepID,
+				PlanModifiers: keepState,
 			},
 			"content_type": schema.StringAttribute{
 				Description:   "Content type Multica detected for the file.",
 				Computed:      true,
-				PlanModifiers: keepID,
+				PlanModifiers: keepState,
 			},
 			"size_bytes": schema.Int64Attribute{
 				Description:   "Size of the stored file in bytes.",

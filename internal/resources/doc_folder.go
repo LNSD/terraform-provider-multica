@@ -59,13 +59,7 @@ func (r *docFolderResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		Description: "A folder in the Multica knowledge base. Destroying it only removes it from Terraform state: " +
 			"Multica lets only people signed in to the app delete folders, so the folder stays in the workspace.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the folder. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("folder"),
 			"title": schema.StringAttribute{
 				Description: "Title, 1 to 200 characters.",
 				Required:    true,

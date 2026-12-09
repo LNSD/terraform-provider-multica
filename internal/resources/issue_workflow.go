@@ -130,13 +130,7 @@ func (r *issueWorkflowResource) Schema(_ context.Context, _ resource.SchemaReque
 			"The workspace's Default workflow cannot be managed or imported; read it with the `multica_issue_workflow` data source.\n\n" +
 			"Destroying the resource deletes the workflow. Multica refuses while a project uses it; it moves no issue.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the workflow. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("workflow"),
 			"name": schema.StringAttribute{
 				Description: "Name, unique among the workspace's workflows. 1 to 64 characters; `Default` is reserved.",
 				Required:    true,

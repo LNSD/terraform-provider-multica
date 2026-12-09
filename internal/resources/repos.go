@@ -9,8 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -59,13 +57,7 @@ func (r *reposResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"Declare it once per workspace. Creating it fails when the workspace already lists other repositories; import the resource instead. " +
 			"Only workspace owners and admins may change it.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the workspace. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("workspace"),
 			"repos": schema.ListNestedAttribute{
 				Description: "The repositories, in the order the workspace lists them.",
 				Required:    true,
@@ -209,7 +201,7 @@ func (r *reposResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the repositories")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -248,7 +240,7 @@ func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the repositories")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -292,7 +284,7 @@ func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the repositories")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -301,21 +293,6 @@ func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 func (r *reposResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
-}
-
-// checkWorkspace reports an error when the state belongs to another workspace
-// than the one the provider is configured for. Writing anyway would replace
-// the repository list of the wrong workspace.
-func (r *reposResource) checkWorkspace(stateID types.String) diag.Diagnostics {
-	var diags diag.Diagnostics
-	workspaceID := client.WorkspaceID(stateID.ValueString())
-	if workspaceID != r.client.WorkspaceID() {
-		diags.AddError(
-			"Repositories of another workspace",
-			fmt.Sprintf("The resource holds the repositories of workspace %q, but the provider is configured for workspace %q. Configure the provider for that workspace, or remove the resource from the state and import it with the provider's workspace ID.", workspaceID, r.client.WorkspaceID()),
-		)
-	}
-	return diags
 }
 
 // setRepos replaces the workspace's repositories with repos.
