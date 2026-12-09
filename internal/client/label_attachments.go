@@ -2,11 +2,36 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 )
+
+// LabelOwner is the agent or skill a label is attached to. Build it with
+// AgentLabelOwner or SkillLabelOwner. The zero value names no object: a
+// call carrying it is refused with errZeroLabelOwner before any request is
+// sent.
+type LabelOwner struct {
+	// path is the object's API path, e.g. /api/agents/{id}.
+	path string
+	// description names the object in errors, e.g. agent "<id>".
+	description string
+}
+
+// AgentLabelOwner is the agent with the given ID, as a label owner.
+func AgentLabelOwner(id AgentID) LabelOwner {
+	return LabelOwner{path: agentPath(id), description: fmt.Sprintf("agent %q", id)}
+}
+
+// SkillLabelOwner is the skill with the given ID, as a label owner.
+func SkillLabelOwner(id SkillID) LabelOwner {
+	return LabelOwner{path: skillPath(id), description: fmt.Sprintf("skill %q", id)}
+}
+
+// errZeroLabelOwner is returned for a call carrying a LabelOwner{}.
+var errZeroLabelOwner = errors.New("multica client: label owner must be built with AgentLabelOwner or SkillLabelOwner")
 
 // attachLabel is the body of POST /api/agents/{id}/labels and
 // POST /api/skills/{id}/labels.
@@ -16,101 +41,66 @@ type attachLabel struct {
 	LabelID LabelID `json:"label_id"`
 }
 
-// ListAgentLabels returns the IDs of the labels attached to an agent. An
-// unknown agent is a 404 (IsNotFound).
+// ListAttached returns the IDs of the labels attached to owner. An unknown
+// owner is a 404 (IsNotFound).
 //
 // GET /api/agents/{id}/labels
-//
-//upstream:handler ListLabelsForAgent
-func (s *LabelsService) ListAgentLabels(ctx context.Context, agentID AgentID) ([]LabelID, error) {
-	ids, err := s.listAttached(ctx, agentPath(agentID)+"/labels")
-	if err != nil {
-		return nil, fmt.Errorf("list labels of agent %q: %w", agentID, err)
-	}
-	return ids, nil
-}
-
-// AttachToAgent attaches an agent label to an agent. Attaching a label
-// already there changes nothing. A label of another resource type or
-// workspace is a 404.
-//
-// POST /api/agents/{id}/labels
-//
-//upstream:handler AttachLabelToAgent
-func (s *LabelsService) AttachToAgent(ctx context.Context, agentID AgentID, id LabelID) error {
-	if err := s.client.do(ctx, http.MethodPost, agentPath(agentID)+"/labels", attachLabel{LabelID: id}, nil); err != nil {
-		return fmt.Errorf("attach label %q to agent %q: %w", id, agentID, err)
-	}
-	return nil
-}
-
-// DetachFromAgent detaches a label from an agent; the label stays. Detaching
-// a label that is not attached changes nothing.
-//
-// DELETE /api/agents/{id}/labels/{labelId}
-//
-//upstream:handler DetachLabelFromAgent
-func (s *LabelsService) DetachFromAgent(ctx context.Context, agentID AgentID, id LabelID) error {
-	if err := s.client.do(ctx, http.MethodDelete, agentPath(agentID)+"/labels/"+url.PathEscape(string(id)), nil, nil); err != nil {
-		return fmt.Errorf("detach label %q from agent %q: %w", id, agentID, err)
-	}
-	return nil
-}
-
-// ListSkillLabels returns the IDs of the labels attached to a skill. An
-// unknown skill is a 404 (IsNotFound).
-//
 // GET /api/skills/{id}/labels
 //
+//upstream:handler ListLabelsForAgent
 //upstream:handler ListLabelsForSkill
-func (s *LabelsService) ListSkillLabels(ctx context.Context, skillID SkillID) ([]LabelID, error) {
-	ids, err := s.listAttached(ctx, skillPath(skillID)+"/labels")
-	if err != nil {
-		return nil, fmt.Errorf("list labels of skill %q: %w", skillID, err)
+func (s *LabelsService) ListAttached(ctx context.Context, owner LabelOwner) ([]LabelID, error) {
+	if owner.path == "" {
+		return nil, errZeroLabelOwner
 	}
-	return ids, nil
-}
-
-// AttachToSkill attaches a skill label to a skill. Attaching a label already
-// there changes nothing. A label of another resource type or workspace is a
-// 404.
-//
-// POST /api/skills/{id}/labels
-//
-//upstream:handler AttachLabelToSkill
-func (s *LabelsService) AttachToSkill(ctx context.Context, skillID SkillID, id LabelID) error {
-	if err := s.client.do(ctx, http.MethodPost, skillPath(skillID)+"/labels", attachLabel{LabelID: id}, nil); err != nil {
-		return fmt.Errorf("attach label %q to skill %q: %w", id, skillID, err)
-	}
-	return nil
-}
-
-// DetachFromSkill detaches a label from a skill; the label stays. Detaching
-// a label that is not attached changes nothing.
-//
-// DELETE /api/skills/{id}/labels/{labelId}
-//
-//upstream:handler DetachLabelFromSkill
-func (s *LabelsService) DetachFromSkill(ctx context.Context, skillID SkillID, id LabelID) error {
-	if err := s.client.do(ctx, http.MethodDelete, skillPath(skillID)+"/labels/"+url.PathEscape(string(id)), nil, nil); err != nil {
-		return fmt.Errorf("detach label %q from skill %q: %w", id, skillID, err)
-	}
-	return nil
-}
-
-// listAttached reads the labels listed at path and returns their IDs.
-func (s *LabelsService) listAttached(ctx context.Context, path string) ([]LabelID, error) {
 	var response struct {
 		Labels []Label `json:"labels"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, path, nil, &response); err != nil {
-		return nil, err
+	if err := s.client.do(ctx, http.MethodGet, owner.path+"/labels", nil, &response); err != nil {
+		return nil, fmt.Errorf("list labels of %s: %w", owner.description, err)
 	}
 	ids := make([]LabelID, len(response.Labels))
 	for i, label := range response.Labels {
 		ids[i] = label.ID
 	}
 	return ids, nil
+}
+
+// Attach attaches a label to owner. The label's resource type must match
+// the owner's kind. Attaching a label already there changes nothing. A label
+// of another resource type or workspace is a 404.
+//
+// POST /api/agents/{id}/labels
+// POST /api/skills/{id}/labels
+//
+//upstream:handler AttachLabelToAgent
+//upstream:handler AttachLabelToSkill
+func (s *LabelsService) Attach(ctx context.Context, owner LabelOwner, id LabelID) error {
+	if owner.path == "" {
+		return errZeroLabelOwner
+	}
+	if err := s.client.do(ctx, http.MethodPost, owner.path+"/labels", attachLabel{LabelID: id}, nil); err != nil {
+		return fmt.Errorf("attach label %q to %s: %w", id, owner.description, err)
+	}
+	return nil
+}
+
+// Detach detaches a label from owner; the label stays. Detaching a label
+// that is not attached changes nothing.
+//
+// DELETE /api/agents/{id}/labels/{labelId}
+// DELETE /api/skills/{id}/labels/{labelId}
+//
+//upstream:handler DetachLabelFromAgent
+//upstream:handler DetachLabelFromSkill
+func (s *LabelsService) Detach(ctx context.Context, owner LabelOwner, id LabelID) error {
+	if owner.path == "" {
+		return errZeroLabelOwner
+	}
+	if err := s.client.do(ctx, http.MethodDelete, owner.path+"/labels/"+url.PathEscape(string(id)), nil, nil); err != nil {
+		return fmt.Errorf("detach label %q from %s: %w", id, owner.description, err)
+	}
+	return nil
 }
 
 // HasLabel reports whether ids holds id. The server accepts an upper-case
