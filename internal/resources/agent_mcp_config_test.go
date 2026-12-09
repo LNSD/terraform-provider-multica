@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func agentWithMcpConfig(description, mcpConfig string) string {
@@ -20,21 +19,9 @@ resource "multica_agent" "test" {
 	return config + "}\n"
 }
 
-func (f *agentEnvServer) checkMcpConfig(t *testing.T, wantSet bool) func(*terraform.State) error {
-	t.Helper()
-	return func(*terraform.State) error {
-		f.mutex.Lock()
-		defer f.mutex.Unlock()
-		if got := f.agent["mcp_config"] != nil; got != wantSet {
-			t.Errorf("server mcp_config = %v, want set = %v", f.agent["mcp_config"], wantSet)
-		}
-		return nil
-	}
-}
-
 func TestAgentUpdate_WithMcpConfigUnsetAndSetOutsideTerraform_KeepsServerDocument(t *testing.T) {
 	//* Given
-	fake := newAgentEnvServer(t)
+	fake := newAgentServer(t)
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
@@ -43,9 +30,7 @@ func TestAgentUpdate_WithMcpConfigUnsetAndSetOutsideTerraform_KeepsServerDocumen
 			{Config: agentWithMcpConfig("one", "")},
 			{
 				PreConfig: func() {
-					fake.mutex.Lock()
-					defer fake.mutex.Unlock()
-					fake.agent["mcp_config"] = map[string]any{"mcpServers": map[string]any{}}
+					fake.setAgentField("mcp_config", map[string]any{"mcpServers": map[string]any{}})
 				},
 				Config:   agentWithMcpConfig("one", ""),
 				PlanOnly: true,
@@ -58,7 +43,7 @@ func TestAgentUpdate_WithMcpConfigUnsetAndSetOutsideTerraform_KeepsServerDocumen
 
 func TestAgentUpdate_WithMcpConfigRemovedFromConfig_KeepsServerDocument(t *testing.T) {
 	//* Given
-	fake := newAgentEnvServer(t)
+	fake := newAgentServer(t)
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
@@ -73,7 +58,7 @@ func TestAgentUpdate_WithMcpConfigRemovedFromConfig_KeepsServerDocument(t *testi
 
 func TestAgentUpdate_WithMcpConfigJsonencodeNull_ClearsServerDocument(t *testing.T) {
 	//* Given
-	fake := newAgentEnvServer(t)
+	fake := newAgentServer(t)
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
@@ -90,7 +75,7 @@ func TestAgentUpdate_WithMcpConfigJsonencodeNull_ClearsServerDocument(t *testing
 
 func TestAgentUpdate_WithMcpConfigWORemovedFromConfig_KeepsServerDocument(t *testing.T) {
 	//* Given
-	fake := newAgentEnvServer(t)
+	fake := newAgentServer(t)
 	writeOnly := `
 resource "multica_agent" "test" {
   name                  = "a"

@@ -1,15 +1,21 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestSquadUpdate_RenameWithOptionalAttributesUnset_SendsOnlyName(t *testing.T) {
 	//* Given
-	c, recorder := newRequestRecorder(t)
+	server := multicatest.Start(t)
+	server.AnswerJSON("PUT /api/squads/s1", http.StatusOK, client.Squad{ID: "s1", Name: "new"})
+	c := newClient(t, server.URL)
 	prior := squadModel{
 		ID:                 types.StringValue("s1"),
 		Name:               types.StringValue("old"),
@@ -35,14 +41,15 @@ func TestSquadUpdate_RenameWithOptionalAttributesUnset_SendsOnlyName(t *testing.
 	runUpdate(t, &squadResource{client: c}, &prior, &planned, &config)
 
 	//* Then
-	expectFields(t, recorder, "name")
+	expectWrite(t, server, http.MethodPut, "/api/squads/s1", "name")
 }
 
 func TestSquadCreate_InstructionsCallFails_StateHoldsCreatedSquad(t *testing.T) {
 	//* Given
-	c := newSecondCallFailingServer(t, map[string]string{
-		"POST /api/squads": `{"id":"s1","name":"core","leader_id":"a1","handoff_mode":"leader"}`,
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("POST /api/squads", http.StatusOK, client.Squad{ID: "s1", Name: "core", LeaderID: "a1", HandoffMode: "leader"})
+	server.AnswerJSON("PUT /api/squads/s1", http.StatusBadRequest, nil)
+	c := newClient(t, server.URL)
 	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
 	planned := squadModel{
 		ID:                 types.StringUnknown(),
@@ -76,9 +83,10 @@ func TestSquadCreate_InstructionsCallFails_StateHoldsCreatedSquad(t *testing.T) 
 
 func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
 	//* Given
-	c := newSecondCallFailingServer(t, map[string]string{
-		"PUT /api/squads/s1": `{"id":"s1","name":"new","leader_id":"a1","handoff_mode":"leader"}`,
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("PUT /api/squads/s1", http.StatusOK, client.Squad{ID: "s1", Name: "new", LeaderID: "a1", HandoffMode: "leader"})
+	server.AnswerJSON("GET /api/squads/s1/members", http.StatusBadRequest, nil)
+	c := newClient(t, server.URL)
 	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
 	prior := squadModel{
 		ID:                 types.StringValue("s1"),

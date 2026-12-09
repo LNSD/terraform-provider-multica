@@ -1,11 +1,10 @@
 package resources_test
 
 import (
-	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
@@ -27,39 +26,55 @@ type skillServer struct {
 func newSkillServer(t *testing.T) *skillServer {
 	t.Helper()
 	fake := &skillServer{}
-	startFakeMultica(t, fake.serve)
+	server := startFakeMultica(t)
+	server.Handle("POST /api/skills", fake.create)
+	server.Handle("GET /api/skills/"+fakeSkillID, fake.get)
+	server.Handle("PUT /api/skills/"+fakeSkillID, fake.update)
+	server.AnswerJSON("DELETE /api/skills/"+fakeSkillID, http.StatusNoContent, nil)
 	return fake
 }
 
-func (f *skillServer) serve(w http.ResponseWriter, r *http.Request) {
+func (f *skillServer) create(w http.ResponseWriter, r *http.Request) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
-	body := map[string]any{}
-	_ = json.NewDecoder(r.Body).Decode(&body)
-
-	switch {
-	case r.URL.Path == "/api/config":
-		_, _ = w.Write([]byte(`{"server_version":"v0.14.1"}`))
-	case strings.HasPrefix(r.URL.Path, "/api/skills"):
-		if r.Method == http.MethodPost && r.URL.Path == "/api/skills" {
-			f.skill = body
-			f.skill["id"] = fakeSkillID
-			if _, ok := f.skill["files"]; !ok {
-				f.skill["files"] = []any{}
-			}
-		} else if r.Method == http.MethodPut && r.URL.Path == "/api/skills/"+fakeSkillID {
-			f.lastUpdate = body
-			for key, value := range body {
-				f.skill[key] = value
-			}
-		} else if r.Method == http.MethodDelete {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(f.skill)
-	default:
-		w.WriteHeader(http.StatusNotFound)
+	f.skill = decodeBody(r)
+	f.skill["id"] = fakeSkillID
+	if _, ok := f.skill["files"]; !ok {
+		f.skill["files"] = []any{}
 	}
+	writeJSON(w, f.skill)
+}
+
+func (f *skillServer) get(w http.ResponseWriter, _ *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	writeJSON(w, f.skill)
+}
+
+func (f *skillServer) update(w http.ResponseWriter, r *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	body := decodeBody(r)
+	f.lastUpdate = body
+	maps.Copy(f.skill, body)
+	writeJSON(w, f.skill)
+}
+
+// lastUpdateField returns a field of the last update, and whether the update
+// sent it.
+func (f *skillServer) lastUpdateField(key string) (any, bool) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	value, sent := f.lastUpdate[key]
+	return value, sent
+}
+
+// files returns the skill's supporting files as the server holds them.
+func (f *skillServer) files() []any {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	files, _ := f.skill["files"].([]any)
+	return files
 }
 
 // addFile adds a supporting file as the UI would.
@@ -115,8 +130,8 @@ func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {
 				//* Then
 				Check: resource.ComposeTestCheckFunc(
 					func(*terraform.State) error {
-						if _, ok := fake.lastUpdate["files"]; ok {
-							t.Errorf("update sent files: %v", fake.lastUpdate["files"])
+						if files, sent := fake.lastUpdateField("files"); sent {
+							t.Errorf("update sent files: %v", files)
 						}
 						return nil
 					},
@@ -143,7 +158,7 @@ func TestSkillUpdate_WithEmptyFiles_DeletesFileAddedOutsideTerraform(t *testing.
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("multica_skill.test", "files.%", "0"),
 					func(*terraform.State) error {
-						if files, _ := fake.skill["files"].([]any); len(files) != 0 {
+						if files := fake.files(); len(files) != 0 {
 							t.Errorf("server still has files: %v", files)
 						}
 						return nil

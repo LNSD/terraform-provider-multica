@@ -3,14 +3,13 @@ package resources
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 const (
@@ -18,42 +17,35 @@ const (
 	updateTestSkillID = "5c2a0e0e-1111-4222-8333-944444444444"
 )
 
-// failingAgentServer answers the agent update with the requested agent and
-// fails the write to failPath with a 500.
+// failingAgentServer answers the agent update with the requested agent,
+// fails the write to failPath with a 500, and answers the other env or
+// skills write with a 204.
 func failingAgentServer(t *testing.T, failPath string) *client.Client {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == failPath {
-			w.WriteHeader(http.StatusInternalServerError)
+	server := multicatest.Start(t)
+	agentPath := "/api/agents/" + updateTestAgentID
+	server.Handle("PUT "+agentPath, func(w http.ResponseWriter, r *http.Request) {
+		agent := map[string]any{}
+		if err := json.NewDecoder(r.Body).Decode(&agent); err != nil {
+			t.Errorf("decoding the agent update: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if r.Method == http.MethodPut && r.URL.Path == "/api/agents/"+updateTestAgentID {
-			agent := map[string]any{}
-			if err := json.NewDecoder(r.Body).Decode(&agent); err != nil {
-				t.Errorf("decoding the agent update: %v", err)
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			agent["id"] = updateTestAgentID
-			agent["permission_mode"] = "private"
-			agent["skills"] = []any{}
-			if err := json.NewEncoder(w).Encode(agent); err != nil {
-				t.Errorf("encoding the updated agent: %v", err)
-			}
-			return
+		agent["id"] = updateTestAgentID
+		agent["permission_mode"] = "private"
+		agent["skills"] = []any{}
+		if err := json.NewEncoder(w).Encode(agent); err != nil {
+			t.Errorf("encoding the updated agent: %v", err)
 		}
-		if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/agents/") {
-			w.WriteHeader(http.StatusNoContent)
-			return
+	})
+	for _, writePath := range []string{agentPath + "/env", agentPath + "/skills"} {
+		status := http.StatusNoContent
+		if writePath == failPath {
+			status = http.StatusInternalServerError
 		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(server.Close)
-	c, err := client.New(client.Config{ServerURL: server.URL, Token: "mul_test", WorkspaceID: "w"})
-	if err != nil {
-		t.Fatal(err)
+		server.AnswerJSON("PUT "+writePath, status, nil)
 	}
-	return c
+	return newClient(t, server.URL)
 }
 
 // agentUpdateModel is an agent with the given name, env and skill bindings.

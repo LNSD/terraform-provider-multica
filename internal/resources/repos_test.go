@@ -2,31 +2,19 @@ package resources
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestReposDelete_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
 	//* Given
-	writes := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			writes++
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
-	t.Cleanup(server.Close)
-	multicaClient, err := client.New(client.Config{ServerURL: server.URL, Token: "mul_test", WorkspaceID: "ws-b"})
-	if err != nil {
-		t.Fatalf("client.New() error = %v, want nil", err)
-	}
-	repos := &reposResource{client: multicaClient}
+	server := multicatest.Start(t)
+	repos := &reposResource{client: newClient(t, server.URL)}
 	var schemaResp resource.SchemaResponse
 	repos.Schema(t.Context(), resource.SchemaRequest{}, &schemaResp)
 	state := tfsdk.State{Schema: schemaResp.Schema}
@@ -40,8 +28,10 @@ func TestReposDelete_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
 	repos.Delete(t.Context(), resource.DeleteRequest{State: state}, &resp)
 
 	//* Then
-	if writes != 0 {
-		t.Errorf("Delete() sent %d writes, want 0: it must not clear the provider's workspace", writes)
+	for _, request := range server.Requests() {
+		if request.Method != http.MethodGet {
+			t.Errorf("Delete() sent %s %s, want no write: it must not clear the provider's workspace", request.Method, request.Path)
+		}
 	}
 	if !resp.Diagnostics.HasError() {
 		t.Errorf("Delete() diagnostics = %v, want an error", resp.Diagnostics)

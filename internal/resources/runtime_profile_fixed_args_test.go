@@ -1,9 +1,8 @@
 package resources_test
 
 import (
-	"encoding/json"
+	"maps"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 
@@ -21,39 +20,51 @@ type runtimeProfileServer struct {
 	lastUpdate map[string]any
 }
 
+const fakeRuntimeProfileID = "p0000000-0000-4000-8000-000000000001"
+
 func newRuntimeProfileServer(t *testing.T) *runtimeProfileServer {
 	t.Helper()
 	fake := &runtimeProfileServer{}
-	startFakeMultica(t, fake.serve)
+	server := startFakeMultica(t)
+	profiles := "/api/workspaces/" + fakeWorkspaceID + "/runtime-profiles"
+	server.Handle("POST "+profiles, fake.create)
+	server.Handle("GET "+profiles+"/"+fakeRuntimeProfileID, fake.get)
+	server.Handle("PATCH "+profiles+"/"+fakeRuntimeProfileID, fake.update)
+	server.AnswerJSON("DELETE "+profiles+"/"+fakeRuntimeProfileID, http.StatusNoContent, nil)
 	return fake
 }
 
-func (f *runtimeProfileServer) serve(w http.ResponseWriter, r *http.Request) {
+func (f *runtimeProfileServer) create(w http.ResponseWriter, r *http.Request) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
-	body := map[string]any{}
-	// A GET or DELETE has no body; an empty map is what the handlers expect then.
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	f.profile = decodeBody(r)
+	f.profile["id"] = fakeRuntimeProfileID
+	f.profile["protocol_family"] = "claude"
+	writeJSON(w, f.profile)
+}
 
-	switch {
-	case r.URL.Path == "/api/config":
-		_, _ = w.Write([]byte(`{"server_version":"v0.14.1"}`))
-	case strings.Contains(r.URL.Path, "/runtime-profiles"):
-		switch r.Method {
-		case http.MethodPost:
-			f.profile = body
-			f.profile["id"] = "p0000000-0000-4000-8000-000000000001"
-			f.profile["protocol_family"] = "claude"
-		case http.MethodPatch:
-			f.lastUpdate = body
-			for key, value := range body {
-				f.profile[key] = value
-			}
-		}
-		_ = json.NewEncoder(w).Encode(f.profile)
-	default:
-		w.WriteHeader(http.StatusNotFound)
-	}
+func (f *runtimeProfileServer) get(w http.ResponseWriter, _ *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	writeJSON(w, f.profile)
+}
+
+func (f *runtimeProfileServer) update(w http.ResponseWriter, r *http.Request) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	body := decodeBody(r)
+	f.lastUpdate = body
+	maps.Copy(f.profile, body)
+	writeJSON(w, f.profile)
+}
+
+// lastUpdateField returns a field of the last update, and whether the update
+// sent it.
+func (f *runtimeProfileServer) lastUpdateField(key string) (any, bool) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	value, sent := f.lastUpdate[key]
+	return value, sent
 }
 
 // setFixedArgs stands for arguments set in the UI.
@@ -114,8 +125,8 @@ func TestRuntimeProfileUpdate_WithFixedArgsUnset_SendsNoFixedArgs(t *testing.T) 
 	})
 
 	//* Then
-	if _, sent := fake.lastUpdate["fixed_args"]; sent {
-		t.Errorf("update request = %v, want no fixed_args field", fake.lastUpdate)
+	if value, sent := fake.lastUpdateField("fixed_args"); sent {
+		t.Errorf("update sent fixed_args = %v, want no fixed_args field", value)
 	}
 }
 
@@ -139,7 +150,8 @@ func TestRuntimeProfileUpdate_WithFixedArgsEmpty_RemovesArgsSetOutsideTerraform(
 	})
 
 	//* Then
-	if args, ok := fake.lastUpdate["fixed_args"].([]any); !ok || len(args) != 0 {
-		t.Errorf("update request = %v, want fixed_args = []", fake.lastUpdate)
+	value, _ := fake.lastUpdateField("fixed_args")
+	if args, ok := value.([]any); !ok || len(args) != 0 {
+		t.Errorf("update sent fixed_args = %v, want []", value)
 	}
 }

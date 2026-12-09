@@ -1,18 +1,17 @@
 package client
 
 import (
-	"io"
 	"net/http"
 	"testing"
+
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
 	//* Given
-	var method, path string
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		method, path = r.Method, r.URL.Path
-		respond(t, w, http.StatusOK, `{"agent_id":"a-1","custom_env":{"API_KEY":"secret"}}`)
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/agents/a-1/env", http.StatusOK, agentEnvJSON{CustomEnv: map[string]string{"API_KEY": "secret"}})
+	c := newClient(t, server.URL)
 	id := AgentID("a-1")
 
 	//* When
@@ -22,9 +21,6 @@ func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Agents.GetEnv() error = %v, want nil", err)
 	}
-	if method != http.MethodGet || path != "/api/agents/a-1/env" {
-		t.Errorf("request = %s %s, want GET /api/agents/a-1/env", method, path)
-	}
 	if env["API_KEY"] != "secret" {
 		t.Errorf("env[API_KEY] = %q, want %q", env["API_KEY"], "secret")
 	}
@@ -32,16 +28,9 @@ func TestAgentsEnv_WithID_ReturnsCustomEnv(t *testing.T) {
 
 func TestAgentsSetEnv_WithNilMap_SendsEmptyObject(t *testing.T) {
 	//* Given
-	var method, body string
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		method = r.Method
-		raw, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Errorf("read request body: %v", err)
-		}
-		body = string(raw)
-		respond(t, w, http.StatusOK, `{"agent_id":"a-1","custom_env":{}}`)
-	})
+	server := multicatest.Start(t)
+	server.AnswerJSON("PUT /api/agents/a-1/env", http.StatusOK, agentEnvJSON{CustomEnv: map[string]string{}})
+	c := newClient(t, server.URL)
 	var env map[string]string
 
 	//* When
@@ -51,7 +40,7 @@ func TestAgentsSetEnv_WithNilMap_SendsEmptyObject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Agents.SetEnv() error = %v, want nil", err)
 	}
-	if method != http.MethodPut || body != `{"custom_env":{}}` {
-		t.Errorf("request = %s %s, want PUT {\"custom_env\":{}}", method, body)
+	if body := string(server.Requests()[0].Body); body != `{"custom_env":{}}` {
+		t.Errorf("request body = %s, want {\"custom_env\":{}}", body)
 	}
 }

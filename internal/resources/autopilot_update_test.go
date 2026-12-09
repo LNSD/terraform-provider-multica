@@ -1,14 +1,20 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAutopilotUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndAssignee(t *testing.T) {
 	//* Given
-	c, recorder := newRequestRecorder(t)
+	server := multicatest.Start(t)
+	server.AnswerJSON("PATCH /api/autopilots/ap1", http.StatusOK, client.Autopilot{ID: "ap1", Title: "new"})
+	c := newClient(t, server.URL)
 	prior := autopilotModel{
 		ID:                 types.StringValue("ap1"),
 		Title:              types.StringValue("old"),
@@ -38,14 +44,17 @@ func TestAutopilotUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndAssi
 
 	//* Then
 	// The assignee is always sent: the server requires it on every update.
-	expectFields(t, recorder, "title", "assignee_type", "assignee_id")
+	expectWrite(t, server, http.MethodPatch, "/api/autopilots/ap1", "title", "assignee_type", "assignee_id")
 }
 
 func TestAutopilotCreate_StatusCallFails_StateHoldsCreatedAutopilot(t *testing.T) {
 	//* Given
-	c := newSecondCallFailingServer(t, map[string]string{
-		"POST /api/autopilots": `{"id":"ap1","title":"nightly","assignee_type":"agent","assignee_id":"a1","status":"active","execution_mode":"create_issue"}`,
+	server := multicatest.Start(t)
+	server.AnswerJSON("POST /api/autopilots", http.StatusOK, client.Autopilot{
+		ID: "ap1", Title: "nightly", AssigneeType: "agent", AssigneeID: "a1", Status: "active", ExecutionMode: "create_issue",
 	})
+	server.AnswerJSON("PATCH /api/autopilots/ap1", http.StatusBadRequest, nil)
+	c := newClient(t, server.URL)
 	planned := autopilotModel{
 		ID:                 types.StringUnknown(),
 		Title:              types.StringValue("nightly"),

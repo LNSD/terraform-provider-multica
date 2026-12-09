@@ -1,78 +1,11 @@
 package resources_test
 
 import (
-	"encoding/json"
-	"net/http"
-	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
-
-// agentServer is a fake Multica API that serves one agent and applies
-// the fields of each update, as Multica does. It keeps the last update body.
-type agentServer struct {
-	mutex      sync.Mutex
-	agent      map[string]any
-	lastUpdate map[string]any
-	redact     bool
-}
-
-func newAgentServer(t *testing.T) *agentServer {
-	t.Helper()
-	fake := &agentServer{}
-	startFakeMultica(t, fake.serve)
-	return fake
-}
-
-func (f *agentServer) serve(w http.ResponseWriter, r *http.Request) {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	body := map[string]any{}
-	_ = json.NewDecoder(r.Body).Decode(&body)
-
-	switch {
-	case r.URL.Path == "/api/config":
-		_, _ = w.Write([]byte(`{"server_version":"v0.14.1"}`))
-	case strings.HasPrefix(r.URL.Path, "/api/agents"):
-		if r.Method == http.MethodPost && r.URL.Path == "/api/agents" {
-			f.agent = body
-			f.agent["id"] = "a0000000-0000-4000-8000-000000000001"
-			f.agent["max_concurrent_tasks"] = 1
-			f.agent["skills"] = []any{}
-			if _, ok := f.agent["custom_args"]; !ok {
-				f.agent["custom_args"] = []any{}
-			}
-		} else if r.Method == http.MethodPut && r.URL.Path == "/api/agents/a0000000-0000-4000-8000-000000000001" {
-			f.lastUpdate = body
-			for key, value := range body {
-				f.agent[key] = value
-			}
-		}
-		response := map[string]any{}
-		for key, value := range f.agent {
-			response[key] = value
-		}
-		if f.redact {
-			response["custom_args"] = []any{"--token", "****"}
-			response["custom_args_redacted"] = true
-		}
-		_ = json.NewEncoder(w).Encode(response)
-	default:
-		w.WriteHeader(http.StatusNotFound)
-	}
-}
-
-// setArgs sets the agent's arguments as the UI would.
-func (f *agentServer) setArgs(args ...any) func() {
-	return func() {
-		f.mutex.Lock()
-		defer f.mutex.Unlock()
-		f.agent["custom_args"] = args
-	}
-}
 
 func agentWithCustomArgs(name, customArgs string) string {
 	config := `
@@ -96,7 +29,7 @@ func TestAgentPlan_WithCustomArgsUnsetAndArgsSetOutsideTerraform_PlansNoChange(t
 		Steps: []resource.TestStep{
 			{Config: agentWithCustomArgs("a", "")},
 			{
-				PreConfig: fake.setArgs("--verbose"),
+				PreConfig: func() { fake.setAgentField("custom_args", []any{"--verbose"}) },
 				Config:    agentWithCustomArgs("a", ""),
 				PlanOnly:  true,
 			},
@@ -114,14 +47,12 @@ func TestAgentUpdate_WithCustomArgsUnset_SendsNoCustomArgs(t *testing.T) {
 		Steps: []resource.TestStep{
 			{Config: agentWithCustomArgs("a", "")},
 			{
-				PreConfig: fake.setArgs("--verbose"),
+				PreConfig: func() { fake.setAgentField("custom_args", []any{"--verbose"}) },
 				Config:    agentWithCustomArgs("b", ""),
 				//* Then
 				Check: func(*terraform.State) error {
-					fake.mutex.Lock()
-					defer fake.mutex.Unlock()
-					if _, sent := fake.lastUpdate["custom_args"]; sent {
-						t.Errorf("update body = %v, want no custom_args field", fake.lastUpdate)
+					if value, sent := fake.lastUpdateField("custom_args"); sent {
+						t.Errorf("update sent custom_args = %v, want no custom_args field", value)
 					}
 					return nil
 				},
@@ -140,15 +71,15 @@ func TestAgentUpdate_WithEmptyCustomArgs_RemovesArgsSetOutsideTerraform(t *testi
 		Steps: []resource.TestStep{
 			{Config: agentWithCustomArgs("a", "[]")},
 			{
-				PreConfig: fake.setArgs("--verbose"),
+				PreConfig: func() { fake.setAgentField("custom_args", []any{"--verbose"}) },
 				Config:    agentWithCustomArgs("a", "[]"),
 				//* Then
 				Check: resource.TestCheckResourceAttr("multica_agent.test", "custom_args.#", "0"),
 			},
 		},
 	})
-	if args, _ := fake.agent["custom_args"].([]any); len(args) != 0 {
-		t.Errorf("server custom_args = %v, want none", fake.agent["custom_args"])
+	if args, _ := fake.agentField("custom_args").([]any); len(args) != 0 {
+		t.Errorf("server custom_args = %v, want none", args)
 	}
 }
 
@@ -177,7 +108,7 @@ func TestAgentImport_WithCustomArgsUnsetAndRedacted_PlansNoChange(t *testing.T) 
 	fake := newAgentServer(t)
 	fake.redact = true
 	fake.agent = map[string]any{
-		"id":                   "a0000000-0000-4000-8000-000000000001",
+		"id":                   fakeAgentID,
 		"name":                 "a",
 		"runtime_id":           "r0000000-0000-4000-8000-000000000001",
 		"max_concurrent_tasks": 1,
