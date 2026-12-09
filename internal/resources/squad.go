@@ -116,9 +116,10 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"handoff_mode": schema.StringAttribute{
-				Description: "How members pass an issue to each other: `leader` (through the leader) or `direct`. " +
-					"A new squad hands off through the leader, the only mode before Multica 0.13. " +
-					"Left unset, Terraform does not manage it, so a mode picked in Multica is kept.",
+				Description: fmt.Sprintf("How members pass an issue to each other: `leader` (through the leader) or `direct`. "+
+					"A new squad hands off through the leader. "+
+					"Left unset, Terraform does not manage it, so a mode picked in Multica is kept. "+
+					"Requires Multica %s or later.", client.SquadHandoffModeSince),
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
