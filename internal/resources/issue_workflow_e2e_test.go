@@ -1,8 +1,8 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -42,7 +42,7 @@ resource "multica_issue_workflow" "test" {
 func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-workflow-%d", os.Getpid())
+	name := testName("workflow")
 	steps := []resource.TestStep{
 		{
 			Config: issueWorkflowConfig(name, "Implement the issue."),
@@ -71,6 +71,7 @@ func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkIssueWorkflowDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -101,6 +102,7 @@ resource "multica_issue_workflow" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
@@ -131,6 +133,7 @@ resource "multica_issue_workflow" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
@@ -146,16 +149,17 @@ func TestAccProject_WorkflowIDOfDefault_FailsPlan(t *testing.T) {
 		{
 			Config: fmt.Sprintf(`
 resource "multica_project" "test" {
-  title       = "tf-acc-project-default-workflow"
+  title       = %q
   workflow_id = %q
 }
-`, defaultIssueWorkflowID(t)),
+`, testName("project-default-workflow"), defaultIssueWorkflowID(t)),
 			ExpectError: regexp.MustCompile(`Default workflow named by its ID`),
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
@@ -167,7 +171,7 @@ resource "multica_project" "test" {
 func TestAccProject_WorkflowID_SwitchesAndReturnsToDefault(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-workflow-project-%d", os.Getpid())
+	name := testName("workflow-project")
 	project := func(workflowID string) string {
 		return issueWorkflowConfig(name, "Implement the issue.") + fmt.Sprintf(`
 resource "multica_project" "test" {
@@ -204,6 +208,7 @@ resource "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             resource.ComposeAggregateTestCheckFunc(checkProjectDestroyed(t), checkIssueWorkflowDestroyed(t)),
 		Steps:                    steps,
 	})
 
@@ -214,7 +219,7 @@ resource "multica_project" "test" {
 
 func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-workflow-query-%d", os.Getpid())
+	name := testName("workflow-query")
 	var id string
 	defaultID := ""
 	steps := []resource.TestStep{
@@ -226,7 +231,7 @@ func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 		},
 		queryFinds("multica_issue_workflow", idOf(&id), idOf(&defaultID)),
 	}
-	if os.Getenv("TF_ACC") != "" {
+	if acceptanceRun() {
 		defaultID = defaultIssueWorkflowID(t)
 	}
 
@@ -234,6 +239,7 @@ func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkIssueWorkflowDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -244,17 +250,10 @@ func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 // defaultIssueWorkflowID returns the ID of the workspace's Default workflow.
 func defaultIssueWorkflowID(t *testing.T) string {
 	t.Helper()
-	if os.Getenv("TF_ACC") == "" {
+	if !acceptanceRun() {
 		return ""
 	}
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
-	if err != nil {
-		t.Fatalf("client.New() error = %v", err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	workflows, err := multicaClient.IssueWorkflows.List(t.Context())
 	if err != nil {
 		t.Fatalf("IssueWorkflows.List() error = %v", err)
@@ -266,4 +265,16 @@ func defaultIssueWorkflowID(t *testing.T) string {
 	}
 	t.Fatal("the workspace has no Default workflow")
 	return ""
+}
+
+// getIssueWorkflow is the lookup checkDestroyed runs for multica_issue_workflow.
+func getIssueWorkflow(ctx context.Context, c *client.Client, id string) error {
+	_, err := c.IssueWorkflows.Get(ctx, client.IssueWorkflowID(id))
+	return err
+}
+
+// checkIssueWorkflowDestroyed is the CheckDestroy of every multica_issue_workflow test.
+func checkIssueWorkflowDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_issue_workflow", getIssueWorkflow)
 }

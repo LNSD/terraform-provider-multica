@@ -2,7 +2,6 @@ package resources_test
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -29,7 +28,7 @@ resource "multica_autopilot" "test" {
 func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	title := fmt.Sprintf("tf-acc-autopilot-%d", os.Getpid())
+	title := testName("autopilot")
 	steps := []resource.TestStep{
 		{
 			Config: autopilotConfig(runtimeID, title, `
@@ -83,7 +82,7 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 func TestAccAutopilot_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-autopilot-query-%d", os.Getpid())
+	name := testName("autopilot-query")
 	kept := fmt.Sprintf(`
 resource "multica_agent" "leader" {
   name       = "%[2]s-leader"

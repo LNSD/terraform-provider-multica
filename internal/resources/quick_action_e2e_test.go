@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -47,7 +45,7 @@ resource "multica_quick_action" "test" {
 func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-qa-%d", os.Getpid())
+	name := testName("qa")
 	steps := []resource.TestStep{
 		{
 			Config: quickActionConfig(runtimeID, name, heredocPrompt, `description = "Ask for a review"`),
@@ -83,7 +81,7 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_quick_action", getQuickAction),
+		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -95,7 +93,7 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-qa-private-%d", os.Getpid())
+	name := testName("qa-private")
 	config := quickActionConfig(runtimeID, name, heredocPrompt, `
   visibility = "private"
   status     = "archived"`)
@@ -103,7 +101,7 @@ func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_quick_action", getQuickAction),
+		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps: []resource.TestStep{{
 			Config: config,
 			//* Then
@@ -118,21 +116,20 @@ func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T
 func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-qa-ui-%d", os.Getpid())
+	name := testName("qa-ui")
 	// editInMultica archives the action, makes it private and describes it,
 	// as a user would in the app.
-	editInMultica := func(state *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
-		}
-		id := client.QuickActionID(state.RootModule().Resources["multica_quick_action.test"].Primary.ID)
-		_, err = multicaClient.QuickActions.Update(t.Context(), id, client.UpdateQuickActionRequest{
+	var actionID string
+	editInMultica := func() {
+		multicaClient := requireAcceptanceClient(t)
+		_, err := multicaClient.QuickActions.Update(t.Context(), client.QuickActionID(actionID), client.UpdateQuickActionRequest{
 			Description: new("Set in Multica"),
 			Visibility:  new(client.QuickActionPrivate),
 			Status:      new(client.QuickActionArchived),
 		})
-		return err
+		if err != nil {
+			t.Fatalf("QuickActions.Update() error = %v", err)
+		}
 	}
 	keptInState := []statecheck.StateCheck{
 		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("Set in Multica")),
@@ -142,10 +139,13 @@ func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 	steps := []resource.TestStep{
 		{
 			Config: quickActionConfig(runtimeID, name, heredocPrompt, ""),
-			Check:  editInMultica,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("id"), captureString{&actionID}),
+			},
 		},
 		{
-			Config: quickActionConfig(runtimeID, name, heredocPrompt, ""),
+			PreConfig: editInMultica,
+			Config:    quickActionConfig(runtimeID, name, heredocPrompt, ""),
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 			},
@@ -166,7 +166,7 @@ func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_quick_action", getQuickAction),
+		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -179,6 +179,12 @@ func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *
 func getQuickAction(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.QuickActions.Get(ctx, client.QuickActionID(id))
 	return err
+}
+
+// checkQuickActionDestroyed is the CheckDestroy of every multica_quick_action test.
+func checkQuickActionDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_quick_action", getQuickAction)
 }
 
 func TestAccQuickAction_TemplateVariableInPrompt_FailsThePlan(t *testing.T) {
@@ -194,6 +200,7 @@ resource "multica_quick_action" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{{
 			Config:   config,
@@ -207,7 +214,7 @@ resource "multica_quick_action" "test" {
 func TestAccQuickAction_Query_FindsAction(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-qa-query-%d", os.Getpid())
+	name := testName("qa-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -222,8 +229,8 @@ func TestAccQuickAction_Query_FindsAction(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkDestroyed(t, "multica_quick_action", getQuickAction),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkQuickActionDestroyed(t),
 		Steps:                    steps,
 	})
 

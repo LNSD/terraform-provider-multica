@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -47,7 +46,7 @@ resource "multica_agent" "test" {
 func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-file-%d", os.Getpid())
+	name := testName("file")
 	steps := []resource.TestStep{
 		{
 			Config: agentWithUploadedAvatar(uploadedAvatarFixture{
@@ -95,7 +94,7 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_file", getFile),
+		CheckDestroy:             checkFileDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -108,4 +107,10 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 func getFile(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Files.Get(ctx, client.FileID(id))
 	return err
+}
+
+// checkFileDestroyed is the CheckDestroy of every multica_file test.
+func checkFileDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_file", getFile)
 }

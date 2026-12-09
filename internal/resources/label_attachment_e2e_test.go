@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -64,7 +63,7 @@ resource "multica_skill_label" "test" {
 func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-lbl-%d", os.Getpid())
+	name := testName("lbl")
 	steps := []resource.TestStep{
 		{
 			Config:            labelAttachmentConfig(runtimeID, name),
@@ -104,7 +103,7 @@ func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T)
 func TestAccLabelAttachment_DetachedOutside_AttachesAgain(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-lbl-drift-%d", os.Getpid())
+	name := testName("lbl-drift")
 	var agentID, labelID string
 	steps := []resource.TestStep{
 		{
@@ -146,7 +145,7 @@ func TestAccLabelAttachment_DetachedOutside_AttachesAgain(t *testing.T) {
 func TestAccLabelAttachment_LabelOfOtherResourceType_FailsPlan(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-lbl-type-%d", os.Getpid())
+	name := testName("lbl-type")
 	steps := []resource.TestStep{
 		{Config: labelAttachmentParents(runtimeID, name)},
 		{
@@ -165,6 +164,7 @@ resource "multica_agent_label" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             resource.ComposeAggregateTestCheckFunc(checkLabelDestroyed(t), checkSkillDestroyed(t)),
 		Steps:                    steps,
 	})
 
@@ -175,7 +175,7 @@ resource "multica_agent_label" "test" {
 func TestAccLabelAttachment_Query_FindsAttachments(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-lbl-query-%d", os.Getpid())
+	name := testName("lbl-query")
 	var agentID, agentLabelID, skillID, skillLabelID string
 	steps := []resource.TestStep{
 		{
@@ -200,8 +200,8 @@ func TestAccLabelAttachment_Query_FindsAttachments(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkLabelsDetached,
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkLabelsDetached,
 		Steps:                    steps,
 	})
 

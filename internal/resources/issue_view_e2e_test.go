@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -40,7 +38,7 @@ resource "multica_issue_view" "test" {
 
 func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-view-%d", os.Getpid())
+	name := testName("view")
 	steps := []resource.TestStep{
 		{
 			Config: issueViewConfig(name, `"agents"`, `jsonencode({ statusFilters = ["todo"], includeNoAssignee = true })`),
@@ -74,7 +72,7 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_issue_view", getIssueView),
+		CheckDestroy:             checkIssueViewDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -97,18 +95,16 @@ resource "multica_issue_view" "test" {
 
 func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-view-ui-%d", os.Getpid())
+	name := testName("view-ui")
+	var viewID string
 	// editInMultica makes the view private and saves a layout, as a user
 	// would in the app.
-	editInMultica := func(state *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
-		}
-		id := client.IssueViewID(state.RootModule().Resources["multica_issue_view.test"].Primary.ID)
+	editInMultica := func() {
+		multicaClient := requireAcceptanceClient(t)
+		id := client.IssueViewID(viewID)
 		view, err := multicaClient.IssueViews.Get(t.Context(), id)
 		if err != nil {
-			return err
+			t.Fatalf("IssueViews.Get() error = %v", err)
 		}
 		_, err = multicaClient.IssueViews.Update(t.Context(), id, client.UpdateIssueViewRequest{
 			Visibility:        new(client.IssueViewPrivate),
@@ -116,7 +112,9 @@ func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *te
 			ExpectedRevision:  view.Revision,
 			DefinitionVersion: &view.DefinitionVersion,
 		})
-		return err
+		if err != nil {
+			t.Fatalf("IssueViews.Update() error = %v", err)
+		}
 	}
 	keptInState := []statecheck.StateCheck{
 		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
@@ -128,11 +126,12 @@ func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *te
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
 				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact("{}")),
+				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), captureString{&viewID}),
 			},
-			Check: editInMultica,
 		},
 		{
-			Config: unmanagedIssueViewConfig(name),
+			PreConfig: editInMultica,
+			Config:    unmanagedIssueViewConfig(name),
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 			},
@@ -153,7 +152,7 @@ func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *te
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_issue_view", getIssueView),
+		CheckDestroy:             checkIssueViewDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -165,6 +164,12 @@ func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *te
 func getIssueView(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.IssueViews.Get(ctx, client.IssueViewID(id))
 	return err
+}
+
+// checkIssueViewDestroyed is the CheckDestroy of every multica_issue_view test.
+func checkIssueViewDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_issue_view", getIssueView)
 }
 
 func TestAccIssueView_ScopeIDOnWorkspaceView_FailsThePlan(t *testing.T) {
@@ -181,6 +186,7 @@ resource "multica_issue_view" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{{
 			Config:   config,
@@ -193,7 +199,7 @@ resource "multica_issue_view" "test" {
 
 func TestAccIssueView_Query_FindsView(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-view-query-%d", os.Getpid())
+	name := testName("view-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -208,8 +214,8 @@ func TestAccIssueView_Query_FindsView(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkDestroyed(t, "multica_issue_view", getIssueView),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkIssueViewDestroyed(t),
 		Steps:                    steps,
 	})
 

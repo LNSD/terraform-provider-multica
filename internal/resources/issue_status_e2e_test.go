@@ -2,7 +2,6 @@ package resources_test
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -31,7 +30,7 @@ resource "multica_issue_status" "test" {
 func TestAccIssueStatus_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-status-%d", os.Getpid())
+	name := testName("status")
 	steps := []resource.TestStep{
 		{
 			Config: issueStatusConfig(name, "half"),
@@ -81,7 +80,7 @@ resource "multica_issue_status" "test" {
 func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-status-again-%d", os.Getpid())
+	name := testName("status-again")
 	// The archived status keeps its key, so the new one gets another.
 	keyDiffers := statecheck.CompareValue(compare.ValuesDiffer())
 	steps := []resource.TestStep{
@@ -116,7 +115,7 @@ func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-status-archived-%d", os.Getpid())
+	name := testName("status-archived")
 	var firstID string
 	idDiffers := statecheck.CompareValue(compare.ValuesDiffer())
 	steps := []resource.TestStep{
@@ -187,14 +186,7 @@ resource "multica_issue_status" "test" {
 // issueStatusesClient returns a client for changes made outside Terraform.
 func issueStatusesClient(t *testing.T) *client.IssueStatusesService {
 	t.Helper()
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
-	if err != nil {
-		t.Fatalf("client.New() error = %v", err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	return multicaClient.IssueStatuses
 }
 
@@ -209,7 +201,7 @@ func archiveIssueStatus(t *testing.T, id string) {
 // builtInIssueStatusID returns the ID of the built-in status with the given key.
 func builtInIssueStatusID(t *testing.T, key string) string {
 	t.Helper()
-	if os.Getenv("TF_ACC") == "" {
+	if !acceptanceRun() {
 		return ""
 	}
 	statuses, err := issueStatusesClient(t).List(t.Context())
@@ -227,7 +219,7 @@ func builtInIssueStatusID(t *testing.T, key string) string {
 
 func TestAccIssueStatus_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-status-query-%d", os.Getpid())
+	name := testName("status-query")
 	kept := fmt.Sprintf(`
 resource "multica_issue_status" "kept" {
   name     = "%[1]s-kept"
@@ -272,7 +264,7 @@ func TestAccIssueStatus_Query_OmitsBuiltInStatuses(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
 	builtIn := builtInIssueStatuses(t)
-	name := fmt.Sprintf("tf-acc-status-builtin-query-%d", os.Getpid())
+	name := testName("status-builtin-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -306,7 +298,7 @@ resource "multica_issue_status" "test" {
 func builtInIssueStatuses(t *testing.T) []map[string]knownvalue.Check {
 	t.Helper()
 	// This runs before resource.Test can skip, so skip the server call here.
-	if os.Getenv("TF_ACC") == "" {
+	if !acceptanceRun() {
 		return nil
 	}
 	multicaClient := requireAcceptanceClient(t)

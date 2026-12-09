@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -27,7 +26,7 @@ data "multica_runtime" "machine" {
 func TestAccRuntimeProfile_CreateUpdateDisableImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-profile-%d", os.Getpid())
+	name := testName("profile")
 	steps := []resource.TestStep{
 		{
 			Config: runtimeProfileMachine + fmt.Sprintf(`
@@ -97,7 +96,7 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
+		CheckDestroy:             checkRuntimeProfileDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -109,7 +108,7 @@ resource "multica_runtime_profile" "test" {
 func TestAccRuntimeProfile_UnsetEnabled_KeepsChangeMadeInMultica(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-profile-enabled-%d", os.Getpid())
+	name := testName("profile-enabled")
 	config := runtimeProfileMachine + fmt.Sprintf(`
 resource "multica_runtime_profile" "test" {
   display_name = %q
@@ -146,7 +145,7 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
+		CheckDestroy:             checkRuntimeProfileDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -165,7 +164,7 @@ resource "multica_runtime_profile" "test" {
   command_name = "claude"
   daemon_id    = data.multica_runtime.machine.daemon_id
 }
-`, fmt.Sprintf("tf-acc-profile-deleted-%d", os.Getpid()))
+`, testName("profile-deleted"))
 	var firstID string
 	steps := []resource.TestStep{
 		{
@@ -193,7 +192,7 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
+		CheckDestroy:             checkRuntimeProfileDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -223,7 +222,7 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
+		CheckDestroy:             checkRuntimeProfileDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -234,14 +233,7 @@ resource "multica_runtime_profile" "test" {
 // runtimeProfilesClient returns a client for changes made outside Terraform.
 func runtimeProfilesClient(t *testing.T) *client.RuntimeProfilesService {
 	t.Helper()
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
-	if err != nil {
-		t.Fatalf("client.New() error = %v", err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	return multicaClient.RuntimeProfiles
 }
 
@@ -251,10 +243,16 @@ func getRuntimeProfile(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
+// checkRuntimeProfileDestroyed is the CheckDestroy of every multica_runtime_profile test.
+func checkRuntimeProfileDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile)
+}
+
 func TestAccRuntimeProfile_Query_FindsRuntimeProfile(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-profile-query-%d", os.Getpid())
+	name := testName("profile-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -276,8 +274,8 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkDestroyed(t, "multica_runtime_profile", getRuntimeProfile),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkRuntimeProfileDestroyed(t),
 		Steps:                    steps,
 	})
 

@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -39,7 +38,7 @@ resource "multica_property" "select" {
 
 func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-text-%d", os.Getpid())
+	name := testName("text")
 	steps := []resource.TestStep{
 		{
 			Config: propertyTextConfig(name, "first", "flag"),
@@ -74,7 +73,7 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-select-%d", os.Getpid())
+	name := testName("select")
 	low := `{ name = "Low", color = "#22c55e" }`
 	high := `{ name = "High", color = "#ef4444" }`
 	// The Low option keeps its ID wherever it moves in the list.
@@ -144,11 +143,7 @@ resource "multica_property" "text" {
 // checkPropertyArchived fails unless the property id is archived, which is
 // what destroying the resource leaves.
 func checkPropertyArchived(ctx context.Context, id string) error {
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
+	multicaClient, err := acceptanceClient()
 	if err != nil {
 		return err
 	}
@@ -164,7 +159,7 @@ func checkPropertyArchived(ctx context.Context, id string) error {
 
 func TestAccProperty_TypeChangeUnderSameName_FailsAtPlan(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-retype-%d", os.Getpid())
+	name := testName("retype")
 	steps := []resource.TestStep{
 		{
 			Config: propertyTextConfig(name, "", ""),
@@ -196,7 +191,7 @@ resource "multica_property" "text" {
 // again under the same name is refused.
 func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-reuse-%d", os.Getpid())
+	name := testName("reuse")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -234,7 +229,7 @@ func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 
 func TestAccProperty_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-propq-%d", os.Getpid())
+	name := testName("propq")
 	kept := fmt.Sprintf(`
 resource "multica_property" "kept" {
   name = "%[1]s-kept"

@@ -2,7 +2,6 @@ package datasources_test
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -13,7 +12,7 @@ import (
 func TestAccProperty_LookupByName_FindsTheProperty(t *testing.T) {
 	//* Given
 	// Property names are at most 32 characters.
-	name := fmt.Sprintf("acc-%d", os.Getpid())
+	name := testName("property")
 	config := fmt.Sprintf(`
 resource "multica_property" "test" {
   name = %q

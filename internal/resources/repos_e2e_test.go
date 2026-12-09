@@ -35,7 +35,7 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		{
 			Config: reposConfig("first"),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv("MULTICA_WORKSPACE"))),
+				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
 				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
 				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("description"), knownvalue.StringExact("")),
 			},
@@ -63,14 +63,7 @@ func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 // Terraform, as a user would in the UI.
 func setWorkspaceRepos(t *testing.T, repos []client.WorkspaceRepo) {
 	t.Helper()
-	multicaClient, err := client.New(client.Config{
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: client.WorkspaceID(os.Getenv("MULTICA_WORKSPACE")),
-	})
-	if err != nil {
-		t.Fatalf("client.New() error = %v", err)
-	}
+	multicaClient := requireAcceptanceClient(t)
 	if err := multicaClient.Workspaces.SetRepos(t.Context(), repos); err != nil {
 		t.Fatalf("SetRepos() error = %v", err)
 	}
@@ -109,7 +102,7 @@ func TestAccRepos_CreateOverExistingRepos_RefusesThenImportKeepsThem(t *testing.
 		// the ImportState step fails in the harness with an inconsistent
 		// dependency lock file.
 		{
-			Config: reposImportExistingConfig(os.Getenv("MULTICA_WORKSPACE"), existingURL, addedURL),
+			Config: reposImportExistingConfig(os.Getenv(envWorkspace), existingURL, addedURL),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
 				statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("url"), knownvalue.StringExact(existingURL)),

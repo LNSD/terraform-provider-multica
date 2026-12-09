@@ -1,15 +1,14 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -54,7 +53,7 @@ resource "multica_agent" "test" {
 func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-%d", os.Getpid())
+	name := testName("agent")
 	// Each step's Check holds that step's expectations.
 	steps := []resource.TestStep{
 		{
@@ -134,7 +133,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 func TestAccAgent_ToggleDeletionProtection_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-protected-%d", os.Getpid())
+	name := testName("agent-protected")
 	config := func(protected bool) string {
 		return fmt.Sprintf(`
 resource "multica_agent" "test" {
@@ -154,6 +153,7 @@ resource "multica_agent" "test" {
 	// Agent Update saves the state it built itself, not the plan, so both
 	// transitions on an existing agent are checked.
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config(false), ConfigStateChecks: protection(false)},
@@ -184,20 +184,21 @@ resource "multica_agent" "test" {
 func TestAccAgent_WriteOnlySecrets_ReachServerNotState(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-wo-%d", os.Getpid())
+	name := testName("agent-wo")
 	steps := []resource.TestStep{}
 	for version, secret := range []string{"wo-secret-one", "wo-secret-two"} {
 		steps = append(steps, resource.TestStep{
 			Config: agentWriteOnlyConfig(runtimeID, name, secret, version+1),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				checkNotInState("multica_agent.test", secret),
-				checkAgentSecrets(t, secret),
-			),
+			ConfigStateChecks: []statecheck.StateCheck{
+				expectNotInState{"multica_agent.test", secret},
+				expectAgentSecrets{secret},
+			},
 		})
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
+		// No CheckDestroy: the API archives an agent and never deletes it.
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
@@ -207,38 +208,53 @@ func TestAccAgent_WriteOnlySecrets_ReachServerNotState(t *testing.T) {
 	// empty, so reading the agent back shows no drift.
 }
 
-// checkAgentSecrets fails unless the agent on the server holds secret in its
-// env and its MCP configuration.
-func checkAgentSecrets(t *testing.T, secret string) resource.TestCheckFunc {
-	t.Helper()
-	return func(s *terraform.State) error {
-		multicaClient, err := acceptanceClient()
-		if err != nil {
-			return err
+// expectAgentSecrets is a statecheck.StateCheck that fails unless
+// multica_agent.test on the server holds secret in its env and its MCP
+// configuration.
+type expectAgentSecrets struct {
+	secret string
+}
+
+// CheckState reads the agent's env and MCP configuration from Multica.
+func (e expectAgentSecrets) CheckState(ctx context.Context, req statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
+	var id client.AgentID
+	for _, r := range req.State.Values.RootModule.Resources {
+		if r.Address == "multica_agent.test" {
+			value, _ := r.AttributeValues["id"].(string)
+			id = client.AgentID(value)
 		}
-		id := client.AgentID(s.RootModule().Resources["multica_agent.test"].Primary.ID)
-		env, err := multicaClient.Agents.GetEnv(t.Context(), id)
-		if err != nil {
-			return err
-		}
-		if env["TEST_VALUE"] != secret {
-			return fmt.Errorf("server env TEST_VALUE does not hold the configured secret")
-		}
-		agent, err := multicaClient.Agents.Get(t.Context(), id)
-		if err != nil {
-			return err
-		}
-		if !strings.Contains(string(agent.McpConfig), secret) {
-			return fmt.Errorf("server mcp_config does not hold the configured secret")
-		}
-		return nil
 	}
+	resp.Error = agentHoldsSecret(ctx, id, e.secret)
+}
+
+// agentHoldsSecret fails unless the agent id on the server holds secret in
+// its env and its MCP configuration.
+func agentHoldsSecret(ctx context.Context, id client.AgentID, secret string) error {
+	multicaClient, err := acceptanceClient()
+	if err != nil {
+		return err
+	}
+	env, err := multicaClient.Agents.GetEnv(ctx, id)
+	if err != nil {
+		return err
+	}
+	if env["TEST_VALUE"] != secret {
+		return fmt.Errorf("server env TEST_VALUE does not hold the configured secret")
+	}
+	agent, err := multicaClient.Agents.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(agent.McpConfig), secret) {
+		return fmt.Errorf("server mcp_config does not hold the configured secret")
+	}
+	return nil
 }
 
 func TestAccAgent_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := fmt.Sprintf("tf-acc-agent-query-%d", os.Getpid())
+	name := testName("agent-query")
 	kept := fmt.Sprintf(`
 resource "multica_agent" "kept" {
   name       = "%[2]s-kept"

@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -28,7 +27,7 @@ resource "multica_autopilot_trigger" "test" {
 func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	title := fmt.Sprintf("tf-acc-autopilot-trigger-%d", os.Getpid())
+	title := testName("autopilot-trigger")
 	address := "multica_autopilot_trigger.test"
 	steps := []resource.TestStep{
 		{
@@ -88,7 +87,7 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_autopilot_trigger", getAutopilotTrigger),
+		CheckDestroy:             checkAutopilotTriggerDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -99,7 +98,7 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	title := fmt.Sprintf("tf-acc-autopilot-webhook-%d", os.Getpid())
+	title := testName("autopilot-webhook")
 	address := "multica_autopilot_trigger.test"
 	filters := tfjsonpath.New("event_filters")
 	steps := []resource.TestStep{
@@ -152,7 +151,7 @@ func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_autopilot_trigger", getAutopilotTrigger),
+		CheckDestroy:             checkAutopilotTriggerDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -163,7 +162,7 @@ func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	title := fmt.Sprintf("tf-acc-autopilot-secret-%d", os.Getpid())
+	title := testName("autopilot-secret")
 	address := "multica_autopilot_trigger.test"
 	webhook := func(secret string, version int) string {
 		return autopilotTriggerConfig(runtimeID, title, fmt.Sprintf(`
@@ -191,8 +190,8 @@ func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
 		},
 		// Set on create.
 		{
-			Config: webhook("acc-signing-secret-1111", 1),
-			Check:  checkNotInState(address, "acc-signing-secret-1111"),
+			Config:            webhook("acc-signing-secret-1111", 1),
+			ConfigStateChecks: []statecheck.StateCheck{expectNotInState{address, "acc-signing-secret-1111"}},
 		},
 		// A version bump sends it again, in place.
 		{
@@ -200,8 +199,8 @@ func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
 			},
-			Check: checkNotInState(address, "acc-signing-secret-2222"),
 			ConfigStateChecks: []statecheck.StateCheck{
+				expectNotInState{address, "acc-signing-secret-2222"},
 				statecheck.ExpectKnownValue(address, tfjsonpath.New("signing_secret_wo_version"), knownvalue.Int64Exact(2)),
 			},
 		},
@@ -210,7 +209,7 @@ func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_autopilot_trigger", getAutopilotTrigger),
+		CheckDestroy:             checkAutopilotTriggerDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -239,4 +238,10 @@ func getAutopilotTrigger(ctx context.Context, c *client.Client, id string) error
 		}
 	}
 	return &client.APIError{StatusCode: 404}
+}
+
+// checkAutopilotTriggerDestroyed is the CheckDestroy of every multica_autopilot_trigger test.
+func checkAutopilotTriggerDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_autopilot_trigger", getAutopilotTrigger)
 }

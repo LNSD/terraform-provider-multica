@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -27,7 +26,7 @@ resource "multica_mcp_server" "test" {
 func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-mcp-%d", os.Getpid())
+	name := testName("mcp")
 	sameID := statecheck.CompareValue(compare.ValuesSame())
 	steps := []resource.TestStep{
 		{
@@ -70,7 +69,7 @@ func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testi
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_mcp_server", getMCPServer),
+		CheckDestroy:             checkMCPServerDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -84,10 +83,16 @@ func getMCPServer(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
+// checkMCPServerDestroyed is the CheckDestroy of every multica_mcp_server test.
+func checkMCPServerDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_mcp_server", getMCPServer)
+}
+
 func TestAccMCPServer_WriteOnlyConfig_StaysOutOfState(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
-	name := fmt.Sprintf("tf-acc-mcp-wo-%d", os.Getpid())
+	name := testName("mcp-wo")
 	steps := []resource.TestStep{}
 	for version, secret := range []string{"wo-secret-one", "wo-secret-two"} {
 		steps = append(steps, resource.TestStep{
@@ -98,8 +103,8 @@ resource "multica_mcp_server" "test" {
   config_wo_version = %d
 }
 `, name, secret, version+1),
-			Check: checkNotInState("multica_mcp_server.test", secret),
 			ConfigStateChecks: []statecheck.StateCheck{
+				expectNotInState{"multica_mcp_server.test", secret},
 				statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
 			},
 		})
@@ -108,7 +113,7 @@ resource "multica_mcp_server" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_mcp_server", getMCPServer),
+		CheckDestroy:             checkMCPServerDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -118,7 +123,7 @@ resource "multica_mcp_server" "test" {
 
 func TestAccMCPServer_Query_FindsMCPServer(t *testing.T) {
 	//* Given
-	name := fmt.Sprintf("tf-acc-mcp-query-%d", os.Getpid())
+	name := testName("mcp-query")
 	var id string
 	steps := []resource.TestStep{
 		{
@@ -133,8 +138,8 @@ func TestAccMCPServer_Query_FindsMCPServer(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		CheckDestroy:             checkDestroyed(t, "multica_mcp_server", getMCPServer),
 		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             checkMCPServerDestroyed(t),
 		Steps:                    steps,
 	})
 

@@ -3,7 +3,6 @@ package resources_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -16,7 +15,7 @@ import (
 
 func TestAccProjectResource_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	title := fmt.Sprintf("tf-acc-project-resource-%d", os.Getpid())
+	title := testName("project-resource")
 	config := func(ref, extra string) string {
 		return fmt.Sprintf(`
 resource "multica_project" "test" {
@@ -68,7 +67,7 @@ resource "multica_project_resource" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkDestroyed(t, "multica_project_resource", getProjectResource),
+		CheckDestroy:             checkProjectResourceDestroyed(t),
 		Steps:                    steps,
 	})
 
@@ -95,4 +94,10 @@ func getProjectResource(ctx context.Context, c *client.Client, id string) error 
 		}
 	}
 	return &client.APIError{StatusCode: 404}
+}
+
+// checkProjectResourceDestroyed is the CheckDestroy of every multica_project_resource test.
+func checkProjectResourceDestroyed(t *testing.T) resource.TestCheckFunc {
+	t.Helper()
+	return checkDestroyed(t, "multica_project_resource", getProjectResource)
 }
