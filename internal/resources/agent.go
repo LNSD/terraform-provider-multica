@@ -94,13 +94,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 		Description: "An AI agent in the Multica workspace. Destroying the resource archives the agent, and Multica cancels the agent's pending and running tasks. Multica has no hard delete for agents.",
 		Attributes: map[string]schema.Attribute{
 			"deletion_protection": deletionProtectionAttribute("agent"),
-			"id": schema.StringAttribute{
-				Description: "UUID of the agent. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id":                  idAttribute("agent"),
 			"name": schema.StringAttribute{
 				Description: "Display name, unique within the workspace.",
 				Required:    true,

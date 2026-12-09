@@ -175,7 +175,7 @@ func (r *systemWakeupResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.WorkspaceID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.WorkspaceID, "a rule")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -206,7 +206,7 @@ func (r *systemWakeupResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.WorkspaceID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.WorkspaceID, "a rule")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -294,21 +294,6 @@ func systemWakeupUpdateFor(config systemWakeupModel, current *client.SystemWakeu
 		return nil
 	}
 	return &update
-}
-
-// checkWorkspace reports an error when the state belongs to another workspace
-// than the one the provider is configured for. Writing anyway would change
-// the rule of the wrong workspace.
-func (r *systemWakeupResource) checkWorkspace(stateID types.String) diag.Diagnostics {
-	var diags diag.Diagnostics
-	workspaceID := client.WorkspaceID(stateID.ValueString())
-	if workspaceID != r.client.WorkspaceID() {
-		diags.AddError(
-			"System wakeup of another workspace",
-			fmt.Sprintf("The resource holds a rule of workspace %q, but the provider is configured for workspace %q. Configure the provider for that workspace, or remove the resource from the state and import it with the provider's workspace ID.", workspaceID, r.client.WorkspaceID()),
-		)
-	}
-	return diags
 }
 
 // systemWakeupToModel builds the state from the rule the server returned.

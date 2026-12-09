@@ -66,13 +66,7 @@ func (r *docResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 			"Destroying the doc only removes it from Terraform state: Multica lets only people signed in to the app " +
 			"delete docs, so the doc stays in the workspace.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the doc. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("doc"),
 			"title": schema.StringAttribute{
 				Description: "Title, at most 300 characters.",
 				Required:    true,

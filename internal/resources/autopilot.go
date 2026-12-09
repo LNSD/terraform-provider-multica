@@ -74,13 +74,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"Its triggers are managed by `multica_autopilot_trigger`. Destroying the resource archives the autopilot, which keeps its run history.",
 		Attributes: map[string]schema.Attribute{
 			"deletion_protection": deletionProtectionAttribute("autopilot"),
-			"id": schema.StringAttribute{
-				Description: "UUID of the autopilot. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id":                  idAttribute("autopilot"),
 			"title": schema.StringAttribute{
 				Description: "Name of the autopilot.",
 				Required:    true,

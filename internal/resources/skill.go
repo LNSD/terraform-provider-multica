@@ -69,13 +69,7 @@ func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 		Description: "A skill in the Multica workspace: a SKILL.md and its supporting files. Bind it to agents with the `skill_ids` attribute of `multica_agent`. " +
 			"Destroying the resource deletes the skill and unbinds it from every agent, including bindings made in the UI.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the skill. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("skill"),
 			"name": schema.StringAttribute{
 				Description: "Name, unique within the workspace.",
 				Required:    true,

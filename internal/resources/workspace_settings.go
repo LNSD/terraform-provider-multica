@@ -59,7 +59,8 @@ type workspaceSettingsModel struct {
 	PRMergeStatus            types.String `tfsdk:"pr_merge_status"`
 }
 
-// settingFlags pairs each boolean attribute with its settings key.
+// settingFlags pairs each boolean attribute with its settings key. The map
+// lets the update and the read loop over the flags without naming each one.
 func (m *workspaceSettingsModel) settingFlags() map[string]*types.Bool {
 	return map[string]*types.Bool{
 		client.SettingGitHubEnabled:            &m.GitHubEnabled,
@@ -74,7 +75,7 @@ func (r *workspaceSettingsResource) Metadata(_ context.Context, req resource.Met
 }
 
 func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	keepString := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
+	keepState := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	keepBool := []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}
 	flag := func(description string) schema.BoolAttribute {
 		return schema.BoolAttribute{Description: description, Optional: true, Computed: true, PlanModifiers: keepBool}
@@ -86,35 +87,31 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 			"Destroying the resource changes nothing in Multica. " +
 			"Only workspace owners and admins may change it, with a personal access token: Multica refuses the task token of an agent run.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description:   "UUID of the workspace. Also the import ID.",
-				Computed:      true,
-				PlanModifiers: keepString,
-			},
+			"id": idAttribute("workspace"),
 			"name": schema.StringAttribute{
 				Description:   "Display name of the workspace. Must not be empty or start or end with whitespace.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: keepString,
+				PlanModifiers: keepState,
 			},
 			"description": schema.StringAttribute{
 				Description:   "Free-text summary of the workspace. Empty clears it.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: keepString,
+				PlanModifiers: keepState,
 			},
 			"context": schema.StringAttribute{
 				Description:   "Text every agent in the workspace receives with its instructions, stored as written. Empty clears it.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: keepString,
+				PlanModifiers: keepState,
 			},
 			"issue_prefix": schema.StringAttribute{
 				Description: "Prefix of every issue key, as `GAIA` in `GAIA-5`: 1 to 10 uppercase letters or digits. " +
 					"Multica builds keys from the prefix when it reads them, so a change renames every issue at once and keeps its number: the old keys stop resolving, and a branch or pull request naming the old prefix no longer links to its issue. Setting the old prefix back restores them.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: keepString,
+				PlanModifiers: keepState,
 			},
 			"github_enabled":               flag("GitHub master switch. When `false`, the other GitHub switches have no effect, but they keep the values shown here. Defaults to `true` in Multica."),
 			"github_pr_sidebar_enabled":    flag("Show the pull requests linked to an issue. Defaults to `true` in Multica."),
@@ -125,7 +122,7 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 					"Lowercase, without surrounding whitespace. Multica does not check the key on write; one that names no status acts as `none`. Defaults to `done` in Multica.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: keepString,
+				PlanModifiers: keepState,
 			},
 		},
 	}
@@ -195,7 +192,7 @@ func (r *workspaceSettingsResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the settings")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -226,7 +223,7 @@ func (r *workspaceSettingsResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	resp.Diagnostics.Append(r.checkWorkspace(state.ID)...)
+	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the settings")...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -285,17 +282,26 @@ func (r *workspaceSettingsResource) apply(ctx context.Context, config workspaceS
 func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace) *client.WorkspaceUpdate {
 	var update client.WorkspaceUpdate
 	changed := false
-	setString := func(field **string, value types.String, served string) {
-		if isKnown(value) && value.ValueString() != served {
-			v := value.ValueString()
-			*field = &v
-			changed = true
-		}
+	if isKnown(config.Name) && config.Name.ValueString() != current.Name {
+		name := config.Name.ValueString()
+		update.Name = &name
+		changed = true
 	}
-	setString(&update.Name, config.Name, current.Name)
-	setString(&update.Description, config.Description, stringOrEmpty(current.Description))
-	setString(&update.Context, config.Context, stringOrEmpty(current.Context))
-	setString(&update.IssuePrefix, config.IssuePrefix, current.IssuePrefix)
+	if isKnown(config.Description) && config.Description.ValueString() != stringOrEmpty(current.Description) {
+		description := config.Description.ValueString()
+		update.Description = &description
+		changed = true
+	}
+	if isKnown(config.Context) && config.Context.ValueString() != stringOrEmpty(current.Context) {
+		agentContext := config.Context.ValueString()
+		update.Context = &agentContext
+		changed = true
+	}
+	if isKnown(config.IssuePrefix) && config.IssuePrefix.ValueString() != current.IssuePrefix {
+		prefix := config.IssuePrefix.ValueString()
+		update.IssuePrefix = &prefix
+		changed = true
+	}
 
 	settings := current.Settings
 	settingsChanged := false
@@ -317,21 +323,6 @@ func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace
 		return nil
 	}
 	return &update
-}
-
-// checkWorkspace reports an error when the state belongs to another workspace
-// than the one the provider is configured for. Writing anyway would change
-// the wrong workspace.
-func (r *workspaceSettingsResource) checkWorkspace(stateID types.String) diag.Diagnostics {
-	var diags diag.Diagnostics
-	workspaceID := client.WorkspaceID(stateID.ValueString())
-	if workspaceID != r.client.WorkspaceID() {
-		diags.AddError(
-			"Settings of another workspace",
-			fmt.Sprintf("The resource holds the settings of workspace %q, but the provider is configured for workspace %q. Configure the provider for that workspace, or remove the resource from the state and import it with the provider's workspace ID.", workspaceID, r.client.WorkspaceID()),
-		)
-	}
-	return diags
 }
 
 // workspaceSettingsToModel builds the state from the workspace the server

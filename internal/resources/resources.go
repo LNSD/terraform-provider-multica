@@ -17,6 +17,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -71,7 +73,7 @@ func validateAvatarURL(value types.String) diag.Diagnostics {
 		diags.AddAttributeError(
 			path.Root("avatar_url"),
 			"Invalid avatar URL",
-			"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the attribute for the default avatar, or the whitespace.",
+			"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the whitespace, or clear the picture instead of setting it empty.",
 		)
 	}
 	return diags
@@ -100,7 +102,7 @@ func avatarURLValue(current types.String, server *string) types.String {
 // docFolderIDPointer is the folder ID value holds, nil for the top level:
 // when it is null, unknown (left out of the configuration) or "".
 func docFolderIDPointer(value types.String) *client.DocFolderID {
-	if value.IsNull() || value.IsUnknown() || value.ValueString() == "" {
+	if !isKnown(value) || value.ValueString() == "" {
 		return nil
 	}
 	id := client.DocFolderID(value.ValueString())
@@ -115,6 +117,34 @@ func topLevelAsEmpty(folder *client.DocFolderID) string {
 		return ""
 	}
 	return string(*folder)
+}
+
+// idAttribute is the id attribute of a resource: the UUID that is also its
+// import ID. kind names the object in the description.
+func idAttribute(kind string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Description: fmt.Sprintf("UUID of the %s. Also the import ID.", kind),
+		Computed:    true,
+		PlanModifiers: []planmodifier.String{
+			stringplanmodifier.UseStateForUnknown(),
+		},
+	}
+}
+
+// checkStateWorkspace reports an error when a resource's state belongs to
+// another workspace than the one the provider is configured for. Writing
+// anyway would replace the data of the wrong workspace. kind names what the
+// state holds, such as "the settings".
+func checkStateWorkspace(c *client.Client, stateID types.String, kind string) diag.Diagnostics {
+	var diags diag.Diagnostics
+	workspaceID := client.WorkspaceID(stateID.ValueString())
+	if workspaceID != c.WorkspaceID() {
+		diags.AddError(
+			"Resource of another workspace",
+			fmt.Sprintf("The resource holds %s of workspace %q, but the provider is configured for workspace %q. Configure the provider for that workspace, or remove the resource from the state and import it with the provider's workspace ID.", kind, workspaceID, c.WorkspaceID()),
+		)
+	}
+	return diags
 }
 
 // deletionProtectionAttribute is the deletion_protection attribute of a

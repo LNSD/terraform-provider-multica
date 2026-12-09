@@ -89,13 +89,7 @@ func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"Destroying the resource archives the property; the values issues hold are kept on the server, " +
 			"and the archived property keeps its name, so a new property cannot take that name.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Description: "UUID of the property. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id": idAttribute("property"),
 			"name": schema.StringAttribute{
 				Description: "Name, unique in the workspace regardless of case. At most 32 characters. Built-in issue field names such as `status` are reserved.",
 				Required:    true,

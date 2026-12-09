@@ -90,13 +90,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"Destroying the resource archives the squad; its issues and autopilots, and the workflow steps that hand off to it, pass to the leader.",
 		Attributes: map[string]schema.Attribute{
 			"deletion_protection": deletionProtectionAttribute("squad"),
-			"id": schema.StringAttribute{
-				Description: "UUID of the squad. Also the import ID.",
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
+			"id":                  idAttribute("squad"),
 			"name": schema.StringAttribute{
 				Description: "Name of the squad.",
 				Required:    true,
