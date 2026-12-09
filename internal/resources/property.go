@@ -206,42 +206,7 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if len(options) == 0 {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("options"),
-			"Missing property options",
-			"The options list is empty. Add at least one option.",
-		)
-	}
-	seen := map[string]bool{}
-	for i, option := range options {
-		optionPath := path.Root("options").AtListIndex(i)
-		if isKnown(option.Name) {
-			name := option.Name.ValueString()
-			if hasSurroundingSpace(name) {
-				resp.Diagnostics.AddAttributeError(
-					optionPath.AtName("name"),
-					"Invalid option name",
-					fmt.Sprintf("The option name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
-				)
-			}
-			if seen[strings.ToLower(name)] {
-				resp.Diagnostics.AddAttributeError(
-					optionPath.AtName("name"),
-					"Duplicate option name",
-					fmt.Sprintf("The option name %q is used twice. Option names must be unique regardless of case.", name),
-				)
-			}
-			seen[strings.ToLower(name)] = true
-		}
-		if isKnown(option.Color) && !hexColorPattern.MatchString(option.Color.ValueString()) {
-			resp.Diagnostics.AddAttributeError(
-				optionPath.AtName("color"),
-				"Invalid option color",
-				fmt.Sprintf("The color %q is not a lower-case hex color. Write it as \"#\" and six digits 0-9 or a-f, for example \"#3b82f6\".", option.Color.ValueString()),
-			)
-		}
-	}
+	resp.Diagnostics.Append(validatePropertyOptions(options)...)
 }
 
 // ModifyPlan gives each planned option the id of the option with the same
@@ -424,6 +389,50 @@ func (r *propertyResource) Delete(ctx context.Context, req resource.DeleteReques
 
 func (r *propertyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
+}
+
+// validatePropertyOptions reports what Multica would refuse in an options
+// list: none at all, a name with surrounding whitespace, a name used twice
+// regardless of case, or a color that is not lower-case hex.
+func validatePropertyOptions(options []propertyOptionModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if len(options) == 0 {
+		diags.AddAttributeError(
+			path.Root("options"),
+			"Missing property options",
+			"The options list is empty. Add at least one option.",
+		)
+	}
+	seen := map[string]bool{}
+	for i, option := range options {
+		optionPath := path.Root("options").AtListIndex(i)
+		if isKnown(option.Name) {
+			name := option.Name.ValueString()
+			if hasSurroundingSpace(name) {
+				diags.AddAttributeError(
+					optionPath.AtName("name"),
+					"Invalid option name",
+					fmt.Sprintf("The option name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+				)
+			}
+			if seen[strings.ToLower(name)] {
+				diags.AddAttributeError(
+					optionPath.AtName("name"),
+					"Duplicate option name",
+					fmt.Sprintf("The option name %q is used twice. Option names must be unique regardless of case.", name),
+				)
+			}
+			seen[strings.ToLower(name)] = true
+		}
+		if isKnown(option.Color) && !hexColorPattern.MatchString(option.Color.ValueString()) {
+			diags.AddAttributeError(
+				optionPath.AtName("color"),
+				"Invalid option color",
+				fmt.Sprintf("The color %q is not a lower-case hex color. Write it as \"#\" and six digits 0-9 or a-f, for example \"#3b82f6\".", option.Color.ValueString()),
+			)
+		}
+	}
+	return diags
 }
 
 // plannedPropertyConfig is the config to send for plan: nil when the plan

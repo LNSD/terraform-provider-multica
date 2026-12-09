@@ -179,23 +179,6 @@ func (r *quickActionResource) ValidateConfig(ctx context.Context, req resource.V
 	}
 }
 
-// checkQuickActionPrompt reports what Multica would refuse in a prompt.
-func checkQuickActionPrompt(prompt string, diags *diag.Diagnostics) {
-	trimmed := strings.TrimSpace(prompt)
-	if length := utf8.RuneCountInString(trimmed); length < 1 || length > quickActionPromptMaxLength {
-		diags.AddAttributeError(path.Root("prompt"), "Invalid quick action prompt",
-			fmt.Sprintf("Without its surrounding whitespace the prompt is %d characters long. Multica accepts 1 to %d.", length, quickActionPromptMaxLength))
-	}
-	if token := quickActionTemplatePattern.FindString(trimmed); token != "" {
-		diags.AddAttributeError(path.Root("prompt"), "Template variable in quick action prompt",
-			fmt.Sprintf("The prompt holds %s. Multica posts the prompt as is and refuses template variables; the agent already reads the issue.", token))
-	}
-	if quickActionMentionPattern.MatchString(trimmed) {
-		diags.AddAttributeError(path.Root("prompt"), "Mention in quick action prompt",
-			"The prompt mentions an agent, squad or member. Multica refuses it, since every run would call or notify them besides the assignee; a link to an issue is fine.")
-	}
-}
-
 func (r *quickActionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan, config quickActionModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -327,6 +310,23 @@ func (r *quickActionResource) Delete(ctx context.Context, req resource.DeleteReq
 
 func (r *quickActionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
+}
+
+// checkQuickActionPrompt reports what Multica would refuse in a prompt.
+func checkQuickActionPrompt(prompt string, diags *diag.Diagnostics) {
+	trimmed := strings.TrimSpace(prompt)
+	if length := utf8.RuneCountInString(trimmed); length < 1 || length > quickActionPromptMaxLength {
+		diags.AddAttributeError(path.Root("prompt"), "Invalid quick action prompt",
+			fmt.Sprintf("Without its surrounding whitespace the prompt is %d characters long. Multica accepts 1 to %d.", length, quickActionPromptMaxLength))
+	}
+	if token := quickActionTemplatePattern.FindString(trimmed); token != "" {
+		diags.AddAttributeError(path.Root("prompt"), "Template variable in quick action prompt",
+			fmt.Sprintf("The prompt holds %s. Multica posts the prompt as is and refuses template variables; the agent already reads the issue.", token))
+	}
+	if quickActionMentionPattern.MatchString(trimmed) {
+		diags.AddAttributeError(path.Root("prompt"), "Mention in quick action prompt",
+			"The prompt mentions an agent, squad or member. Multica refuses it, since every run would call or notify them besides the assignee; a link to an issue is fine.")
+	}
 }
 
 // applyQuickAction copies what the server returned into model. Multica
