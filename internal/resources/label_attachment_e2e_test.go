@@ -124,7 +124,7 @@ func TestAccLabelAttachment_DetachedOutside_AttachesAgain(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := multicaClient.Labels.DetachFromAgent(t.Context(), client.AgentID(agentID), client.LabelID(labelID)); err != nil {
+				if err := multicaClient.Labels.Detach(t.Context(), client.AgentLabelOwner(client.AgentID(agentID)), client.LabelID(labelID)); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -240,9 +240,9 @@ func checkLabelsDetached(s *terraform.State) error {
 		var attached []client.LabelID
 		switch rs.Type {
 		case "multica_agent_label":
-			attached, err = multicaClient.Labels.ListAgentLabels(ctx, client.AgentID(rs.Primary.Attributes["agent_id"]))
+			attached, err = multicaClient.Labels.ListAttached(ctx, client.AgentLabelOwner(client.AgentID(rs.Primary.Attributes["agent_id"])))
 		case "multica_skill_label":
-			attached, err = multicaClient.Labels.ListSkillLabels(ctx, client.SkillID(rs.Primary.Attributes["skill_id"]))
+			attached, err = multicaClient.Labels.ListAttached(ctx, client.SkillLabelOwner(client.SkillID(rs.Primary.Attributes["skill_id"])))
 		default:
 			continue
 		}
@@ -280,12 +280,12 @@ func (e expectLabelsAttached) CheckState(ctx context.Context, req statecheck.Che
 		resp.Error = err
 		return
 	}
-	agentLabels, err := multicaClient.Labels.ListAgentLabels(ctx, client.AgentID(ids["multica_agent.test"]))
+	agentLabels, err := multicaClient.Labels.ListAttached(ctx, client.AgentLabelOwner(client.AgentID(ids["multica_agent.test"])))
 	if err != nil {
 		resp.Error = err
 		return
 	}
-	skillLabels, err := multicaClient.Labels.ListSkillLabels(ctx, client.SkillID(ids["multica_skill.test"]))
+	skillLabels, err := multicaClient.Labels.ListAttached(ctx, client.SkillLabelOwner(client.SkillID(ids["multica_skill.test"])))
 	if err != nil {
 		resp.Error = err
 		return
