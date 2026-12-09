@@ -39,6 +39,7 @@ var (
 	_ resource.ResourceWithImportState    = &projectResource{}
 	_ resource.ResourceWithIdentity       = &projectResource{}
 	_ resource.ResourceWithValidateConfig = &projectResource{}
+	_ resource.ResourceWithModifyPlan     = &projectResource{}
 )
 
 // NewProjectResource returns the multica_project resource.
@@ -72,6 +73,10 @@ type projectModel struct {
 	Visibility         types.String `tfsdk:"visibility"`
 	MemberIDs          types.Set    `tfsdk:"member_ids"`
 	DeletionProtection types.Bool   `tfsdk:"deletion_protection"`
+	WorkflowID         types.String `tfsdk:"workflow_id"`
+	// WorkflowStatusMapping is the configuration's own; the server never
+	// returns it.
+	WorkflowStatusMapping types.Map `tfsdk:"workflow_status_mapping"`
 }
 
 func (r *projectResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -175,6 +180,21 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					setplanmodifier.UseStateForUnknown(),
 				},
 			},
+			"workflow_id": schema.StringAttribute{
+				MarkdownDescription: "UUID of the issue workflow the project uses (`multica_issue_workflow.id`); `\"\"` uses the workspace's Default workflow, which cannot be named by its ID. " +
+					"Left unset, Terraform does not manage it, so a workflow chosen in Multica is kept; a new project uses Default. " +
+					"Switching to a workflow that does not list a status the project's issues are on needs `workflow_status_mapping`.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"workflow_status_mapping": schema.MapAttribute{
+				MarkdownDescription: "Where to move the project's issues when `workflow_id` changes to a workflow that does not list a status they are on: that status key to the key of a status the new workflow lists. " +
+					"The plan fails when such a status has no entry, so no issue moves unless named here. " +
+					"Remove the attribute once the switch is applied, so a later switch does not move issues by an old entry.",
+				ElementType: types.StringType,
+				Optional:    true,
+			},
 		},
 	}
 }
@@ -231,6 +251,13 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 			`Only a private project has members. Set visibility = "private", or leave member_ids unset.`,
 		)
 	}
+	if !config.WorkflowStatusMapping.IsNull() && config.WorkflowID.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("workflow_status_mapping"),
+			"Workflow status mapping without a workflow",
+			"The workflow_status_mapping attribute only applies when workflow_id changes. Set workflow_id, or remove workflow_status_mapping.",
+		)
+	}
 	// A lead is a pair; only one half of it names nobody.
 	if config.LeadType.IsNull() != config.LeadID.IsNull() {
 		resp.Diagnostics.AddAttributeError(
@@ -247,6 +274,61 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 			`Set lead_type and lead_id both to "" to remove the lead, or both to a lead.`,
 		)
 	}
+}
+
+// ModifyPlan fails the plan when workflow_id names the Default workflow,
+// which Multica stores as no workflow, or when a switch would move issues
+// the configuration has not mapped. It checks only a known, changed
+// workflow_id.
+func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state, config projectModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	creating := req.State.Raw.IsNull()
+	if !creating {
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !isKnown(config.WorkflowID) || (!creating && plan.WorkflowID.Equal(state.WorkflowID)) {
+		return
+	}
+
+	if workflowID := config.WorkflowID.ValueString(); workflowID != "" {
+		workflow, err := r.client.IssueWorkflows.Get(ctx, client.IssueWorkflowID(workflowID))
+		if err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("workflow_id"), "Unable to read issue workflow",
+				fmt.Sprintf("Reading issue workflow %q from Multica failed: %s.", workflowID, err))
+			return
+		}
+		if workflow.IsDefault {
+			resp.Diagnostics.AddAttributeError(path.Root("workflow_id"), "Default workflow named by its ID",
+				"Multica stores a project on the Default workflow as having no workflow, so its ID would never read back. Use workflow_id = \"\" for the Default workflow.")
+			return
+		}
+	}
+	// A new project has no issues to move.
+	if creating {
+		return
+	}
+
+	request, diags := setWorkflowRequest(ctx, config)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	id := client.ProjectID(state.ID.ValueString())
+	mappingPlan, err := r.client.Projects.PlanSetWorkflow(ctx, id, request)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("workflow_id"), "Workflow switch refused",
+			fmt.Sprintf("Checking the workflow switch of project %q with Multica failed: %s.", id, err))
+		return
+	}
+	resp.Diagnostics.Append(checkStatusMapping(ctx, path.Root("workflow_status_mapping"), config.WorkflowStatusMapping, mappingPlan)...)
 }
 
 func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -270,6 +352,7 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		StartDate:   nonEmptyPointer(config.StartDate),
 		DueDate:     nonEmptyPointer(config.DueDate),
 		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
+		WorkflowID:  (*client.IssueWorkflowID)(nonEmptyPointer(config.WorkflowID)),
 	}
 	listed, diags := memberIDsOf(ctx, plan.MemberIDs)
 	resp.Diagnostics.Append(diags...)
@@ -392,6 +475,31 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
+	// The update request has no workflow; a switch is its own call.
+	if !config.WorkflowID.IsNull() && !plan.WorkflowID.Equal(state.WorkflowID) {
+		switchRequest, diags := setWorkflowRequest(ctx, config)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		switched, err := r.client.Projects.SetWorkflow(ctx, id, switchRequest)
+		if err != nil {
+			// The update landed: state records it, with the members and
+			// workflow the project had.
+			written := plan
+			applyProject(&written, project)
+			written.MemberIDs = state.MemberIDs
+			resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
+			resp.Diagnostics.AddError(
+				"Unable to switch project workflow",
+				fmt.Sprintf("Switching project %q to workflow %q failed: %s.", id, plan.WorkflowID.ValueString(), err),
+			)
+			return
+		}
+		project = switched
+	}
+
 	applyProject(&plan, project)
 	// Unmanaged members are neither removed nor re-read: the plan holds the
 	// prior state, and a lead change can make the server's list differ.
@@ -463,6 +571,21 @@ func applyProject(model *projectModel, project *client.Project) {
 	model.StartDate = types.StringValue(stringOrEmpty(project.StartDate))
 	model.DueDate = types.StringValue(stringOrEmpty(project.DueDate))
 	model.Visibility = types.StringValue(string(project.Visibility))
+	// The Default workflow is stored as "", the value that picks it.
+	model.WorkflowID = types.StringValue(stringOrEmpty((*string)(project.WorkflowID)))
+}
+
+// setWorkflowRequest is the workflow switch config asks for, with the
+// status mapping only as the configuration writes it.
+func setWorkflowRequest(ctx context.Context, config projectModel) (client.SetProjectWorkflowRequest, diag.Diagnostics) {
+	request := client.SetProjectWorkflowRequest{
+		WorkflowID: (*client.IssueWorkflowID)(nonEmptyPointer(config.WorkflowID)),
+	}
+	if config.WorkflowStatusMapping.IsNull() {
+		return request, nil
+	}
+	diags := config.WorkflowStatusMapping.ElementsAs(ctx, &request.StatusMapping, false)
+	return request, diags
 }
 
 // nonEmptyPointer returns a pointer to value's string, or nil when value is
