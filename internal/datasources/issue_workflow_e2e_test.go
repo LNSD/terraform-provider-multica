@@ -27,14 +27,18 @@ data "multica_issue_workflow" "default" {
 }
 `, testName("workflow"))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_issue_workflow.test", "multica_issue_workflow.test"),
 		statecheck.ExpectKnownValue("data.multica_issue_workflow.test", tfjsonpath.New("is_default"), knownvalue.Bool(false)),
 		statecheck.ExpectKnownValue("data.multica_issue_workflow.test", tfjsonpath.New("status_keys"), knownvalue.ListExact([]knownvalue.Check{
 			knownvalue.StringExact("todo"), knownvalue.StringExact("in_progress"), knownvalue.StringExact("done"), knownvalue.StringExact("cancelled"),
 		})),
 		statecheck.ExpectKnownValue("data.multica_issue_workflow.default", tfjsonpath.New("is_default"), knownvalue.Bool(true)),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

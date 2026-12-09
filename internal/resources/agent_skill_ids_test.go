@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
@@ -70,25 +69,20 @@ func TestAgentUpdate_WithSkillIDUpperCasedAtApply_WritesNothing(t *testing.T) {
 	//* Given
 	fake := newAgentAndSkillServer(t)
 	var writesBeforeUpdate int
+	steps := []resource.TestStep{
+		{Config: agentWithSkillIDs(`[]`), Check: fake.recordWrites(&writesBeforeUpdate)},
+		{
+			// Tainting the skill makes its ID unknown at plan again.
+			Taint:       []string{"multica_skill.example"},
+			Config:      agentWithSkillIDs(`[upper(multica_skill.example.id)]`),
+			ExpectError: regexp.MustCompile(`is not a lower-case UUID`),
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: agentWithSkillIDs(`[]`),
-				Check: func(_ *terraform.State) error {
-					writesBeforeUpdate = fake.writes()
-					return nil
-				},
-			},
-			{
-				// Tainting the skill makes its ID unknown at plan again.
-				Taint:       []string{"multica_skill.example"},
-				Config:      agentWithSkillIDs(`[upper(multica_skill.example.id)]`),
-				ExpectError: regexp.MustCompile(`is not a lower-case UUID`),
-			},
-		},
+		Steps:                    steps,
 	})
 
 	//* Then

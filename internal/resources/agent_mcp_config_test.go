@@ -22,55 +22,70 @@ resource "multica_agent" "test" {
 func TestAgentUpdate_WithMcpConfigUnsetAndSetOutsideTerraform_KeepsServerDocument(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	steps := []resource.TestStep{
+		{Config: agentWithMcpConfig("one", "")},
+		{
+			PreConfig: func() {
+				fake.setAgentField("mcp_config", map[string]any{"mcpServers": map[string]any{}})
+			},
+			Config:   agentWithMcpConfig("one", ""),
+			PlanOnly: true,
+		},
+		{Config: agentWithMcpConfig("two", "")},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: agentWithMcpConfig("one", "")},
-			{
-				PreConfig: func() {
-					fake.setAgentField("mcp_config", map[string]any{"mcpServers": map[string]any{}})
-				},
-				Config:   agentWithMcpConfig("one", ""),
-				PlanOnly: true,
-			},
-			//* Then
-			{Config: agentWithMcpConfig("two", ""), Check: fake.checkMcpConfig(t, true)},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	if mcpConfig := fake.agentField("mcp_config"); mcpConfig == nil {
+		t.Errorf("server mcp_config = %v, want set", mcpConfig)
+	}
 }
 
 func TestAgentUpdate_WithMcpConfigRemovedFromConfig_KeepsServerDocument(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	steps := []resource.TestStep{
+		{Config: agentWithMcpConfig("one", `jsonencode({ mcpServers = {} })`)},
+		{Config: agentWithMcpConfig("two", "")},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: agentWithMcpConfig("one", `jsonencode({ mcpServers = {} })`)},
-			//* Then
-			{Config: agentWithMcpConfig("two", ""), Check: fake.checkMcpConfig(t, true)},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	if mcpConfig := fake.agentField("mcp_config"); mcpConfig == nil {
+		t.Errorf("server mcp_config = %v, want set", mcpConfig)
+	}
 }
 
 func TestAgentUpdate_WithMcpConfigJsonencodeNull_ClearsServerDocument(t *testing.T) {
 	//* Given
 	fake := newAgentServer(t)
+	steps := []resource.TestStep{
+		{Config: agentWithMcpConfig("one", `jsonencode({ mcpServers = {} })`)},
+		{Config: agentWithMcpConfig("one", `jsonencode(null)`)},
+		{Config: agentWithMcpConfig("one", `jsonencode(null)`), PlanOnly: true},
+		{Config: agentWithMcpConfig("one", ""), PlanOnly: true},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: agentWithMcpConfig("one", `jsonencode({ mcpServers = {} })`)},
-			//* Then
-			{Config: agentWithMcpConfig("one", `jsonencode(null)`), Check: fake.checkMcpConfig(t, false)},
-			{Config: agentWithMcpConfig("one", `jsonencode(null)`), PlanOnly: true},
-			{Config: agentWithMcpConfig("one", ""), PlanOnly: true},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	if mcpConfig := fake.agentField("mcp_config"); mcpConfig != nil {
+		t.Errorf("server mcp_config = %v, want none", mcpConfig)
+	}
 }
 
 func TestAgentUpdate_WithMcpConfigWORemovedFromConfig_KeepsServerDocument(t *testing.T) {
@@ -85,15 +100,20 @@ resource "multica_agent" "test" {
   mcp_config_wo_version = 1
 }
 `
+	steps := []resource.TestStep{
+		{Config: writeOnly},
+		{Config: agentWithMcpConfig("one", "")},
+		{Config: agentWithMcpConfig("one", ""), PlanOnly: true},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: writeOnly},
-			//* Then
-			{Config: agentWithMcpConfig("one", ""), Check: fake.checkMcpConfig(t, true)},
-			{Config: agentWithMcpConfig("one", ""), PlanOnly: true},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	if mcpConfig := fake.agentField("mcp_config"); mcpConfig == nil {
+		t.Errorf("server mcp_config = %v, want set", mcpConfig)
+	}
 }

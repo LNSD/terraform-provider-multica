@@ -32,10 +32,14 @@ output "listed" {
 }
 `, testName("agents"), requireRuntimeID(t))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		statecheck.ExpectKnownOutputValue("listed", knownvalue.Bool(true)),
 		statecheck.ExpectKnownValue("data.multica_agents.other_runtime", tfjsonpath.New("agents"), knownvalue.ListSizeExact(0)),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

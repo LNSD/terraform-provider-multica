@@ -143,20 +143,23 @@ func TestSquadPlan_WithMembersUnsetAndMemberAddedOutsideTerraform_PlansNoChange(
 func TestSquadUpdate_WithMembersUnsetAndLeaderChanged_KeepsPreviousLeaderAsMember(t *testing.T) {
 	//* Given
 	newSquadServer(t)
+	steps := []resource.TestStep{
+		{Config: fakeSquadConfig("s", squadLeader1, "")},
+		{
+			Config: fakeSquadConfig("s", squadLeader2, ""),
+			Check: resource.ComposeTestCheckFunc(
+				resource.TestCheckResourceAttr("multica_squad.test", "members.#", "1"),
+				resource.TestCheckResourceAttr("multica_squad.test", "members.0.id", squadLeader1),
+			),
+		},
+	}
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: fakeSquadConfig("s", squadLeader1, "")},
-			{
-				Config: fakeSquadConfig("s", squadLeader2, ""),
-				//* Then
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("multica_squad.test", "members.#", "1"),
-					resource.TestCheckResourceAttr("multica_squad.test", "members.0.id", squadLeader1),
-				),
-			},
-		},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.UnitTest has failed t unless the previous leader stayed a member.
 }

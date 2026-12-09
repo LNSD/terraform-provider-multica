@@ -184,17 +184,19 @@ resource "multica_issue_view" "test" {
 }
 `
 
+	steps := []resource.TestStep{
+		{Config: config, PlanOnly: true, ExpectError: regexp.MustCompile("Unused scope_id")},
+	}
+
 	//* When
 	resource.Test(t, resource.TestCase{
 		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{{
-			Config:   config,
-			PlanOnly: true,
-			//* Then
-			ExpectError: regexp.MustCompile("Unused scope_id"),
-		}},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.Test has failed t unless the plan failed with that error.
 }
 
 func TestAccIssueView_Query_FindsView(t *testing.T) {

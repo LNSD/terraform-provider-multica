@@ -38,14 +38,18 @@ data "multica_member" "test" {
 }
 `, strings.ToUpper(email))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("id"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("user_id"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("email"), knownvalue.StringExact(email)),
 		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("role"), knownvalue.StringExact("owner")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }
 
 func TestAccMember_UnknownEmail_Fails(t *testing.T) {
@@ -56,16 +60,19 @@ data "multica_member" "test" {
 }
 `
 
+	steps := []resource.TestStep{
+		{Config: config, ExpectError: regexp.MustCompile("No member found")},
+	}
+
 	//* When
 	resource.Test(t, resource.TestCase{
 		// No CheckDestroy: a data source creates nothing.
 		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []resource.TestStep{{
-			Config: config,
-			//* Then
-			ExpectError: regexp.MustCompile("No member found"),
-		}},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.Test has failed t unless the plan failed with that error.
 }
 
 func TestAccMembers_NoFilter_ListsTheOwner(t *testing.T) {
@@ -75,12 +82,16 @@ func TestAccMembers_NoFilter_ListsTheOwner(t *testing.T) {
 data "multica_members" "test" {}
 `
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
 		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }
 
 func TestAccMembers_RoleFilter_KeepsOnlyThatRole(t *testing.T) {
@@ -96,11 +107,15 @@ data "multica_members" "admins" {
 }
 `
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
 		statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
 		statecheck.ExpectKnownValue("data.multica_members.admins", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

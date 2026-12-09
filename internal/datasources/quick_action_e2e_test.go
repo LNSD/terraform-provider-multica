@@ -31,11 +31,15 @@ data "multica_quick_action" "test" {
 }
 `, testName("qa"), requireRuntimeID(t))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_quick_action.test", "multica_quick_action.test"),
 		statecheck.ExpectKnownValue("data.multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
 		statecheck.ExpectKnownValue("data.multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("active")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

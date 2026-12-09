@@ -25,10 +25,14 @@ data "multica_issue_status" "test" {
 }
 `, testName("status"))
 
-	//* When
-	applyAndCheck(t, config,
-		//* Then
+	checks := []statecheck.StateCheck{
 		sameID("data.multica_issue_status.test", "multica_issue_status.test"),
 		statecheck.ExpectKnownValue("data.multica_issue_status.test", tfjsonpath.New("category"), knownvalue.StringExact("started")),
-	)
+	}
+
+	//* When
+	applyAndCheck(t, config, checks)
+
+	//* Then
+	// applyAndCheck has failed t unless every check held.
 }

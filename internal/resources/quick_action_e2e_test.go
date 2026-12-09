@@ -98,19 +98,23 @@ func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T
   visibility = "private"
   status     = "archived"`)
 
+	steps := []resource.TestStep{{
+		Config: config,
+		ConfigStateChecks: []statecheck.StateCheck{
+			statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+			statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
+		},
+	}}
+
 	//* When
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		CheckDestroy:             checkQuickActionDestroyed(t),
-		Steps: []resource.TestStep{{
-			Config: config,
-			//* Then
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-				statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
-			},
-		}},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.Test has failed t unless the state checks held and the next plan was empty.
 }
 
 func TestAccQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
@@ -198,17 +202,19 @@ resource "multica_quick_action" "test" {
 }
 `
 
+	steps := []resource.TestStep{
+		{Config: config, PlanOnly: true, ExpectError: regexp.MustCompile("Template variable in quick action prompt")},
+	}
+
 	//* When
 	resource.Test(t, resource.TestCase{
 		// No CheckDestroy: the plan fails, so the test creates nothing.
 		ProtoV6ProviderFactories: testProviderFactories,
-		Steps: []resource.TestStep{{
-			Config:   config,
-			PlanOnly: true,
-			//* Then
-			ExpectError: regexp.MustCompile("Template variable in quick action prompt"),
-		}},
+		Steps:                    steps,
 	})
+
+	//* Then
+	// resource.Test has failed t unless the plan failed with that error.
 }
 
 func TestAccQuickAction_Query_FindsAction(t *testing.T) {
