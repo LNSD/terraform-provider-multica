@@ -45,8 +45,9 @@ type squadMemberModel struct {
 
 ## 2. Create Saves State Once the Object Exists
 
-When Create needs more than one call, save state right after the call that creates the object. A later
-failure then leaves a tainted resource, not an orphan.
+When Create needs more than one call, save the created object to state right after the create call,
+before any second call, built from the server's answer as rule 4 says. A later failure then leaves a
+tainted resource that state describes, not an orphan.
 
 ```go
 // ❌ Bad — the second call fails and the squad exists with no state

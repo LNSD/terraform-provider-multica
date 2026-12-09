@@ -465,6 +465,17 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	// The update adds members; it never removes one.
 	request.MemberIDs = without(planned, current)
 
+	// Built before the update, so an invalid workflow writes nothing.
+	switchWorkflow := !config.WorkflowID.IsNull() && !plan.WorkflowID.Equal(state.WorkflowID)
+	var switchRequest client.SetProjectWorkflowRequest
+	if switchWorkflow {
+		switchRequest, diags = setWorkflowRequest(ctx, config)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+
 	id := client.ProjectID(state.ID.ValueString())
 	project, err := r.client.Projects.Update(ctx, id, request)
 	if err != nil {
@@ -476,12 +487,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	// The update request has no workflow; a switch is its own call.
-	if !config.WorkflowID.IsNull() && !plan.WorkflowID.Equal(state.WorkflowID) {
-		switchRequest, diags := setWorkflowRequest(ctx, config)
-		resp.Diagnostics.Append(diags...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
+	if switchWorkflow {
 		switched, err := r.client.Projects.SetWorkflow(ctx, id, switchRequest)
 		if err != nil {
 			// The update landed: state records it, with the members and
@@ -514,7 +520,9 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	members, diags := r.readMembers(ctx, project, plan.MemberIDs)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
-		return
+		// The update landed: state records it, with the members the
+		// project had.
+		members = state.MemberIDs
 	}
 	plan.MemberIDs = members
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

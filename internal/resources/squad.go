@@ -302,24 +302,56 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 		)
 		return
 	}
-	id := squad.ID
-
-	// The create request cannot carry instructions or the handoff mode, and
-	// members are added one by one. A failure from here on leaves a squad
-	// that exists, so its ID goes into the state and Terraform marks the
-	// resource tainted.
-	squad, diags := r.applyAfterCreate(ctx, squad, plan, config)
-	resp.Diagnostics.Append(diags...)
+	// The squad exists from here on: state records it, with no members
+	// but its leader, before the calls that can still fail, so a failure
+	// leaves a tainted resource.
+	// written is what the server holds; plan keeps the members to add.
+	applySquad(&plan, squad)
+	written := plan
+	written.Members = types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, []attr.Value{})
+	resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 	if resp.Diagnostics.HasError() {
-		plan.ID = types.StringValue(string(id))
-		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 		return
 	}
 
-	resp.Diagnostics.Append(r.readSquad(ctx, squad, &plan)...)
+	// The create request cannot carry instructions or the handoff mode.
+	if !config.Instructions.IsNull() || !config.HandoffMode.IsNull() {
+		request := client.UpdateSquadRequest{
+			Instructions: config.Instructions.ValueStringPointer(),
+			HandoffMode:  handoffModePointer(config.HandoffMode),
+		}
+		squad, err = r.client.Squads.Update(ctx, squad.ID, request)
+		if err != nil {
+			resp.Diagnostics.AddError(
+				"Unable to configure squad",
+				fmt.Sprintf("Setting the instructions and handoff mode of squad %q in Multica failed: %s.", plan.ID.ValueString(), err),
+			)
+			return
+		}
+		applySquad(&plan, squad)
+		applySquad(&written, squad)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+
+	// Members are added one by one.
+	if !config.Members.IsNull() {
+		resp.Diagnostics.Append(r.syncMembers(ctx, squad.ID, plan)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+
+	members, diags := r.readMembers(ctx, squad)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.Members = members
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -350,7 +382,13 @@ func (r *squadResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	resp.Diagnostics.Append(r.readSquad(ctx, squad, &state)...)
+	applySquad(&state, squad)
+	members, diags := r.readMembers(ctx, squad)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state.Members = members
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
@@ -395,11 +433,26 @@ func (r *squadResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if !config.Members.IsNull() {
 		resp.Diagnostics.Append(r.syncMembers(ctx, id, plan)...)
 		if resp.Diagnostics.HasError() {
+			// The squad update landed: state records it, with the
+			// members of the prior state.
+			written := plan
+			applySquad(&written, squad)
+			written.Members = state.Members
+			resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 			return
 		}
 	}
 
-	resp.Diagnostics.Append(r.readSquad(ctx, squad, &plan)...)
+	applySquad(&plan, squad)
+	members, diags := r.readMembers(ctx, squad)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		// The update landed: state records it, with the members of the
+		// prior state.
+		members = state.Members
+	}
+	plan.Members = members
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
@@ -431,35 +484,6 @@ func (r *squadResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 func (r *squadResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
-}
-
-// applyAfterCreate sets what the create request cannot, for each that the
-// configuration sets: instructions, the handoff mode and the members. It
-// returns the squad as the last write left it.
-func (r *squadResource) applyAfterCreate(ctx context.Context, squad *client.Squad, plan, config squadModel) (*client.Squad, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	id := squad.ID
-
-	if !config.Instructions.IsNull() || !config.HandoffMode.IsNull() {
-		request := client.UpdateSquadRequest{
-			Instructions: config.Instructions.ValueStringPointer(),
-			HandoffMode:  handoffModePointer(config.HandoffMode),
-		}
-		updated, err := r.client.Squads.Update(ctx, id, request)
-		if err != nil {
-			diags.AddError(
-				"Unable to configure squad",
-				fmt.Sprintf("Setting the instructions and handoff mode of squad %q in Multica failed: %s.", id, err),
-			)
-			return nil, diags
-		}
-		squad = updated
-	}
-
-	if !config.Members.IsNull() {
-		diags.Append(r.syncMembers(ctx, id, plan)...)
-	}
-	return squad, diags
 }
 
 // handoffModePointer is the handoff mode value holds, nil when it is null.
@@ -532,19 +556,8 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 	return diags
 }
 
-// readSquad copies squad, and the members the server holds for it, into
-// model. Member changes do not alter the squad itself, so a squad returned
-// before syncMembers is still current.
-func (r *squadResource) readSquad(ctx context.Context, squad *client.Squad, model *squadModel) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	id := squad.ID
-	serverMembers, err := r.client.Squads.ListMembers(ctx, id)
-	if err != nil {
-		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q failed: %s.", id, err))
-		return diags
-	}
-
+// applySquad copies what the server returned for the squad into model.
+func applySquad(model *squadModel, squad *client.Squad) {
 	model.ID = types.StringValue(string(squad.ID))
 	model.Name = types.StringValue(squad.Name)
 	model.Description = types.StringValue(squad.Description)
@@ -562,6 +575,20 @@ func (r *squadResource) readSquad(ctx context.Context, squad *client.Squad, mode
 		handoffMode = client.SquadHandoffLeader
 	}
 	model.HandoffMode = types.StringValue(string(handoffMode))
+}
+
+// readMembers returns the members the server holds for squad, without its
+// leader. Member changes do not alter the squad itself, so a squad returned
+// before syncMembers is still current.
+func (r *squadResource) readMembers(ctx context.Context, squad *client.Squad) (types.Set, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
+
+	serverMembers, err := r.client.Squads.ListMembers(ctx, squad.ID)
+	if err != nil {
+		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q failed: %s.", squad.ID, err))
+		return types.SetNull(memberType), diags
+	}
 
 	// An empty slice, not nil: a nil slice would make a null set, and state
 	// holds the server's members even when the configuration leaves them unset.
@@ -573,10 +600,9 @@ func (r *squadResource) readSquad(ctx context.Context, squad *client.Squad, mode
 			Role: types.StringValue(member.Role),
 		})
 	}
-	memberSet, setDiags := types.SetValueFrom(ctx, types.ObjectType{AttrTypes: squadMemberAttrTypes}, members)
+	memberSet, setDiags := types.SetValueFrom(ctx, memberType, members)
 	diags.Append(setDiags...)
-	model.Members = memberSet
-	return diags
+	return memberSet, diags
 }
 
 // nonLeaderMembers returns members without the leader agent.

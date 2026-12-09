@@ -3,6 +3,7 @@ package resources
 import (
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -35,4 +36,82 @@ func TestSquadUpdate_RenameWithOptionalAttributesUnset_SendsOnlyName(t *testing.
 
 	//* Then
 	expectFields(t, recorder, "name")
+}
+
+func TestSquadCreate_InstructionsCallFails_StateHoldsCreatedSquad(t *testing.T) {
+	//* Given
+	c := newSecondCallFailingServer(t, map[string]string{
+		"POST /api/squads": `{"id":"s1","name":"core","leader_id":"a1","handoff_mode":"leader"}`,
+	})
+	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
+	planned := squadModel{
+		ID:                 types.StringUnknown(),
+		Name:               types.StringValue("core"),
+		Description:        types.StringValue(""),
+		Instructions:       types.StringValue("be brief"),
+		HandoffMode:        types.StringUnknown(),
+		LeaderID:           types.StringValue("a1"),
+		AvatarURL:          types.StringNull(),
+		Members:            types.SetUnknown(memberType),
+		DeletionProtection: types.BoolValue(false),
+	}
+	config := planned
+	config.ID = types.StringNull()
+	config.Description = types.StringNull()
+	config.HandoffMode = types.StringNull()
+	config.Members = types.SetNull(memberType)
+	config.DeletionProtection = types.BoolNull()
+
+	//* When
+	state := runCreate(t, &squadResource{client: c}, &planned, &config)
+
+	//* Then
+	if got := stateString(t, state, "id"); got != "s1" {
+		t.Errorf("id in state = %q, want the created squad s1", got)
+	}
+	if got := stateString(t, state, "handoff_mode"); got != "leader" {
+		t.Errorf("handoff_mode in state = %q, want the server's leader", got)
+	}
+}
+
+func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
+	//* Given
+	c := newSecondCallFailingServer(t, map[string]string{
+		"PUT /api/squads/s1": `{"id":"s1","name":"new","leader_id":"a1","handoff_mode":"leader"}`,
+	})
+	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
+	prior := squadModel{
+		ID:                 types.StringValue("s1"),
+		Name:               types.StringValue("old"),
+		Description:        types.StringValue(""),
+		Instructions:       types.StringValue(""),
+		HandoffMode:        types.StringValue("leader"),
+		LeaderID:           types.StringValue("a1"),
+		AvatarURL:          types.StringNull(),
+		Members:            types.SetValueMust(memberType, nil),
+		DeletionProtection: types.BoolValue(false),
+	}
+	planned := prior
+	planned.Name = types.StringValue("new")
+	planned.Members = types.SetValueMust(memberType, []attr.Value{
+		types.ObjectValueMust(squadMemberAttrTypes, map[string]attr.Value{
+			"type": types.StringValue("agent"),
+			"id":   types.StringValue("a2"),
+			"role": types.StringValue(""),
+		}),
+	})
+	config := planned
+	config.ID = types.StringNull()
+	config.Description = types.StringNull()
+	config.Instructions = types.StringNull()
+	config.HandoffMode = types.StringNull()
+	config.DeletionProtection = types.BoolNull()
+
+	//* When
+	state := runUpdate(t, &squadResource{client: c}, &prior, &planned, &config)
+
+	//* Then
+	if got := stateString(t, state, "name"); got != "new" {
+		t.Errorf("name in state = %q, want the written name new", got)
+	}
 }

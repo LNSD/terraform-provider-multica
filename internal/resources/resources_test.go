@@ -7,8 +7,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -53,7 +55,8 @@ func (r *requestRecorder) fields() []string {
 // runUpdate calls r.Update with the given prior state, plan and
 // configuration, each a model of r. Its diagnostics are ignored: the server
 // answers with an empty object, which the tests do not look at.
-func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) {
+// runUpdate runs Update from prior to planned and returns the state it saved.
+func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) tfsdk.State {
 	t.Helper()
 	ctx := t.Context()
 	var schemaResp resource.SchemaResponse
@@ -81,6 +84,65 @@ func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) {
 	}
 
 	r.Update(ctx, req, &resp)
+	return resp.State
+}
+
+// runCreate runs Create for planned and returns the state it saved, null
+// when it saved none.
+func runCreate(t *testing.T, r resource.Resource, planned, config any) tfsdk.State {
+	t.Helper()
+	ctx := t.Context()
+	var schemaResp resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+	s := schemaResp.Schema
+
+	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: s}}
+	diags := req.Plan.Set(ctx, planned)
+	configState := tfsdk.State{Schema: s}
+	diags.Append(configState.Set(ctx, config)...)
+	req.Config = tfsdk.Config{Schema: s, Raw: configState.Raw}
+	if diags.HasError() {
+		t.Fatalf("building the request: %v", diags)
+	}
+	identitySchema := idIdentitySchema()
+	resp := resource.CreateResponse{
+		State:    tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)},
+		Identity: &tfsdk.ResourceIdentity{Schema: identitySchema, Raw: tftypes.NewValue(identitySchema.Type().TerraformType(ctx), nil)},
+	}
+
+	r.Create(ctx, req, &resp)
+	return resp.State
+}
+
+// newSecondCallFailingServer starts a Multica server that answers each
+// "METHOD /path" in answers with its JSON, and every other request with a
+// 400, and returns a client for it.
+func newSecondCallFailingServer(t *testing.T, answers map[string]string) *client.Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answer, ok := answers[r.Method+" "+r.URL.Path]
+		if !ok {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(answer))
+	}))
+	t.Cleanup(server.Close)
+	c, err := client.New(client.Config{ServerURL: server.URL, Token: "mul_test", WorkspaceID: "w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// stateString returns the string attribute name of state.
+func stateString(t *testing.T, state tfsdk.State, name string) string {
+	t.Helper()
+	var value types.String
+	if diags := state.GetAttribute(t.Context(), path.Root(name), &value); diags.HasError() {
+		t.Fatalf("reading %s from the state: %v", name, diags)
+	}
+	return value.ValueString()
 }
 
 // expectFields fails t unless the recorded body has exactly the fields want.
