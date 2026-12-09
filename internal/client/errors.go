@@ -62,6 +62,14 @@ func newAPIError(method, path string, statusCode int, body []byte) *APIError {
 	return apiError
 }
 
+// notFoundInList is the 404 for an object missing from a list read at path.
+// The server sent no 404: the client builds this error itself, for getters
+// that list and filter because the server has no endpoint that reads one
+// object, so that IsNotFound answers "not there" for them as for any other.
+func notFoundInList(path, message string) error {
+	return &APIError{Method: http.MethodGet, Path: path, StatusCode: http.StatusNotFound, Message: message}
+}
+
 // IsNotFound reports whether err is a 404 from the server. Resources use it
 // to detect drift: an object deleted outside Terraform is removed from state.
 func IsNotFound(err error) bool {

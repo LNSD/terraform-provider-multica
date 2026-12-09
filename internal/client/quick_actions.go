@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // QuickAction is a saved prompt the app runs on an issue: it posts the
@@ -76,6 +77,9 @@ func quickActionPath(id QuickActionID) string {
 	return "/api/quick-actions/" + url.PathEscape(string(id))
 }
 
+// quickActionsPath lists every action the token's user can see, archived ones included.
+const quickActionsPath = "/api/quick-actions?include_archived=true"
+
 // List returns every action the token's user can see, archived ones
 // included: the workspace's public actions and their own private ones.
 // There is no endpoint for one action; find it in the list.
@@ -87,27 +91,27 @@ func (s *QuickActionsService) List(ctx context.Context) ([]QuickAction, error) {
 	var response struct {
 		QuickActions []QuickAction `json:"quick_actions"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, "/api/quick-actions?include_archived=true", nil, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, quickActionsPath, nil, &response); err != nil {
 		return nil, fmt.Errorf("list quick actions: %w", err)
 	}
 	return response.QuickActions, nil
 }
 
-// Get returns the action with the given ID, archived or not, or nil when
-// the token's user cannot see it: deleted, or another user's private
-// action. The server has no endpoint that reads one action, so it lists
-// them.
+// Get returns the action with the given ID, archived or not. An action the token's user cannot see,
+// deleted or another user's private action, is a 404 (IsNotFound) built by the client. The server
+// has no endpoint that reads one action, so it lists them.
 func (s *QuickActionsService) Get(ctx context.Context, id QuickActionID) (*QuickAction, error) {
 	actions, err := s.List(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for i := range actions {
-		if actions[i].ID == id {
+		// The server returns a UUID in lower case, whatever case it was sent in.
+		if strings.EqualFold(string(actions[i].ID), string(id)) {
 			return &actions[i], nil
 		}
 	}
-	return nil, nil
+	return nil, notFoundInList(quickActionsPath, "quick action not found")
 }
 
 // Create creates an active action owned by the token's user and returns it.

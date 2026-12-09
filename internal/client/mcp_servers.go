@@ -163,7 +163,7 @@ func (s *MCPServersService) GetAssignmentEnabled(ctx context.Context, agentID Ag
 	}
 	enabled, found := assignmentEnabled(servers, id)
 	if !found {
-		return false, mcpServerNotFound(path)
+		return false, notFoundInList(path, "MCP server not found")
 	}
 	return enabled, nil
 }
@@ -242,7 +242,7 @@ func findMCPServer(servers []MCPServer, id MCPServerID, path string) (*MCPServer
 			return &servers[i], nil
 		}
 	}
-	return nil, mcpServerNotFound(path)
+	return nil, notFoundInList(path, "MCP server not found")
 }
 
 // assignmentEnabled returns the toggle of server id in an agent's list, and
@@ -255,9 +255,4 @@ func assignmentEnabled(servers []agentMCPServer, id MCPServerID) (enabled, found
 		}
 	}
 	return false, false
-}
-
-// mcpServerNotFound is the 404 for a server missing from a list read at path.
-func mcpServerNotFound(path string) error {
-	return &APIError{Method: http.MethodGet, Path: path, StatusCode: http.StatusNotFound, Message: "MCP server not found"}
 }

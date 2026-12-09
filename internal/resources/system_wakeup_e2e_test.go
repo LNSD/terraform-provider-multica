@@ -39,9 +39,6 @@ func checkSystemWakeupStored(enabled bool, instruction string) resource.TestChec
 		if err != nil {
 			return err
 		}
-		if rule == nil {
-			return fmt.Errorf("Multica has no %q rule", client.SystemWakeupRuleChildDone)
-		}
 		if rule.Enabled != enabled || rule.Instruction != instruction {
 			return fmt.Errorf("child_done is enabled=%t instruction=%q, want enabled=%t instruction=%q", rule.Enabled, rule.Instruction, enabled, instruction)
 		}

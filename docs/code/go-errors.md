@@ -46,7 +46,7 @@ if strings.Contains(err.Error(), "not found") {
 
 ```go
 // ✅ Good — survives any wrapping and any rewording
-if errors.Is(err, client.ErrNotFound) {
+if client.IsNotFound(err) {
 ```
 
 ## 3. A Discarded Error Carries a Justification
