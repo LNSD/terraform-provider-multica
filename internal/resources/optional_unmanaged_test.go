@@ -17,10 +17,11 @@ import (
 // is "<resource type>.<attribute path>"; the value says why it is exempt.
 var optionalAttributeExceptions = map[string]string{
 	// Terraform-only settings: the server does not hold them.
-	"multica_agent.deletion_protection":     "Terraform-only setting",
-	"multica_autopilot.deletion_protection": "Terraform-only setting",
-	"multica_project.deletion_protection":   "Terraform-only setting",
-	"multica_squad.deletion_protection":     "Terraform-only setting",
+	"multica_agent.deletion_protection":            "Terraform-only setting",
+	"multica_autopilot.deletion_protection":        "Terraform-only setting",
+	"multica_project.deletion_protection":          "Terraform-only setting",
+	"multica_squad.deletion_protection":            "Terraform-only setting",
+	"multica_workspace_member.deletion_protection": "Terraform-only setting",
 
 	// Write-only attributes and their version: never read back.
 	"multica_agent.custom_env_wo":                         "write-only",
@@ -40,6 +41,7 @@ var optionalAttributeExceptions = map[string]string{
 	// Kind-conditional: required or forbidden by another attribute.
 	"multica_property.options":                  "required or forbidden by the property type",
 	"multica_autopilot_trigger.cron_expression": "required or forbidden by the trigger kind",
+	"multica_workspace_member.project_ids":      "required or forbidden by the role",
 
 	// Nested in a collection the configuration owns whole.
 	"multica_squad.members.role":                      "managed with the members set",

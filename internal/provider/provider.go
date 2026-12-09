@@ -173,6 +173,7 @@ func (p *multicaProvider) Resources(_ context.Context) []func() resource.Resourc
 		resources.NewSquadMemberResource,
 		resources.NewSystemWakeupResource,
 		resources.NewWorkspaceAvatarResource,
+		resources.NewWorkspaceMemberResource,
 		resources.NewWorkspaceSettingsResource,
 	}
 }
@@ -205,6 +206,7 @@ func (p *multicaProvider) ListResources(_ context.Context) []func() list.ListRes
 		resources.NewSkillLabelListResource,
 		resources.NewSquadListResource,
 		resources.NewSquadMemberListResource,
+		resources.NewWorkspaceMemberListResource,
 	}
 }
 
