@@ -31,8 +31,9 @@ resource "multica_project" "test" {
 }
 
 resource "multica_autopilot" "test" {
-  title       = %q
-  assignee_id = multica_agent.test.id
+  title         = %q
+  assignee_type = "agent"
+  assignee_id   = multica_agent.test.id
 }
 `, os.Getenv(e2eRuntimeEnv), title)
 }
