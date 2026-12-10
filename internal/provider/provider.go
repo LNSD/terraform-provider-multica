@@ -45,14 +45,6 @@ type multicaProviderModel struct {
 	MaxRetries types.Int64  `tfsdk:"max_retries"`
 }
 
-// resolvedConfig is the resolved provider configuration. Every field is non-empty
-// after Configure has checked it.
-type resolvedConfig struct {
-	ServerURL string
-	Token     string
-	Workspace string
-}
-
 // New returns a constructor for the provider, as providerserver expects.
 func New(version string) func() provider.Provider {
 	return func() provider.Provider {
@@ -100,24 +92,22 @@ func (p *multicaProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
-	config := resolvedConfig{
-		ServerURL: valueOrEnv(model.ServerURL, envServerURL),
-		Token:     valueOrEnv(model.Token, envToken),
-		Workspace: valueOrEnv(model.Workspace, envWorkspace),
-	}
+	serverURL := valueOrEnv(model.ServerURL, envServerURL)
+	token := valueOrEnv(model.Token, envToken)
+	workspace := valueOrEnv(model.Workspace, envWorkspace)
 
-	requireSet(resp, "server_url", envServerURL, config.ServerURL)
-	requireSet(resp, "token", envToken, config.Token)
-	requireSet(resp, "workspace", envWorkspace, config.Workspace)
+	requireSet(resp, "server_url", envServerURL, serverURL)
+	requireSet(resp, "token", envToken, token)
+	requireSet(resp, "workspace", envWorkspace, workspace)
 	maxRetries := maxRetriesOrEnv(resp, model.MaxRetries)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	multicaClient, err := client.New(client.Config{
-		ServerURL:   config.ServerURL,
-		Token:       config.Token,
-		WorkspaceID: client.WorkspaceID(config.Workspace),
+		ServerURL:   serverURL,
+		Token:       token,
+		WorkspaceID: client.WorkspaceID(workspace),
 		UserAgent:   "terraform-provider-multica/" + p.version,
 		MaxRetries:  maxRetries,
 		OnRetry:     logRetry,

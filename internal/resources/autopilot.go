@@ -199,6 +199,7 @@ func (r *autopilotResource) Create(ctx context.Context, req resource.CreateReque
 	}
 	applyAutopilot(&plan, updated)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *autopilotResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

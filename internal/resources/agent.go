@@ -223,6 +223,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 						"type": schema.StringAttribute{
 							Description: "`workspace` (every workspace member), `member` (one member) or `team` (every member of one team).",
 							Required:    true,
+							Validators:  []validator.String{stringvalidator.OneOf(targetTypeWorkspace, targetTypeMember, targetTypeTeam)},
 						},
 						"id": schema.StringAttribute{
 							Description: "For `member`, the member's user UUID (`user_id` of the `multica_member` data source); for `team`, the team UUID. Not set for `workspace`.",
@@ -454,6 +455,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// The agent is in state, so a failure here leaves it tainted, not orphaned.
 	resp.Diagnostics.Append(r.setToolDetailsVisibilityAfterCreate(ctx, config, &plan)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -574,10 +576,6 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	// succeeded, state is saved with what the server now holds, so the next
 	// plan shows only what is left to do. written tracks that.
 	written := state
-	saveWritten := func() {
-		resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
-		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
-	}
 
 	// The skill bindings have their own endpoint, which replaces them all.
 	// Their order around the update matters when the runtime changes: a
@@ -601,7 +599,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 			"Unable to update agent",
 			fmt.Sprintf("Updating agent %q in Multica failed: %s. Only the agent's owner or a workspace admin may update it.", id, err),
 		)
-		saveWritten()
+		resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+		resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 		return
 	}
 
@@ -639,7 +638,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		envDiags := customEnvToSend(plan, config).ElementsAs(ctx, &customEnv, false)
 		resp.Diagnostics.Append(envDiags...)
 		if envDiags.HasError() {
-			saveWritten()
+			resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 			return
 		}
 		if err := r.client.Agents.SetEnv(ctx, id, customEnv); err != nil {
@@ -647,7 +647,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 				"Unable to update agent environment",
 				fmt.Sprintf("Setting the environment variables of agent %q failed: %s. Only the agent's owner or a workspace admin may set them.", id, err),
 			)
-			saveWritten()
+			resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 			return
 		}
 		written.CustomEnv = plan.CustomEnv
@@ -658,7 +659,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		skillDiags := r.setSkills(ctx, id, plan.SkillIDs)
 		resp.Diagnostics.Append(skillDiags...)
 		if skillDiags.HasError() {
-			saveWritten()
+			resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+			resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 			return
 		}
 		written.SkillIDs = plan.SkillIDs
@@ -670,7 +672,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if !resp.Diagnostics.HasError() {
 		written.DeletionProtection = plan.DeletionProtection
 	}
-	saveWritten()
+	resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: written.ID})...)
 }
 
 func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

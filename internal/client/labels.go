@@ -19,6 +19,18 @@ const (
 	LabelResourceSkill LabelResourceType = "skill"
 )
 
+// LabelResourceTypes are all the types a label can be attached to.
+var LabelResourceTypes = []LabelResourceType{LabelResourceIssue, LabelResourceAgent, LabelResourceSkill}
+
+// LabelResourceTypeNames returns LabelResourceTypes as strings.
+func LabelResourceTypeNames() []string {
+	names := make([]string, len(LabelResourceTypes))
+	for i, resourceType := range LabelResourceTypes {
+		names[i] = string(resourceType)
+	}
+	return names
+}
+
 // Label is a workspace label, as the server returns it.
 //
 // Only the fields the provider needs are decoded.

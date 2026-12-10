@@ -2,11 +2,11 @@ package datasources
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -42,6 +42,7 @@ func (d *membersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"role": schema.StringAttribute{
 				Description: "Only list members with this role: `owner`, `admin` or `member`.",
 				Optional:    true,
+				Validators:  []validator.String{stringvalidator.OneOf(string(client.RoleOwner), string(client.RoleAdmin), string(client.RoleMember))},
 			},
 			"members": schema.ListNestedAttribute{
 				Description: "The matching members, in the order the server returns them.",
@@ -69,17 +70,6 @@ func (d *membersDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 	role := client.Role(config.Role.ValueString())
-
-	switch role {
-	case "", client.RoleOwner, client.RoleAdmin, client.RoleMember:
-	default:
-		resp.Diagnostics.AddAttributeError(
-			path.Root("role"),
-			"Invalid role",
-			fmt.Sprintf("role is %q. Set it to owner, admin or member, or leave it out for all members.", role),
-		)
-		return
-	}
 
 	members, err := d.client.WorkspaceMembers.ListWithoutGuests(ctx)
 	if err != nil {

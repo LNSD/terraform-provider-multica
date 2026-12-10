@@ -224,6 +224,7 @@ func (r *quickActionResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	applyQuickAction(&plan, action)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 }
 
 func (r *quickActionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
