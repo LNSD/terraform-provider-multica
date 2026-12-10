@@ -4,14 +4,14 @@ page_title: "multica_agent_label Resource - multica"
 subcategory: ""
 description: |-
   Non-authoritative. Attaches a label (multica_label with resource_type = "agent") to a agent; other labels on the agent are kept. Only the agent's owner or a workspace owner or admin may manage it.
-  Destroying it detaches the label; the label stays. Destroying the label detaches it from every agent; the next plan creates this attachment again.
+  Creating the resource fails when the label is already attached to the agent; import the attachment first. Destroying it detaches the label; the label stays. Destroying the label detaches it from every agent; the next plan creates this attachment again.
 ---
 
 # multica_agent_label (Resource)
 
 Non-authoritative. Attaches a label (`multica_label` with `resource_type = "agent"`) to a agent; other labels on the agent are kept. Only the agent's owner or a workspace owner or admin may manage it.
 
-Destroying it detaches the label; the label stays. Destroying the label detaches it from every agent; the next plan creates this attachment again.
+Creating the resource fails when the label is already attached to the agent; import the attachment first. Destroying it detaches the label; the label stays. Destroying the label detaches it from every agent; the next plan creates this attachment again.
 
 ## Example Usage
 
