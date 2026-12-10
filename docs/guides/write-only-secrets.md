@@ -2,7 +2,7 @@
 page_title: "Keeping secrets out of state"
 subcategory: ""
 description: |-
-  Use the write-only attributes of multica_agent and multica_mcp_server so API keys and tokens never reach the Terraform state.
+  Use the write-only attributes of multica_agent, multica_mcp_server and multica_autopilot_trigger so API keys, tokens and signing secrets never reach the Terraform state.
 ---
 
 # Keeping secrets out of state
@@ -17,12 +17,16 @@ write-only variants instead:
 | `multica_agent.mcp_config` | `mcp_config_wo` | `mcp_config_wo_version` |
 | `multica_mcp_server.config` | `config_wo` | `config_wo_version` |
 
+`multica_autopilot_trigger.signing_secret_wo`, the HMAC secret of a `webhook` trigger, is write-only with no
+stored variant, and its version attribute is `signing_secret_wo_version`. Removing it from the configuration
+leaves the secret on the server.
+
 Write-only attributes need Terraform 1.11 or later, or OpenTofu 1.11 or later.
 
 ## How they behave
 
 - Terraform sends the value to Multica and records `null` in plan and state.
-- Each write-only attribute conflicts with its stored counterpart; set one of the two.
+- Each write-only attribute that has a stored counterpart conflicts with it; set one of the two.
 - Terraform cannot compare a value it never stores, so a new secret alone does not show a change. Increase the
   `_wo_version` attribute whenever the value changes, and the provider sends it again.
 - The provider does not read write-only values back, so a change made in Multica outside Terraform is not
