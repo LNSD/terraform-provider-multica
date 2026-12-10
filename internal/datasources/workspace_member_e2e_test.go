@@ -30,13 +30,20 @@ func requireMemberEmail(t *testing.T) string {
 	return email
 }
 
+// The deprecated names, multica_member and multica_members, are read
+// beside the current ones in each test: they must keep working until removed.
+
 func TestAccMember_LookupByEmail_FindsTheOwner(t *testing.T) {
 	//* Given
 	email := requireMemberEmail(t)
 	// Upper case, to show the lookup ignores case.
 	config := fmt.Sprintf(`
+data "multica_workspace_member" "test" {
+  email = %[1]q
+}
+
 data "multica_member" "test" {
-  email = %q
+  email = %[1]q
 }
 `, strings.ToUpper(email))
 
@@ -52,43 +59,54 @@ data "multica_member" "test" {
 	//* Then
 	// No destroy assertion: each resource's own test proves its destroy;
 	// this test is about the lookup.
-	applied.Check(t,
-		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("id"), knownvalue.NotNull()),
-		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("user_id"), knownvalue.NotNull()),
-		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("email"), knownvalue.StringExact(email)),
-		statecheck.ExpectKnownValue("data.multica_member.test", tfjsonpath.New("role"), knownvalue.StringExact("owner")),
-	)
+	var checks []statecheck.StateCheck
+	for _, address := range []string{"data.multica_workspace_member.test", "data.multica_member.test"} {
+		checks = append(checks,
+			statecheck.ExpectKnownValue(address, tfjsonpath.New("id"), knownvalue.NotNull()),
+			statecheck.ExpectKnownValue(address, tfjsonpath.New("user_id"), knownvalue.NotNull()),
+			statecheck.ExpectKnownValue(address, tfjsonpath.New("email"), knownvalue.StringExact(email)),
+			statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("owner")),
+		)
+	}
+	applied.Check(t, checks...)
 }
 
 func TestAccMember_UnknownEmail_Fails(t *testing.T) {
 	//* Given
-	config := `
+	configs := []string{`
+data "multica_workspace_member" "test" {
+  email = "nobody@example.com"
+}
+`, `
 data "multica_member" "test" {
   email = "nobody@example.com"
 }
-`
+`}
 
-	var failed multicatest.Errors
-	steps := []resource.TestStep{
-		{Config: config},
-	}
+	failures := make([]multicatest.Errors, len(configs))
 
 	//* When
-	resource.Test(t, resource.TestCase{
-		ErrorCheck:               failed.Record,
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps:                    steps,
-	})
+	for i, config := range configs {
+		resource.Test(t, resource.TestCase{
+			ErrorCheck:               failures[i].Record,
+			ProtoV6ProviderFactories: providerFactories(),
+			Steps:                    []resource.TestStep{{Config: config}},
+		})
+	}
 
 	//* Then
 	// No destroy assertion: a data source creates nothing.
-	failed.Match(t, regexp.MustCompile("No member found"))
+	for i := range failures {
+		failures[i].Match(t, regexp.MustCompile("No member found"))
+	}
 }
 
 func TestAccMembers_NoFilter_ListsTheOwner(t *testing.T) {
 	//* Given
 	email := requireMemberEmail(t)
 	config := `
+data "multica_workspace_members" "test" {}
+
 data "multica_members" "test" {}
 `
 
@@ -104,16 +122,28 @@ data "multica_members" "test" {}
 	//* Then
 	// No destroy assertion: each resource's own test proves its destroy;
 	// this test is about the lookup.
-	applied.Check(t,
-		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
-		statecheck.ExpectKnownValue("data.multica_members.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
-	)
+	var checks []statecheck.StateCheck
+	for _, address := range []string{"data.multica_workspace_members.test", "data.multica_members.test"} {
+		checks = append(checks,
+			statecheck.ExpectKnownValue(address, tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+			statecheck.ExpectKnownValue(address, tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
+		)
+	}
+	applied.Check(t, checks...)
 }
 
 func TestAccMembers_RoleFilter_KeepsOnlyThatRole(t *testing.T) {
 	//* Given
 	email := requireMemberEmail(t)
 	config := `
+data "multica_workspace_members" "owners" {
+  role = "owner"
+}
+
+data "multica_workspace_members" "admins" {
+  role = "admin"
+}
+
 data "multica_members" "owners" {
   role = "owner"
 }
@@ -135,9 +165,13 @@ data "multica_members" "admins" {
 	//* Then
 	// No destroy assertion: each resource's own test proves its destroy;
 	// this test is about the lookup.
-	applied.Check(t,
-		statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
-		statecheck.ExpectKnownValue("data.multica_members.owners", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
-		statecheck.ExpectKnownValue("data.multica_members.admins", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)),
-	)
+	var checks []statecheck.StateCheck
+	for _, prefix := range []string{"data.multica_workspace_members", "data.multica_members"} {
+		checks = append(checks,
+			statecheck.ExpectKnownValue(prefix+".owners", tfjsonpath.New("members"), knownvalue.ListSizeExact(1)),
+			statecheck.ExpectKnownValue(prefix+".owners", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("email"), knownvalue.StringExact(email)),
+			statecheck.ExpectKnownValue(prefix+".admins", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)),
+		)
+	}
+	applied.Check(t, checks...)
 }

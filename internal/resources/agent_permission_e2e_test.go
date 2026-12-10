@@ -35,7 +35,7 @@ func requireMemberEmail(t *testing.T) string {
 // a lookup of the workspace owner for member targets.
 func agentPermissionConfig(runtimeID, name, email, description, permissionLines string) string {
 	return fmt.Sprintf(`
-data "multica_member" "owner" {
+data "multica_workspace_member" "owner" {
   email = %q
 }
 
@@ -53,7 +53,7 @@ const (
 	workspacePermission = `invocation_targets = [{ type = "workspace" }]`
 	memberPermission    = `
   permission_mode    = "public_to"
-  invocation_targets = [{ type = "member", id = data.multica_member.owner.user_id }]`
+  invocation_targets = [{ type = "member", id = data.multica_workspace_member.owner.user_id }]`
 )
 
 func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
@@ -101,7 +101,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
-		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
+		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_workspace_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
 	)
 	privateAgain.Check(t,
@@ -125,7 +125,7 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 			Config: agentPermissionConfig(runtimeID, name, email, "first", ""),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("id"), captureString{&agentID}),
-				statecheck.ExpectKnownValue("data.multica_member.owner", tfjsonpath.New("user_id"), captureString{&ownerID}),
+				statecheck.ExpectKnownValue("data.multica_workspace_member.owner", tfjsonpath.New("user_id"), captureString{&ownerID}),
 			},
 		},
 		{
@@ -156,7 +156,7 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
-		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
+		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_workspace_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
 	)
 	settingVisibility.Check(t, plancheck.ExpectResourceAction("multica_agent.test", plancheck.ResourceActionUpdate))
 	visibilitySet.Check(t,

@@ -13,19 +13,28 @@ import (
 
 var _ datasource.DataSourceWithConfigure = &memberDataSource{}
 
-// NewMemberDataSource returns the multica_member data source.
+// NewWorkspaceMemberDataSource returns the multica_workspace_member data
+// source.
+func NewWorkspaceMemberDataSource() datasource.DataSource {
+	return &memberDataSource{typeName: "_workspace_member"}
+}
+
+// NewMemberDataSource returns multica_member, the deprecated name of
+// multica_workspace_member.
 func NewMemberDataSource() datasource.DataSource {
-	return &memberDataSource{}
+	return &memberDataSource{typeName: "_member", deprecation: deprecationMessage("multica_workspace_member", "multica_member")}
 }
 
 // memberDataSource looks up one workspace member by email, so a
 // configuration can name a person without hard-coding their UUID.
 type memberDataSource struct {
-	client *client.Client
+	client      *client.Client
+	typeName    string
+	deprecation string
 }
 
-// memberModel maps the multica_member schema, and each element of
-// multica_members.members.
+// memberModel maps the multica_workspace_member schema, and each element of
+// multica_workspace_members.members.
 type memberModel struct {
 	ID     types.String `tfsdk:"id"`
 	UserID types.String `tfsdk:"user_id"`
@@ -35,13 +44,14 @@ type memberModel struct {
 }
 
 func (d *memberDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_member"
+	resp.TypeName = req.ProviderTypeName + d.typeName
 }
 
 func (d *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one member of the workspace by email. Fails when no member matches, or when several do. " + guestsNote,
-		Attributes:  memberAttributes(),
+		Description:        deprecationNote(d.deprecation) + "Looks up one member of the workspace by email. Fails when no member matches, or when several do. " + guestsNote,
+		Attributes:         memberAttributes(),
+		DeprecationMessage: d.deprecation,
 	}
 	// The lookup key is an input here; every other attribute is computed.
 	resp.Schema.Attributes["email"] = schema.StringAttribute{

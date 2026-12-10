@@ -110,7 +110,7 @@ Required:
 
 Optional:
 
-- `id` (String) For `member`, the member's user UUID (`user_id` of the `multica_member` data source); for `team`, the team UUID. Not set for `workspace`.
+- `id` (String) For `member`, the member's user UUID (`user_id` of the `multica_workspace_member` data source); for `team`, the team UUID. Not set for `workspace`.
 
 ## Import
 

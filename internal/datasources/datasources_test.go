@@ -1,9 +1,11 @@
 package datasources
 
 import (
+	"context"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -172,5 +174,29 @@ func TestDataSources_Source_ReadStringsOnlyThroughStringOrNull(t *testing.T) {
 	//* Then
 	if len(calls) > 0 {
 		t.Errorf("types.StringValue or types.StringPointerValue used at %v; want stringOrNull or stringPointerOrNull", calls)
+	}
+}
+
+func TestMemberDataSources_OldNames_AreDeprecated(t *testing.T) {
+	//* Given
+	objects := map[string]datasource.DataSource{
+		"multica_workspace_member":  NewWorkspaceMemberDataSource(),
+		"multica_workspace_members": NewWorkspaceMembersDataSource(),
+		"multica_member":            NewMemberDataSource(),
+		"multica_members":           NewMembersDataSource(),
+	}
+
+	//* When
+	deprecated := map[string]bool{}
+	for name, object := range objects {
+		var resp datasource.SchemaResponse
+		object.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+		deprecated[name] = resp.Schema.DeprecationMessage != ""
+	}
+
+	//* Then
+	want := map[string]bool{"multica_workspace_member": false, "multica_workspace_members": false, "multica_member": true, "multica_members": true}
+	if !maps.Equal(deprecated, want) {
+		t.Errorf("deprecated = %v, want %v", deprecated, want)
 	}
 }

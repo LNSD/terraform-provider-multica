@@ -226,7 +226,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Validators:  []validator.String{stringvalidator.OneOf(targetTypeWorkspace, targetTypeMember, targetTypeTeam)},
 						},
 						"id": schema.StringAttribute{
-							Description: "For `member`, the member's user UUID (`user_id` of the `multica_member` data source); for `team`, the team UUID. Not set for `workspace`.",
+							Description: "For `member`, the member's user UUID (`user_id` of the `multica_workspace_member` data source); for `team`, the team UUID. Not set for `workspace`.",
 							Optional:    true,
 						},
 					},

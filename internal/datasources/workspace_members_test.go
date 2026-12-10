@@ -4,7 +4,7 @@ import "testing"
 
 func TestMembersModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
 	//* Given
-	object := NewMembersDataSource()
+	object := NewWorkspaceMembersDataSource()
 
 	//* When
 	diags := readNullStateInto(t, object, &membersModel{})

@@ -141,7 +141,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"lead_id": schema.StringAttribute{
-				Description: "UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `multica_member.user_id`." +
+				Description: "UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `data.multica_workspace_member.user_id`." +
 					" Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `\"\"` on both removes it.",
 				Optional:      true,
 				Computed:      true,
@@ -173,7 +173,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"member_ids": schema.SetAttribute{
-				MarkdownDescription: "Authoritative. User IDs of the members of a `private` project, as a whole set; use `multica_member.user_id`. Needs `visibility = \"private\"`. " +
+				MarkdownDescription: "Authoritative. User IDs of the members of a `private` project, as a whole set; use `data.multica_workspace_member.user_id`. Needs `visibility = \"private\"`. " +
 					"The user of the provider's token and a member lead are members without being listed, and are only reported here when listed. " +
 					"Left unset, the members on the server are not managed; `[]` removes every member the provider may remove.",
 				ElementType: types.StringType,
