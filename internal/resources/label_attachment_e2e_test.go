@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -301,4 +302,64 @@ func readLabelsAttached(ctx context.Context, state *tfjson.State) (map[string]bo
 		}
 	}
 	return attached, nil
+}
+
+func TestAccLabelAttachment_AttachedOutside_FailsCreateUntilImported(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("lbl-adopt")
+	var agentID, agentLabelID, skillID, skillLabelID string
+	imported := multicatest.NewPlan("imported")
+	attachOutside := func() {
+		multicaClient := requireAcceptanceClient(t)
+		if err := multicaClient.Labels.Attach(t.Context(), client.AgentLabelOwner(client.AgentID(agentID)), client.LabelID(agentLabelID)); err != nil {
+			t.Fatal(err)
+		}
+		if err := multicaClient.Labels.Attach(t.Context(), client.SkillLabelOwner(client.SkillID(skillID)), client.LabelID(skillLabelID)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	steps := []resource.TestStep{
+		{
+			Config: labelAttachmentParents(runtimeID, name),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("id"), captureString{into: &agentID}),
+				statecheck.ExpectKnownValue("multica_label.agent", tfjsonpath.New("id"), captureString{into: &agentLabelID}),
+				statecheck.ExpectKnownValue("multica_skill.test", tfjsonpath.New("id"), captureString{into: &skillID}),
+				statecheck.ExpectKnownValue("multica_label.skill", tfjsonpath.New("id"), captureString{into: &skillLabelID}),
+			},
+		},
+		{
+			PreConfig:   attachOutside,
+			Config:      labelAttachmentConfig(runtimeID, name),
+			ExpectError: regexp.MustCompile(`terraform import multica_(agent|skill)_label\.<name>`),
+		},
+	}
+	for _, kind := range []string{"agent", "skill"} {
+		address := "multica_" + kind + "_label.test"
+		steps = append(steps, resource.TestStep{
+			ResourceName: address,
+			ImportState:  true,
+			ImportStateIdFunc: func(*terraform.State) (string, error) {
+				if kind == "agent" {
+					return agentID + "/" + agentLabelID, nil
+				}
+				return skillID + "/" + skillLabelID, nil
+			},
+			ImportStatePersist: true,
+		})
+	}
+	steps = append(steps, resource.TestStep{
+		Config:           labelAttachmentConfig(runtimeID, name),
+		ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{imported.Record()}},
+	})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	imported.Check(t, plancheck.ExpectEmptyPlan())
 }

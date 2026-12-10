@@ -80,6 +80,7 @@ func (r *labelAttachmentResource) Schema(_ context.Context, _ resource.SchemaReq
 	resp.Schema = schema.Schema{
 		Description: fmt.Sprintf("Non-authoritative. Attaches a label (`multica_label` with `resource_type = %q`) to a %s; other labels on the %s are kept. ", kind, kind, kind) +
 			fmt.Sprintf("Only the %s's owner or a workspace owner or admin may manage it.\n\n", kind) +
+			fmt.Sprintf("Creating the resource fails when the label is already attached to the %s; import the attachment first. ", kind) +
 			"Destroying it detaches the label; the label stays. " +
 			fmt.Sprintf("Destroying the label detaches it from every %s; the next plan creates this attachment again.", kind),
 		Attributes: map[string]schema.Attribute{
@@ -152,6 +153,29 @@ func (r *labelAttachmentResource) ModifyPlan(ctx context.Context, req resource.M
 func (r *labelAttachmentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	ownerID, labelID := r.planIDs(ctx, req.Plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Attaching a label already attached succeeds and changes nothing, so
+	// Terraform would take over an attachment made outside it and detach it
+	// on destroy. Refuse rather than adopt it; importing brings it into the
+	// plan instead.
+	attached, err := r.client.Labels.ListAttached(ctx, r.owner(ownerID))
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read label attachment",
+			fmt.Sprintf("Reading the labels of %s %q from Multica failed: %s. Check that the token can access the %s.",
+				r.kind(), ownerID.ValueString(), err, r.kind()),
+		)
+		return
+	}
+	if client.HasLabel(attached, client.LabelID(labelID.ValueString())) {
+		resp.Diagnostics.AddError(
+			"Label already attached",
+			fmt.Sprintf("Label %q is already attached to %s %q. "+
+				"Import the attachment first, then apply to manage it:\n\n  terraform import multica_%s_label.<name> %s/%s",
+				labelID.ValueString(), r.kind(), ownerID.ValueString(), r.kind(), ownerID.ValueString(), labelID.ValueString()),
+		)
 		return
 	}
 
