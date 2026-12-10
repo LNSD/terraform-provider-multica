@@ -35,6 +35,6 @@ resource "multica_autopilot" "triage" {
 
 ### Read-Only
 
-- `description` (String) Free-text description.
+- `description` (String) Free-text description. Null when unset.
 - `id` (String) UUID of the squad.
 - `leader_id` (String) UUID of the agent that leads the squad.

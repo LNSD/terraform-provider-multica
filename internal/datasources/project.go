@@ -29,6 +29,7 @@ type projectModel struct {
 	ID          types.String `tfsdk:"id"`
 	Description types.String `tfsdk:"description"`
 	Status      types.String `tfsdk:"status"`
+	LeadType    types.String `tfsdk:"lead_type"`
 	LeadID      types.String `tfsdk:"lead_id"`
 	Visibility  types.String `tfsdk:"visibility"`
 }
@@ -43,9 +44,10 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"title":       schema.StringAttribute{Description: "Title of the project.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the project. Pass it where a project is expected, for example `multica_autopilot.project_id`.", Computed: true},
-			"description": schema.StringAttribute{Description: "Free-text description. Empty when unset.", Computed: true},
+			"description": schema.StringAttribute{Description: "Free-text description. Null when unset.", Computed: true},
 			"status":      schema.StringAttribute{Description: "Where the project stands, for example `planned` or `in_progress`.", Computed: true},
-			"lead_id":     schema.StringAttribute{Description: "UUID of the member or agent leading the project. Empty when it has no lead.", Computed: true},
+			"lead_type":   schema.StringAttribute{Description: "What `lead_id` names: `member` or `agent`. Null when the project has no lead.", Computed: true},
+			"lead_id":     schema.StringAttribute{Description: "UUID of the member or agent leading the project. Null when it has no lead.", Computed: true},
 			"visibility":  schema.StringAttribute{Description: "Who can see the project: `workspace` (every member) or `private` (its project members).", Computed: true},
 		},
 	}
@@ -73,13 +75,18 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	if !ok {
 		return
 	}
-	state := projectModel{
-		Title:       types.StringValue(item.Title),
-		ID:          types.StringValue(string(item.ID)),
-		Description: types.StringValue(stringOrEmpty(item.Description)),
-		Status:      types.StringValue(string(item.Status)),
-		LeadID:      types.StringValue(stringOrEmpty(item.LeadID)),
-		Visibility:  types.StringValue(string(item.Visibility)),
-	}
+	state := newProjectModel(item)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func newProjectModel(item client.Project) projectModel {
+	return projectModel{
+		Title:       stringOrNull(item.Title),
+		ID:          stringOrNull(item.ID),
+		Description: stringPointerOrNull(item.Description),
+		Status:      stringOrNull(item.Status),
+		LeadType:    stringPointerOrNull(item.LeadType),
+		LeadID:      stringPointerOrNull(item.LeadID),
+		Visibility:  stringOrNull(item.Visibility),
+	}
 }

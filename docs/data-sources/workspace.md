@@ -26,8 +26,8 @@ output "issue_prefix" {
 ### Read-Only
 
 - `co_authored_by_enabled` (Boolean) Whether agents' commits get a `Co-authored-by` trailer.
-- `context` (String) Text every agent in the workspace receives with its instructions. Empty when unset.
-- `description` (String) Free-text summary. Empty when unset.
+- `context` (String) Text every agent in the workspace receives with its instructions. Null when unset.
+- `description` (String) Free-text summary. Null when unset.
 - `github_auto_link_prs_enabled` (Boolean) Whether a pull request is linked to the issues it names.
 - `github_enabled` (Boolean) GitHub master switch. When `false`, the other GitHub switches have no effect, but they keep the values shown here.
 - `github_pr_sidebar_enabled` (Boolean) Whether issues show their linked pull requests.

@@ -41,7 +41,7 @@ func (d *squadDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 		Attributes: map[string]schema.Attribute{
 			"name":        schema.StringAttribute{Description: "Name of the squad.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the squad.", Computed: true},
-			"description": schema.StringAttribute{Description: "Free-text description.", Computed: true},
+			"description": schema.StringAttribute{Description: "Free-text description. Null when unset.", Computed: true},
 			"leader_id":   schema.StringAttribute{Description: "UUID of the agent that leads the squad.", Computed: true},
 		},
 	}
@@ -69,11 +69,15 @@ func (d *squadDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	if !ok {
 		return
 	}
-	state := squadModel{
-		Name:        types.StringValue(item.Name),
-		ID:          types.StringValue(string(item.ID)),
-		Description: types.StringValue(item.Description),
-		LeaderID:    types.StringValue(string(item.LeaderID)),
-	}
+	state := newSquadModel(item)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func newSquadModel(item client.Squad) squadModel {
+	return squadModel{
+		Name:        stringOrNull(item.Name),
+		ID:          stringOrNull(item.ID),
+		Description: stringOrNull(item.Description),
+		LeaderID:    stringOrNull(item.LeaderID),
+	}
 }

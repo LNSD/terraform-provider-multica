@@ -32,5 +32,6 @@ output "triage_status" {
 ### Read-Only
 
 - `assignee_id` (String) UUID of the agent or squad that does the work.
+- `assignee_type` (String) What `assignee_id` names: `agent` or `squad`.
 - `id` (String) UUID of the autopilot.
 - `status` (String) Whether the autopilot fires: `active` or `paused`.

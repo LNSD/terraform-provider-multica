@@ -1,6 +1,10 @@
 package datasources
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
 
 func TestRuntimeModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
 	//* Given
@@ -13,4 +17,15 @@ func TestRuntimeModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
 	if diags.HasError() {
 		t.Errorf("runtimeModel does not match the schema: %v", diags)
 	}
+}
+
+func TestRuntimeModel_WithNoOwnerID_ReadsNull(t *testing.T) {
+	//* Given
+	input := client.Runtime{}
+
+	//* When
+	got := newRuntimeModel(input)
+
+	//* Then
+	assertNull(t, "owner_id", got.OwnerID)
 }

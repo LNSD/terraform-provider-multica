@@ -76,8 +76,8 @@ func (d *issueWorkflowDataSource) Read(ctx context.Context, req datasource.ReadR
 	statusKeys, diags := types.ListValueFrom(ctx, types.StringType, keys)
 	resp.Diagnostics.Append(diags...)
 	state := issueWorkflowModel{
-		Name:       types.StringValue(item.Name),
-		ID:         types.StringValue(string(item.ID)),
+		Name:       stringOrNull(item.Name),
+		ID:         stringOrNull(item.ID),
 		IsDefault:  types.BoolValue(item.IsDefault),
 		StatusKeys: statusKeys,
 	}

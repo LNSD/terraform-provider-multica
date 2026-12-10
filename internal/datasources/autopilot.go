@@ -24,10 +24,11 @@ type autopilotDataSource struct {
 
 // autopilotModel maps the multica_autopilot schema.
 type autopilotModel struct {
-	Title      types.String `tfsdk:"title"`
-	ID         types.String `tfsdk:"id"`
-	Status     types.String `tfsdk:"status"`
-	AssigneeID types.String `tfsdk:"assignee_id"`
+	Title        types.String `tfsdk:"title"`
+	ID           types.String `tfsdk:"id"`
+	Status       types.String `tfsdk:"status"`
+	AssigneeType types.String `tfsdk:"assignee_type"`
+	AssigneeID   types.String `tfsdk:"assignee_id"`
 }
 
 func (d *autopilotDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -38,10 +39,11 @@ func (d *autopilotDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "Looks up one autopilot in the workspace by title. Fails when no autopilot or several autopilots match.",
 		Attributes: map[string]schema.Attribute{
-			"title":       schema.StringAttribute{Description: "Title of the autopilot.", Required: true},
-			"id":          schema.StringAttribute{Description: "UUID of the autopilot.", Computed: true},
-			"status":      schema.StringAttribute{Description: "Whether the autopilot fires: `active` or `paused`.", Computed: true},
-			"assignee_id": schema.StringAttribute{Description: "UUID of the agent or squad that does the work.", Computed: true},
+			"title":         schema.StringAttribute{Description: "Title of the autopilot.", Required: true},
+			"id":            schema.StringAttribute{Description: "UUID of the autopilot.", Computed: true},
+			"status":        schema.StringAttribute{Description: "Whether the autopilot fires: `active` or `paused`.", Computed: true},
+			"assignee_type": schema.StringAttribute{Description: "What `assignee_id` names: `agent` or `squad`.", Computed: true},
+			"assignee_id":   schema.StringAttribute{Description: "UUID of the agent or squad that does the work.", Computed: true},
 		},
 	}
 }
@@ -68,11 +70,16 @@ func (d *autopilotDataSource) Read(ctx context.Context, req datasource.ReadReque
 	if !ok {
 		return
 	}
-	state := autopilotModel{
-		Title:      types.StringValue(item.Title),
-		ID:         types.StringValue(string(item.ID)),
-		Status:     types.StringValue(string(item.Status)),
-		AssigneeID: types.StringValue(item.AssigneeID),
-	}
+	state := newAutopilotModel(item)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func newAutopilotModel(item client.Autopilot) autopilotModel {
+	return autopilotModel{
+		Title:        stringOrNull(item.Title),
+		ID:           stringOrNull(item.ID),
+		Status:       stringOrNull(item.Status),
+		AssigneeType: stringOrNull(item.AssigneeType),
+		AssigneeID:   stringOrNull(item.AssigneeID),
+	}
 }

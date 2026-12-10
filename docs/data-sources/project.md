@@ -36,8 +36,9 @@ resource "multica_autopilot" "triage" {
 
 ### Read-Only
 
-- `description` (String) Free-text description. Empty when unset.
+- `description` (String) Free-text description. Null when unset.
 - `id` (String) UUID of the project. Pass it where a project is expected, for example `multica_autopilot.project_id`.
-- `lead_id` (String) UUID of the member or agent leading the project. Empty when it has no lead.
+- `lead_id` (String) UUID of the member or agent leading the project. Null when it has no lead.
+- `lead_type` (String) What `lead_id` names: `member` or `agent`. Null when the project has no lead.
 - `status` (String) Where the project stands, for example `planned` or `in_progress`.
 - `visibility` (String) Who can see the project: `workspace` (every member) or `private` (its project members).

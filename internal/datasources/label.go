@@ -76,10 +76,10 @@ func (d *labelDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 	state := labelModel{
-		Name:         types.StringValue(item.Name),
-		ResourceType: types.StringValue(string(resourceType)),
-		ID:           types.StringValue(string(item.ID)),
-		Color:        types.StringValue(item.Color),
+		Name:         stringOrNull(item.Name),
+		ResourceType: stringOrNull(resourceType),
+		ID:           stringOrNull(item.ID),
+		Color:        stringOrNull(item.Color),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

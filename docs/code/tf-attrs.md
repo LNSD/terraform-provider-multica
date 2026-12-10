@@ -1,13 +1,13 @@
 ---
 name: "tf-attrs"
-description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection or a scalar attribute unset means, one owner per relationship, and JSON documents the provider only partly models (workspace settings). Load when adding an optional attribute, a collection attribute, a resource for a relationship, or an attribute backed by part of a JSON document"
+description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection or a scalar attribute unset means, one owner per relationship, JSON documents the provider only partly models (workspace settings), and data sources reading a missing value as null. Load when adding an optional attribute, a collection attribute, a resource for a relationship, or an attribute backed by part of a JSON document"
 type: "core"
 scope: "global"
 ---
 
 # Full-State Attributes for Replace Endpoints
 
-**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §5 apply to every list, set or map attribute of a resource, §4 to every optional scalar the UI can change; §6 to every attribute backed by part of a JSON document**
+**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §5 apply to every list, set or map attribute of a resource, §4 to every optional scalar the UI can change; §6 to every attribute backed by part of a JSON document; §7 to every data source attribute**
 
 ## 1. The Attribute Is the Whole Collection
 
@@ -194,6 +194,26 @@ if err != nil {
 }
 maps.Copy(current, configured)
 err = r.client.UpdateWorkspaceSettings(ctx, id, current)
+```
+
+## 7. A Data Source Reads a Missing Value as Null
+
+A data source attribute that Multica does not hold a value for, nil or `""` in the response, reads as
+null, never `""`. Null is what `coalesce`, `try` and `!= null` expect. Every data source model reads a string
+through `stringOrNull` or `stringPointerOrNull`, and
+`TestDataSources_Source_ReadStringsOnlyThroughStringOrNull` fails on any other read. Its description says
+when it is null. A polymorphic ID, such as an assignee or a lead, comes with the attribute naming its type
+(`assignee_type`, `lead_type`), since the ID alone cannot be used safely. Resources keep their stored shape
+(§4): a cleared value there is `""`, so a configuration holding `""` plans no change.
+
+```go
+// ❌ Bad — a project without a lead reads lead_id = "", which coalesce and != null treat as set
+LeadID: types.StringValue(stringOrEmpty(item.LeadID)),
+```
+
+```go
+// ✅ Good — no lead reads as null
+LeadID: stringPointerOrNull(item.LeadID),
 ```
 
 ## Checklist

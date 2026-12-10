@@ -67,9 +67,9 @@ func (d *mcpServerDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 	state := mcpServerModel{
-		Name:      types.StringValue(item.Name),
-		ID:        types.StringValue(string(item.ID)),
-		Transport: types.StringValue(item.Transport),
+		Name:      stringOrNull(item.Name),
+		ID:        stringOrNull(item.ID),
+		Transport: stringOrNull(item.Transport),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

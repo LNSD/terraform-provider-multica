@@ -69,10 +69,10 @@ func (d *issueStatusDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 	state := issueStatusModel{
-		Name:     types.StringValue(item.Name),
-		ID:       types.StringValue(string(item.ID)),
-		Key:      types.StringValue(item.Key),
-		Category: types.StringValue(string(item.LifecycleCategory())),
+		Name:     stringOrNull(item.Name),
+		ID:       stringOrNull(item.ID),
+		Key:      stringOrNull(item.Key),
+		Category: stringOrNull(item.LifecycleCategory()),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
