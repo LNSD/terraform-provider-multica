@@ -33,7 +33,6 @@ func TestAutopilotUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndAssi
 	config.ID = types.StringNull()
 	config.Description = types.StringNull()
 	config.ProjectID = types.StringNull()
-	config.AssigneeType = types.StringNull()
 	config.Status = types.StringNull()
 	config.ExecutionMode = types.StringNull()
 	config.IssueTitleTemplate = types.StringNull()

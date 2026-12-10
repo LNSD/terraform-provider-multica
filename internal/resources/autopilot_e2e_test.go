@@ -20,8 +20,9 @@ resource "multica_agent" "test" {
 }
 
 resource "multica_autopilot" "test" {
-  title       = %[2]q
-  assignee_id = multica_agent.test.id
+  title         = %[2]q
+  assignee_type = "agent"
+  assignee_id   = multica_agent.test.id
   %[3]s
 }
 `, runtimeID, title, optional)
@@ -97,14 +98,16 @@ resource "multica_agent" "leader" {
 }
 
 resource "multica_autopilot" "kept" {
-  title       = "%[2]s-kept"
-  assignee_id = multica_agent.leader.id
+  title         = "%[2]s-kept"
+  assignee_type = "agent"
+  assignee_id   = multica_agent.leader.id
 }
 `, runtimeID, name)
 	archived := fmt.Sprintf(`
 resource "multica_autopilot" "archived" {
-  title       = "%[2]s-archived"
-  assignee_id = multica_agent.leader.id
+  title         = "%[2]s-archived"
+  assignee_type = "agent"
+  assignee_id   = multica_agent.leader.id
 }
 `, runtimeID, name)
 	var keptID, archivedID string

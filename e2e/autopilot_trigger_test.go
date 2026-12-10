@@ -27,8 +27,9 @@ resource "multica_agent" "test" {
 }
 
 resource "multica_autopilot" "test" {
-  title       = "e2e-autopilot"
-  assignee_id = multica_agent.test.id
+  title         = "e2e-autopilot"
+  assignee_type = "agent"
+  assignee_id   = multica_agent.test.id
 }
 
 resource "multica_autopilot_trigger" "test" {
@@ -153,8 +154,9 @@ resource "multica_agent" "test" {
 }
 
 resource "multica_autopilot" "test" {
-  title       = "e2e-autopilot-trigger-ui"
-  assignee_id = multica_agent.test.id
+  title         = "e2e-autopilot-trigger-ui"
+  assignee_type = "agent"
+  assignee_id   = multica_agent.test.id
 }
 
 resource "multica_autopilot_trigger" "test" {

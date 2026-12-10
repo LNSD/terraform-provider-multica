@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -94,12 +93,9 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"assignee_type": schema.StringAttribute{
-				Validators: []validator.String{stringvalidator.OneOf(autopilotAssigneeTypes...)},
-				Description: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader. Defaults to `agent`." +
-					" It keeps a default because it is sent with `assignee_id`, which Terraform always manages: the two must name the same assignee.",
-				Optional: true,
-				Computed: true,
-				Default:  stringdefault.StaticString(string(client.AutopilotAssigneeAgent)),
+				Validators:  []validator.String{stringvalidator.OneOf(autopilotAssigneeTypes...)},
+				Description: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader.",
+				Required:    true,
 			},
 			"assignee_id": schema.StringAttribute{
 				Description: "UUID of the agent or squad that does the work. An active autopilot needs an assignee with a runtime.",

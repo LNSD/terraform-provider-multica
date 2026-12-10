@@ -49,11 +49,10 @@ var optionalAttributeExceptions = map[string]string{
 	"multica_autopilot_trigger.event_filters.actions": "nested in a collection the configuration owns whole",
 
 	// Other documented exceptions.
-	"multica_autopilot.assignee_type": "paired with the required assignee_id",
-	"multica_agent.avatar_url":        "unmanaged when unset; kept out of state because a private URL carries a signature",
-	"multica_squad.avatar_url":        "unmanaged when unset; kept out of state because a private URL carries a signature",
-	"multica_mcp_server.config":       "the server never returns it; set this or config_wo",
-	"multica_skill.source_dir":        "local path, not held by the server",
+	"multica_agent.avatar_url":  "unmanaged when unset; kept out of state because a private URL carries a signature",
+	"multica_squad.avatar_url":  "unmanaged when unset; kept out of state because a private URL carries a signature",
+	"multica_mcp_server.config": "the server never returns it; set this or config_wo",
+	"multica_skill.source_dir":  "local path, not held by the server",
 
 	// Open fixes: the reason is the issue that fixes the attribute.
 	"multica_issue_view.scope_variant":             "GAIA-82: found by this test, no fix issue yet",
