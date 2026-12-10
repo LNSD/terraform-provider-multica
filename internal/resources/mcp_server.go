@@ -200,7 +200,13 @@ func (r *mcpServerResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	id := client.MCPServerID(state.ID.ValueString())
-	server, err := r.client.MCPServers.Update(ctx, id, mcpServerRequest(plan, config))
+	request := mcpServerRequest(plan, config)
+	// The write-only config is sent again only when its version changes;
+	// left out, the server keeps its entry.
+	if plan.Config.IsNull() && plan.ConfigWOVersion.Equal(state.ConfigWOVersion) {
+		request.Config = nil
+	}
+	server, err := r.client.MCPServers.Update(ctx, id, request)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to update MCP server",
@@ -239,8 +245,8 @@ func (r *mcpServerResource) ImportState(ctx context.Context, req resource.Import
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
-// mcpServerRequest is the create or update body for plan. Both send the
-// whole server. A write-only config_wo is only in config, never in plan.
+// mcpServerRequest is the create or update body for plan, with the whole
+// server. A write-only config_wo is only in config, never in plan.
 func mcpServerRequest(plan, config mcpServerModel) client.MCPServerRequest {
 	entry := plan.Config
 	if entry.IsNull() {

@@ -182,7 +182,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"mcp_config_wo": schema.StringAttribute{
 				Description: "The same document as `mcp_config`, but write-only: Terraform sends it and never stores it in state or plan. " +
 					"The provider does not read it back, so a change made outside Terraform is not detected. " +
-					"Any update to the agent sends it again. Needs Terraform 1.11 or OpenTofu 1.11, and `mcp_config_wo_version`. Conflicts with `mcp_config`.",
+					"It is sent again only when `mcp_config_wo_version` changes. Needs Terraform 1.11 or OpenTofu 1.11, and `mcp_config_wo_version`. Conflicts with `mcp_config`.",
 				Optional:  true,
 				Sensitive: true,
 				WriteOnly: true,
@@ -537,8 +537,9 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		ThinkingLevel: config.ThinkingLevel.ValueStringPointer(),
 	}
 	// Left unset, mcp_config is not sent and the server keeps its document.
-	// The write-only document is sent on every update.
-	if value := mcpConfigToSend(config); !value.IsNull() {
+	// The write-only document is sent again only when its version changes.
+	sendMcpConfig := !config.McpConfig.IsNull() || !plan.McpConfigWOVersion.Equal(state.McpConfigWOVersion)
+	if value := mcpConfigToSend(config); sendMcpConfig && !value.IsNull() {
 		mcpConfig := json.RawMessage(value.ValueString())
 		request.McpConfig = &mcpConfig
 	}
