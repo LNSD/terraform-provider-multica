@@ -67,8 +67,17 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 			PlanOnly: true,
 		},
 		{
+			// The rule as Multica ships it differs, so create refuses to replace it.
+			Config: systemWakeupConfig(false, "Advance the next stage."),
+		},
+		{
+			// The rule as Multica ships it: create adopts it.
+			Config:            systemWakeupConfig(true, ""),
+			ConfigStateChecks: []statecheck.StateCheck{adopted.Record()},
+		},
+		{
 			Config:            systemWakeupConfig(false, "Advance the next stage."),
-			ConfigStateChecks: []statecheck.StateCheck{adoptedStored.Record(readSystemWakeup), adopted.Record()},
+			ConfigStateChecks: []statecheck.StateCheck{adoptedStored.Record(readSystemWakeup)},
 		},
 		{
 			Config:           systemWakeupConfig(false, "Advance the next stage."),
@@ -98,7 +107,7 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 	})
 
 	//* Then
-	failed.Match(t, regexp.MustCompile(`Invalid system wakeup instruction`))
+	failed.Match(t, regexp.MustCompile(`Invalid system wakeup instruction`), regexp.MustCompile(`System wakeup differs from the configuration`))
 	assertSystemWakeup(t, adoptedStored, false, "Advance the next stage.")
 	adopted.Check(t,
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("workspace_id"), knownvalue.StringExact(os.Getenv(envWorkspace))),

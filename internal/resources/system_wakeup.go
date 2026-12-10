@@ -33,8 +33,8 @@ func NewSystemWakeupResource() resource.Resource {
 }
 
 // systemWakeupResource manages the workspace default of a platform wakeup
-// rule. Every rule always exists, so the resource adopts it, like
-// multica_workspace_settings.
+// rule. Every rule always exists, so the resource adopts it and, like
+// multica_workspace_settings, refuses to when a configured value differs.
 type systemWakeupResource struct {
 	client *client.Client
 }
@@ -64,7 +64,7 @@ func (r *systemWakeupResource) Schema(_ context.Context, _ resource.SchemaReques
 		Description: "The workspace default of a platform wakeup rule: whether it is on, and the instruction it gives the agent it wakes. " +
 			"The `child_done` rule wakes a parent issue's assignee when a stage of its sub-issues closes. " +
 			"Every issue whose rule nobody changed by hand follows this default, so turning it on or off applies to those issues at once. " +
-			"Declare it once per rule. Creating the resource adopts the rule and writes only the attributes the configuration sets, and only where they differ from what Multica holds. " +
+			"Declare it once per rule. Creating the resource adopts the rule, and fails when an attribute the configuration sets differs from what Multica holds: import the resource first, then apply to change it. " +
 			"Destroying the resource changes nothing in Multica. " +
 			"Only workspace owners and admins may change it, with a personal access token: Multica refuses the task token of an agent run.",
 		Attributes: map[string]schema.Attribute{
@@ -159,9 +159,26 @@ func (r *systemWakeupResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	rule, diags := r.apply(ctx, config)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
+	// Writing here would replace a default set outside Terraform without
+	// showing it in the plan, and destroy cannot restore it. Adopt the rule
+	// only when it already matches; importing brings a different value into
+	// the plan instead.
+	name := config.Rule.ValueString()
+	rule, err := r.client.SystemWakeups.Get(ctx, name)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read system wakeup",
+			fmt.Sprintf("Reading system wakeup %q failed: %s. Check the provider's workspace setting and that the token can access it.", name, err),
+		)
+		return
+	}
+	if systemWakeupUpdateFor(config, rule) != nil {
+		workspaceID := r.client.WorkspaceID()
+		resp.Diagnostics.AddError(
+			"System wakeup differs from the configuration",
+			fmt.Sprintf("System wakeup %q holds a default that differs from the configuration, and creating the resource would replace it. "+
+				"Import the existing default first, then apply to change it:\n\n  terraform import multica_system_wakeup.<name> %s/%s", name, workspaceID, name),
+		)
 		return
 	}
 

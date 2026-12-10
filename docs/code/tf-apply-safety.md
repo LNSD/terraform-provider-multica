@@ -159,7 +159,8 @@ update.StatusMapping = mappingFromConfig(plan.StatusMapping)
 ## 7. A Resource Owns Only What It Declares
 
 Create on a singleton or whole-set resource refuses to overwrite content already on the server; the
-error says to import it. A write never resets a field the schema does not expose: send only what the
+error says to import it. A singleton that always holds content, such as the workspace's name, adopts it
+when every configured attribute already matches and refuses when one differs. A write never resets a field the schema does not expose: send only what the
 schema models, or the value read back.
 
 ```go
