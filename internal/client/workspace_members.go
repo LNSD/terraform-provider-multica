@@ -104,7 +104,7 @@ func (s *WorkspaceMembersService) List(ctx context.Context) ([]Member, error) {
 
 // ListWithoutGuests returns the members of the workspace, guests left out.
 // It is List without the client capability: the server leaves out guests
-// unless the request declares it, and the multica_member(s) data sources
+// unless the request declares it, and the multica_workspace_member(s) data sources
 // have always read the workspace without them.
 //
 // GET /api/workspaces/{id}/members

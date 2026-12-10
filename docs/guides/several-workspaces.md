@@ -53,7 +53,7 @@ workspace. That is fine for two or three; beyond that, split the state.
 
 Write what the workspaces share as a module, and look up anything that differs between workspaces by name, never
 by UUID: a runtime, a member or a skill has a different UUID in every workspace. Data sources such as
-`multica_runtime`, `multica_member` and `multica_skill` find them by name.
+`multica_runtime`, `multica_workspace_member` and `multica_skill` find them by name.
 
 This module creates a reviewer agent with its skill and an MCP server from the workspace library. The server
 token is [write-only](write-only-secrets), so it never reaches state.

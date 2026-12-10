@@ -1,4 +1,4 @@
-data "multica_member" "reviewer" {
+data "multica_workspace_member" "reviewer" {
   email = "reviewer@example.com"
 }
 
@@ -14,5 +14,5 @@ resource "multica_project" "example" {
   # Only its members see a private project. The token's user is a member
   # without being listed.
   visibility = "private"
-  member_ids = [data.multica_member.reviewer.user_id]
+  member_ids = [data.multica_workspace_member.reviewer.user_id]
 }

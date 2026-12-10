@@ -60,8 +60,8 @@ func newMemberModel(member client.Member) memberModel {
 }
 
 // memberAttributes is the schema of memberModel with every attribute
-// computed: the elements of multica_members.members, and the base of
-// multica_member.
+// computed: the elements of multica_workspace_members.members, and the base of
+// multica_workspace_member.
 func memberAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id":      schema.StringAttribute{Description: "UUID of the membership in the workspace.", Computed: true},
@@ -215,4 +215,19 @@ func skillAttributes() map[string]schema.Attribute {
 		"name":        schema.StringAttribute{Description: "Name of the skill, unique within the workspace.", Computed: true},
 		"description": schema.StringAttribute{Description: "Short free-text summary. Null when unset.", Computed: true},
 	}
+}
+
+// deprecationMessage is the DeprecationMessage of a data source kept under its
+// old name for one release.
+func deprecationMessage(replacement, old string) string {
+	return "Use " + replacement + " instead. " + old + " will be removed in a future release."
+}
+
+// deprecationNote leads the description of a deprecated data source, so its
+// page in the docs says so too.
+func deprecationNote(message string) string {
+	if message == "" {
+		return ""
+	}
+	return "**Deprecated.** " + message + " "
 }

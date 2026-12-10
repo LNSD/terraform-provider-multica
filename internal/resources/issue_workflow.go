@@ -167,7 +167,7 @@ func (r *issueWorkflowResource) Schema(_ context.Context, _ resource.SchemaReque
 									Required:    true,
 								},
 								"id": schema.StringAttribute{
-									Description: "UUID of the agent, squad or member (`multica_member.user_id`). Required for those types, not allowed for `project_lead`.",
+									Description: "UUID of the agent, squad or member (`data.multica_workspace_member.user_id`). Required for those types, not allowed for `project_lead`.",
 									Optional:    true,
 								},
 							},

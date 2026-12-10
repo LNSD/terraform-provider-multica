@@ -221,6 +221,8 @@ func (p *multicaProvider) DataSources(_ context.Context) []func() datasource.Dat
 		datasources.NewRuntimesDataSource,
 		datasources.NewMemberDataSource,
 		datasources.NewMembersDataSource,
+		datasources.NewWorkspaceMemberDataSource,
+		datasources.NewWorkspaceMembersDataSource,
 		datasources.NewWorkspaceDataSource,
 	}
 }

@@ -174,7 +174,7 @@ func TestAccProject_Private_NeverPlansToRemoveTokenUser(t *testing.T) {
 	shared := multicatest.NewState("shared")
 	config := func(lines string) string {
 		return fmt.Sprintf(`
-data "multica_member" "owner" {
+data "multica_workspace_member" "owner" {
   email = %q
 }
 
@@ -195,7 +195,7 @@ resource "multica_project" "test" {
 		{
 			Config: config(`
   visibility = "private"
-  member_ids = [data.multica_member.owner.user_id]`),
+  member_ids = [data.multica_workspace_member.owner.user_id]`),
 			ConfigStateChecks: []statecheck.StateCheck{listed.Record()},
 		},
 		{

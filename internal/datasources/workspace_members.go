@@ -14,30 +14,40 @@ import (
 
 var _ datasource.DataSourceWithConfigure = &membersDataSource{}
 
-// NewMembersDataSource returns the multica_members data source.
+// NewWorkspaceMembersDataSource returns the multica_workspace_members data
+// source.
+func NewWorkspaceMembersDataSource() datasource.DataSource {
+	return &membersDataSource{typeName: "_workspace_members"}
+}
+
+// NewMembersDataSource returns multica_members, the deprecated name of
+// multica_workspace_members.
 func NewMembersDataSource() datasource.DataSource {
-	return &membersDataSource{}
+	return &membersDataSource{typeName: "_members", deprecation: deprecationMessage("multica_workspace_members", "multica_members")}
 }
 
 // membersDataSource lists the workspace's members, optionally only those
 // with one role.
 type membersDataSource struct {
-	client *client.Client
+	client      *client.Client
+	typeName    string
+	deprecation string
 }
 
-// membersModel maps the multica_members schema.
+// membersModel maps the multica_workspace_members schema.
 type membersModel struct {
 	Role    types.String  `tfsdk:"role"`
 	Members []memberModel `tfsdk:"members"`
 }
 
 func (d *membersDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_members"
+	resp.TypeName = req.ProviderTypeName + d.typeName
 }
 
 func (d *membersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Lists the members of the workspace. " + guestsNote,
+		Description:        deprecationNote(d.deprecation) + "Lists the members of the workspace. " + guestsNote,
+		DeprecationMessage: d.deprecation,
 		Attributes: map[string]schema.Attribute{
 			"role": schema.StringAttribute{
 				Description: "Only list members with this role: `owner`, `admin` or `member`.",

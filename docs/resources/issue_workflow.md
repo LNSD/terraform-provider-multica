@@ -103,7 +103,7 @@ Required:
 
 Optional:
 
-- `id` (String) UUID of the agent, squad or member (`multica_member.user_id`). Required for those types, not allowed for `project_lead`.
+- `id` (String) UUID of the agent, squad or member (`data.multica_workspace_member.user_id`). Required for those types, not allowed for `project_lead`.
 
 ## Import
 
