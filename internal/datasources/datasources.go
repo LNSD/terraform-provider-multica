@@ -51,11 +51,11 @@ func requireNonEmptyFilter(value types.String, attribute string, diagnostics *di
 
 func newMemberModel(member client.Member) memberModel {
 	return memberModel{
-		ID:     types.StringValue(string(member.ID)),
-		UserID: types.StringValue(string(member.UserID)),
-		Email:  types.StringValue(member.Email),
-		Name:   types.StringValue(member.Name),
-		Role:   types.StringValue(string(member.Role)),
+		ID:     stringOrNull(member.ID),
+		UserID: stringOrNull(member.UserID),
+		Email:  stringOrNull(member.Email),
+		Name:   stringOrNull(member.Name),
+		Role:   stringOrNull(member.Role),
 	}
 }
 
@@ -82,30 +82,22 @@ func runtimeAttributes() map[string]schema.Attribute {
 		"runtime_provider": schema.StringAttribute{Description: "Agent CLI behind the runtime, for example `claude` or `codex`.", Computed: true},
 		"runtime_mode":     schema.StringAttribute{Description: "`local` or `cloud`.", Computed: true},
 		"status":           schema.StringAttribute{Description: "`online` or `offline`, when the data source was read.", Computed: true},
-		"owner_id":         schema.StringAttribute{Description: "UUID of the member who owns the runtime.", Computed: true},
+		"owner_id":         schema.StringAttribute{Description: "UUID of the member who owns the runtime. Null when the runtime has no owner.", Computed: true},
 		"visibility":       schema.StringAttribute{Description: "`private` (owner and members it is shared with) or `public` (every workspace member).", Computed: true},
 		"daemon_id":        schema.StringAttribute{Description: "ID of the machine whose daemon registered the runtime. Pass it to `multica_runtime_profile.daemon_id`. Null for a cloud runtime.", Computed: true},
 	}
 }
 
 func newRuntimeModel(runtime client.Runtime) runtimeModel {
-	ownerID := ""
-	if runtime.OwnerID != nil {
-		ownerID = string(*runtime.OwnerID)
-	}
-	daemonID := types.StringNull()
-	if runtime.DaemonID != nil {
-		daemonID = types.StringValue(string(*runtime.DaemonID))
-	}
 	return runtimeModel{
-		ID:              types.StringValue(string(runtime.ID)),
-		Name:            types.StringValue(runtime.DisplayName()),
-		RuntimeProvider: types.StringValue(runtime.Provider),
-		RuntimeMode:     types.StringValue(runtime.RuntimeMode),
-		Status:          types.StringValue(runtime.Status),
-		OwnerID:         types.StringValue(ownerID),
-		Visibility:      types.StringValue(runtime.Visibility),
-		DaemonID:        daemonID,
+		ID:              stringOrNull(runtime.ID),
+		Name:            stringOrNull(runtime.DisplayName()),
+		RuntimeProvider: stringOrNull(runtime.Provider),
+		RuntimeMode:     stringOrNull(runtime.RuntimeMode),
+		Status:          stringOrNull(runtime.Status),
+		OwnerID:         stringPointerOrNull(runtime.OwnerID),
+		Visibility:      stringOrNull(runtime.Visibility),
+		DaemonID:        stringPointerOrNull(runtime.DaemonID),
 	}
 }
 
@@ -161,12 +153,22 @@ func listError(kind string, err error, diagnostics *diag.Diagnostics) {
 	)
 }
 
-// stringOrEmpty returns *value, or "" when value is nil.
-func stringOrEmpty(value *string) string {
-	if value == nil {
-		return ""
+// stringOrNull is how every data source reads a string from Multica: a
+// value Multica does not hold, "", reads as null, so a configuration tests it
+// with `!= null`, coalesce or try (rule tf-attrs, §7).
+func stringOrNull[T ~string](value T) types.String {
+	if value == "" {
+		return types.StringNull()
 	}
-	return *value
+	return types.StringValue(string(value))
+}
+
+// stringPointerOrNull is stringOrNull for a value Multica sends as nil or "".
+func stringPointerOrNull[T ~string](value *T) types.String {
+	if value == nil {
+		return types.StringNull()
+	}
+	return stringOrNull(*value)
 }
 
 // agentAttributes is the schema of agentModel with every attribute computed:
@@ -175,37 +177,33 @@ func agentAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id":          schema.StringAttribute{Description: "UUID of the agent.", Computed: true},
 		"name":        schema.StringAttribute{Description: "Name of the agent, unique within the workspace.", Computed: true},
-		"description": schema.StringAttribute{Description: "Short free-text summary.", Computed: true},
-		"avatar_url":  schema.StringAttribute{Description: "URL of the agent's picture, or an `emoji:` marker. Empty when the agent has no avatar. Sensitive because a URL to a private upload carries its download signature.", Computed: true, Sensitive: true},
-		"runtime_id":  schema.StringAttribute{Description: "UUID of the runtime the agent runs on. Empty when the agent has no runtime.", Computed: true},
-		"model":       schema.StringAttribute{Description: "Model ID the runtime uses. Empty means the runtime default.", Computed: true},
+		"description": schema.StringAttribute{Description: "Short free-text summary. Null when unset.", Computed: true},
+		"avatar_url":  schema.StringAttribute{Description: "URL of the agent's picture, or an `emoji:` marker. Null when the agent has no avatar. Sensitive because a URL to a private upload carries its download signature.", Computed: true, Sensitive: true},
+		"runtime_id":  schema.StringAttribute{Description: "UUID of the runtime the agent runs on. Null when the agent has no runtime.", Computed: true},
+		"model":       schema.StringAttribute{Description: "Model ID the runtime uses. Null means the runtime default.", Computed: true},
 		"status":      schema.StringAttribute{Description: "Live state when the data source was read: `idle`, `working`, `blocked`, `error` or `offline`.", Computed: true},
-		"owner_id":    schema.StringAttribute{Description: "UUID of the member who owns the agent.", Computed: true},
+		"owner_id":    schema.StringAttribute{Description: "UUID of the member who owns the agent. Null when the agent has no owner.", Computed: true},
 	}
 }
 
 func newAgentModel(agent client.Agent) agentModel {
-	ownerID := ""
-	if agent.OwnerID != nil {
-		ownerID = string(*agent.OwnerID)
-	}
 	return agentModel{
-		ID:          types.StringValue(string(agent.ID)),
-		Name:        types.StringValue(agent.Name),
-		Description: types.StringValue(agent.Description),
-		AvatarURL:   types.StringValue(stringOrEmpty(agent.AvatarURL)),
-		RuntimeID:   types.StringValue(string(agent.RuntimeID)),
-		Model:       types.StringValue(agent.Model),
-		Status:      types.StringValue(agent.Status),
-		OwnerID:     types.StringValue(ownerID),
+		ID:          stringOrNull(agent.ID),
+		Name:        stringOrNull(agent.Name),
+		Description: stringOrNull(agent.Description),
+		AvatarURL:   stringPointerOrNull(agent.AvatarURL),
+		RuntimeID:   stringOrNull(agent.RuntimeID),
+		Model:       stringOrNull(agent.Model),
+		Status:      stringOrNull(agent.Status),
+		OwnerID:     stringPointerOrNull(agent.OwnerID),
 	}
 }
 
 func newSkillModel(skill client.Skill) skillModel {
 	return skillModel{
-		Name:        types.StringValue(skill.Name),
-		ID:          types.StringValue(string(skill.ID)),
-		Description: types.StringValue(skill.Description),
+		Name:        stringOrNull(skill.Name),
+		ID:          stringOrNull(skill.ID),
+		Description: stringOrNull(skill.Description),
 	}
 }
 
@@ -215,6 +213,6 @@ func skillAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id":          schema.StringAttribute{Description: "UUID of the skill. Pass it to `multica_agent.skill_ids`.", Computed: true},
 		"name":        schema.StringAttribute{Description: "Name of the skill, unique within the workspace.", Computed: true},
-		"description": schema.StringAttribute{Description: "Short free-text summary.", Computed: true},
+		"description": schema.StringAttribute{Description: "Short free-text summary. Null when unset.", Computed: true},
 	}
 }

@@ -42,7 +42,7 @@ func (d *propertyDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 			"name":        schema.StringAttribute{Description: "Name of the property. Compared case-insensitively, as the server does.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the property.", Computed: true},
 			"type":        schema.StringAttribute{Description: "Value type, for example `text` or `select`.", Computed: true},
-			"description": schema.StringAttribute{Description: "Short free-text summary.", Computed: true},
+			"description": schema.StringAttribute{Description: "Short free-text summary. Null when unset.", Computed: true},
 		},
 	}
 }
@@ -69,11 +69,15 @@ func (d *propertyDataSource) Read(ctx context.Context, req datasource.ReadReques
 	if !ok {
 		return
 	}
-	state := propertyModel{
-		Name:        types.StringValue(item.Name),
-		ID:          types.StringValue(string(item.ID)),
-		Type:        types.StringValue(string(item.Type)),
-		Description: types.StringValue(item.Description),
-	}
+	state := newPropertyModel(item)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func newPropertyModel(item client.Property) propertyModel {
+	return propertyModel{
+		Name:        stringOrNull(item.Name),
+		ID:          stringOrNull(item.ID),
+		Type:        stringOrNull(item.Type),
+		Description: stringOrNull(item.Description),
+	}
 }

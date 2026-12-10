@@ -1,11 +1,17 @@
 package datasources
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -104,4 +110,67 @@ func readNullStateInto(t *testing.T, d datasource.DataSource, model any) diag.Di
 	}
 	state := tfsdk.State{Schema: s, Raw: tftypes.NewValue(object, attributes)}
 	return state.Get(ctx, model)
+}
+
+// assertNull checks that a data source reads a value Multica does not hold
+// as null, never "".
+func assertNull(t *testing.T, attribute string, got types.String) {
+	t.Helper()
+	if !got.IsNull() {
+		t.Errorf("%s = %s; want null", attribute, got)
+	}
+}
+
+func TestStringOrNull_WithEmptyString_ReadsNull(t *testing.T) {
+	//* Given
+	input := ""
+
+	//* When
+	got := stringOrNull(input)
+
+	//* Then
+	assertNull(t, "stringOrNull(\"\")", got)
+}
+
+// TestDataSources_Source_ReadStringsOnlyThroughStringOrNull holds the rule
+// over every data source model, present and future: a model reads a string
+// from Multica only through stringOrNull or stringPointerOrNull, so no
+// attribute reads as "" for a value Multica does not hold.
+func TestDataSources_Source_ReadStringsOnlyThroughStringOrNull(t *testing.T) {
+	//* Given
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//* When
+	var calls []string
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			if fn, ok := node.(*ast.FuncDecl); ok && (fn.Name.Name == "stringOrNull" || fn.Name.Name == "stringPointerOrNull") {
+				return false
+			}
+			sel, ok := node.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "types" && (sel.Sel.Name == "StringValue" || sel.Sel.Name == "StringPointerValue") {
+				calls = append(calls, fset.Position(sel.Pos()).String())
+			}
+			return true
+		})
+	}
+
+	//* Then
+	if len(calls) > 0 {
+		t.Errorf("types.StringValue or types.StringPointerValue used at %v; want stringOrNull or stringPointerOrNull", calls)
+	}
 }

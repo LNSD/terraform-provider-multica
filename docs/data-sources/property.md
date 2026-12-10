@@ -31,6 +31,6 @@ output "severity_id" {
 
 ### Read-Only
 
-- `description` (String) Short free-text summary.
+- `description` (String) Short free-text summary. Null when unset.
 - `id` (String) UUID of the property.
 - `type` (String) Value type, for example `text` or `select`.

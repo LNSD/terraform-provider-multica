@@ -31,10 +31,10 @@ output "lead_runtime_id" {
 
 ### Read-Only
 
-- `avatar_url` (String, Sensitive) URL of the agent's picture, or an `emoji:` marker. Empty when the agent has no avatar. Sensitive because a URL to a private upload carries its download signature.
-- `description` (String) Short free-text summary.
+- `avatar_url` (String, Sensitive) URL of the agent's picture, or an `emoji:` marker. Null when the agent has no avatar. Sensitive because a URL to a private upload carries its download signature.
+- `description` (String) Short free-text summary. Null when unset.
 - `id` (String) UUID of the agent.
-- `model` (String) Model ID the runtime uses. Empty means the runtime default.
-- `owner_id` (String) UUID of the member who owns the agent.
-- `runtime_id` (String) UUID of the runtime the agent runs on. Empty when the agent has no runtime.
+- `model` (String) Model ID the runtime uses. Null means the runtime default.
+- `owner_id` (String) UUID of the member who owns the agent. Null when the agent has no owner.
+- `runtime_id` (String) UUID of the runtime the agent runs on. Null when the agent has no runtime.
 - `status` (String) Live state when the data source was read: `idle`, `working`, `blocked`, `error` or `offline`.

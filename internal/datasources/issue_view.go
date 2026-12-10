@@ -72,11 +72,11 @@ func (d *issueViewDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 	state := issueViewModel{
-		Name:       types.StringValue(item.Name),
-		ID:         types.StringValue(string(item.ID)),
-		ScopeType:  types.StringValue(string(item.ScopeType)),
-		ScopeID:    types.StringPointerValue((*string)(item.ScopeID)),
-		Visibility: types.StringValue(string(item.Visibility)),
+		Name:       stringOrNull(item.Name),
+		ID:         stringOrNull(item.ID),
+		ScopeType:  stringOrNull(item.ScopeType),
+		ScopeID:    stringPointerOrNull(item.ScopeID),
+		Visibility: stringOrNull(item.Visibility),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

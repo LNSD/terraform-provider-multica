@@ -43,8 +43,8 @@ func (d *quickActionDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 		Attributes: map[string]schema.Attribute{
 			"name":          schema.StringAttribute{Description: "Name of the action.", Required: true},
 			"id":            schema.StringAttribute{Description: "UUID of the action.", Computed: true},
-			"assignee_type": schema.StringAttribute{Description: "`agent` or `squad`, or empty for an action with no assignee.", Computed: true},
-			"assignee_id":   schema.StringAttribute{Description: "UUID of the agent or squad the action calls, empty for none.", Computed: true},
+			"assignee_type": schema.StringAttribute{Description: "`agent` or `squad`, or null for an action with no assignee.", Computed: true},
+			"assignee_id":   schema.StringAttribute{Description: "UUID of the agent or squad the action calls, or null for none.", Computed: true},
 			"visibility":    schema.StringAttribute{Description: "`public` or `private`.", Computed: true},
 			"status":        schema.StringAttribute{Description: "`active` or `archived`.", Computed: true},
 		},
@@ -73,13 +73,17 @@ func (d *quickActionDataSource) Read(ctx context.Context, req datasource.ReadReq
 	if !ok {
 		return
 	}
-	state := quickActionModel{
-		Name:         types.StringValue(item.Name),
-		ID:           types.StringValue(string(item.ID)),
-		AssigneeType: types.StringValue(string(item.AssigneeType)),
-		AssigneeID:   types.StringValue(item.AssigneeID),
-		Visibility:   types.StringValue(string(item.Visibility)),
-		Status:       types.StringValue(string(item.Status)),
-	}
+	state := newQuickActionModel(item)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func newQuickActionModel(item client.QuickAction) quickActionModel {
+	return quickActionModel{
+		Name:         stringOrNull(item.Name),
+		ID:           stringOrNull(item.ID),
+		AssigneeType: stringOrNull(item.AssigneeType),
+		AssigneeID:   stringOrNull(item.AssigneeID),
+		Visibility:   stringOrNull(item.Visibility),
+		Status:       stringOrNull(item.Status),
+	}
 }

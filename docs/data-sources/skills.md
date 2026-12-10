@@ -35,6 +35,6 @@ resource "multica_agent" "generalist" {
 
 Read-Only:
 
-- `description` (String) Short free-text summary.
+- `description` (String) Short free-text summary. Null when unset.
 - `id` (String) UUID of the skill. Pass it to `multica_agent.skill_ids`.
 - `name` (String) Name of the skill, unique within the workspace.

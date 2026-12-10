@@ -31,8 +31,8 @@ output "review_quick_action_id" {
 
 ### Read-Only
 
-- `assignee_id` (String) UUID of the agent or squad the action calls, empty for none.
-- `assignee_type` (String) `agent` or `squad`, or empty for an action with no assignee.
+- `assignee_id` (String) UUID of the agent or squad the action calls, or null for none.
+- `assignee_type` (String) `agent` or `squad`, or null for an action with no assignee.
 - `id` (String) UUID of the action.
 - `status` (String) `active` or `archived`.
 - `visibility` (String) `public` or `private`.

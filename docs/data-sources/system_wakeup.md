@@ -30,4 +30,4 @@ data "multica_system_wakeup" "child_done" {
 - `builtin_instruction` (String) The platform's instruction.
 - `customized` (Number) Number of open issues whose rule a person changed by hand.
 - `enabled` (Boolean) Whether the rule wakes anyone.
-- `instruction` (String) The workspace's instruction; empty when runs receive `builtin_instruction`.
+- `instruction` (String) The workspace's instruction; null when runs receive `builtin_instruction`.

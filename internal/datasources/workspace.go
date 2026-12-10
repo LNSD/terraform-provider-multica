@@ -50,8 +50,8 @@ func (d *workspaceDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"id":                           schema.StringAttribute{Description: "UUID of the workspace.", Computed: true},
 			"name":                         schema.StringAttribute{Description: "Display name.", Computed: true},
 			"slug":                         schema.StringAttribute{Description: "URL name of the workspace.", Computed: true},
-			"description":                  schema.StringAttribute{Description: "Free-text summary. Empty when unset.", Computed: true},
-			"context":                      schema.StringAttribute{Description: "Text every agent in the workspace receives with its instructions. Empty when unset.", Computed: true},
+			"description":                  schema.StringAttribute{Description: "Free-text summary. Null when unset.", Computed: true},
+			"context":                      schema.StringAttribute{Description: "Text every agent in the workspace receives with its instructions. Null when unset.", Computed: true},
 			"issue_prefix":                 schema.StringAttribute{Description: "Prefix of every issue key, as `GAIA` in `GAIA-5`.", Computed: true},
 			"github_enabled":               schema.BoolAttribute{Description: "GitHub master switch. When `false`, the other GitHub switches have no effect, but they keep the values shown here.", Computed: true},
 			"github_pr_sidebar_enabled":    schema.BoolAttribute{Description: "Whether issues show their linked pull requests.", Computed: true},
@@ -77,19 +77,23 @@ func (d *workspaceDataSource) Read(ctx context.Context, _ datasource.ReadRequest
 		return
 	}
 
-	state := workspaceModel{
-		ID:          types.StringValue(string(workspace.ID)),
-		Name:        types.StringValue(workspace.Name),
-		Slug:        types.StringValue(workspace.Slug),
-		Description: types.StringValue(stringOrEmpty(workspace.Description)),
-		Context:     types.StringValue(stringOrEmpty(workspace.Context)),
-		IssuePrefix: types.StringValue(workspace.IssuePrefix),
+	state := newWorkspaceModel(workspace)
+	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func newWorkspaceModel(workspace *client.Workspace) workspaceModel {
+	return workspaceModel{
+		ID:          stringOrNull(workspace.ID),
+		Name:        stringOrNull(workspace.Name),
+		Slug:        stringOrNull(workspace.Slug),
+		Description: stringPointerOrNull(workspace.Description),
+		Context:     stringPointerOrNull(workspace.Context),
+		IssuePrefix: stringOrNull(workspace.IssuePrefix),
 
 		GitHubEnabled:            types.BoolValue(workspace.Settings.Flag(client.SettingGitHubEnabled)),
 		GitHubPRSidebarEnabled:   types.BoolValue(workspace.Settings.Flag(client.SettingGitHubPRSidebarEnabled)),
 		GitHubAutoLinkPRsEnabled: types.BoolValue(workspace.Settings.Flag(client.SettingGitHubAutoLinkPRsEnabled)),
 		CoAuthoredByEnabled:      types.BoolValue(workspace.Settings.Flag(client.SettingCoAuthoredByEnabled)),
-		PRMergeStatus:            types.StringValue(workspace.Settings.PRMergeStatus()),
+		PRMergeStatus:            stringOrNull(workspace.Settings.PRMergeStatus()),
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

@@ -41,7 +41,7 @@ func (d *systemWakeupDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 		Attributes: map[string]schema.Attribute{
 			"rule":                schema.StringAttribute{Description: "Key of the rule, such as `child_done`.", Required: true},
 			"enabled":             schema.BoolAttribute{Description: "Whether the rule wakes anyone.", Computed: true},
-			"instruction":         schema.StringAttribute{Description: "The workspace's instruction; empty when runs receive `builtin_instruction`.", Computed: true},
+			"instruction":         schema.StringAttribute{Description: "The workspace's instruction; null when runs receive `builtin_instruction`.", Computed: true},
 			"builtin_instruction": schema.StringAttribute{Description: "The platform's instruction.", Computed: true},
 			"customized":          schema.Int64Attribute{Description: "Number of open issues whose rule a person changed by hand.", Computed: true},
 		},
@@ -70,12 +70,16 @@ func (d *systemWakeupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	if !ok {
 		return
 	}
-	state := systemWakeupModel{
-		Rule:               types.StringValue(item.Rule),
+	state := newSystemWakeupModel(item)
+	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func newSystemWakeupModel(item client.SystemWakeup) systemWakeupModel {
+	return systemWakeupModel{
+		Rule:               stringOrNull(item.Rule),
 		Enabled:            types.BoolValue(item.Enabled),
-		Instruction:        types.StringValue(item.Instruction),
-		BuiltinInstruction: types.StringValue(item.BuiltinInstruction),
+		Instruction:        stringOrNull(item.Instruction),
+		BuiltinInstruction: stringOrNull(item.BuiltinInstruction),
 		Customized:         types.Int64Value(item.Customized),
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
