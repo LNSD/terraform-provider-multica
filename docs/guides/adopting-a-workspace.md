@@ -70,8 +70,9 @@ terraform query                                    # lists what was found
 terraform query -generate-config-out=generated.tf  # writes resource and import blocks
 ```
 
-`generated.tf` holds a `resource` block and an `import` block (by identity) for each object found. Archived agents
-and autopilots, archived and built-in issue statuses are not listed.
+`generated.tf` holds a `resource` block and an `import` block (by identity) for each object found. Archived agents,
+autopilots, squads, properties and issue statuses, built-in issue statuses and the Default issue workflow are not
+listed.
 
 Sensitive values are not written into the generated configuration. Set them by hand, or move them to
 [write-only attributes](write-only-secrets) so they stay out of state.
@@ -80,14 +81,16 @@ Read `generated.tf` before you apply it:
 
 - Rename the resources to names that mean something to you, and replace UUIDs that point at other managed objects
   with references (`skill_ids = [multica_skill.review.id]`).
-- Remove attributes you do not want to manage. A collection attribute you leave out is not managed; see
+- Remove attributes you do not want to manage. An attribute you leave out is not managed; see
   [Sharing a workspace with the UI](sharing-with-the-ui).
 
-`multica_repos`, `multica_file` and `multica_workspace_avatar` have no list resource; import them as below.
+`multica_repos`, `multica_workspace_settings`, `multica_workspace_avatar`, `multica_system_wakeup` and
+`multica_file` have no list resource; import them as below.
 
 ## With `import` blocks (OpenTofu, or any version)
 
-Write the resource as it is in the workspace, and an `import` block naming its UUID. The UUID is in the Multica UI,
+Write the resource as it is in the workspace, and an `import` block naming its import ID, for most resources its
+UUID (each resource page gives its import ID). The UUID is in the Multica UI,
 or in the output of the `multica` CLI (`multica agent list --output json`).
 
 ```terraform

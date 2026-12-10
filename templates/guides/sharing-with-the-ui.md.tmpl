@@ -17,11 +17,9 @@ plan undoes it. This guide says what the provider owns, so you can decide which 
   created in the UI, is never read or changed.
 - **The attributes you set.** On a managed object, every attribute you set is enforced: a change in the UI shows as
   drift and the next apply reverts it.
-- **Attributes with a default, even unset.** Scalars such as `instructions`, `description` and `model` have a
-  default, so leaving one out still manages it: the next apply resets it to the default. To let the UI own one,
-  set it and use [`ignore_changes`](#ignoring-changes-made-in-the-ui).
-- **Collections only when you set them.** A collection attribute left out of the configuration is not managed:
-  the provider does not send it, and what the UI sets stays. An explicit empty value (`[]`, `{}`) clears it.
+- **Nothing you leave unset.** An attribute left out of the configuration is not managed: the provider does not
+  send it, and what the UI sets stays. This holds for scalars such as `instructions`, `description` and `model`
+  as for collections. An explicit empty value (`""`, `[]`, `{}`) clears it.
 
 ## Collections
 
@@ -52,23 +50,12 @@ unset on that squad.
 
 ## Ignoring changes made in the UI
 
-To manage an object but let the UI own one of its attributes that you must set, for example the instructions that
-people tune, set it once and ignore later changes:
+To let the UI own an attribute, leave it unset. To give it a starting value that people then tune in the UI, set
+it, apply once, and remove it from the configuration: from then on Terraform does not manage it.
 
-```terraform
-resource "multica_agent" "reviewer" {
-  name         = "reviewer"
-  runtime_id   = data.multica_runtime.laptop.id
-  instructions = "Initial instructions; edited in the UI afterwards."
-
-  lifecycle {
-    ignore_changes = [instructions]
-  }
-}
-```
-
-Prefer leaving a collection unset over `ignore_changes`: unset, the provider does not send it at all, while
-`ignore_changes` still sends the value from state on every update.
+Do not use `ignore_changes` for this on an optional attribute such as `instructions`. It only hides the drift from
+the plan: the provider sends the configured value on every update of the object, so an unrelated change, such as
+a rename, silently undoes what was changed in the UI.
 
 ## One apply at a time
 
