@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"testing"
 
 	tfjson "github.com/hashicorp/terraform-json"
@@ -144,6 +145,11 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	allSetAgain := multicatest.NewPlan("every setting set again")
 	restoredStored := multicatest.NewSnapshot[*client.Workspace]("prefix restored")
 	steps := []resource.TestStep{
+		{
+			// A name that differs from the workspace's: create refuses to replace it.
+			Config:      `resource "multica_workspace_settings" "test" { name = "tf-acc-differs" }`,
+			ExpectError: regexp.MustCompile(`Workspace settings differ from the configuration`),
+		},
 		// An empty settings document: both imports plan no change.
 		{
 			PreConfig:         func() { setWorkspaceSettingsDocument(t, client.WorkspaceSettings{}) },

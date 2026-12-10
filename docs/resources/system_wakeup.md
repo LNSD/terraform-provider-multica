@@ -3,12 +3,12 @@
 page_title: "multica_system_wakeup Resource - multica"
 subcategory: ""
 description: |-
-  The workspace default of a platform wakeup rule: whether it is on, and the instruction it gives the agent it wakes. The child_done rule wakes a parent issue's assignee when a stage of its sub-issues closes. Every issue whose rule nobody changed by hand follows this default, so turning it on or off applies to those issues at once. Declare it once per rule. Creating the resource adopts the rule and writes only the attributes the configuration sets, and only where they differ from what Multica holds. Destroying the resource changes nothing in Multica. Only workspace owners and admins may change it, with a personal access token: Multica refuses the task token of an agent run.
+  The workspace default of a platform wakeup rule: whether it is on, and the instruction it gives the agent it wakes. The child_done rule wakes a parent issue's assignee when a stage of its sub-issues closes. Every issue whose rule nobody changed by hand follows this default, so turning it on or off applies to those issues at once. Declare it once per rule. Creating the resource adopts the rule, and fails when an attribute the configuration sets differs from what Multica holds: import the resource first, then apply to change it. Destroying the resource changes nothing in Multica. Only workspace owners and admins may change it, with a personal access token: Multica refuses the task token of an agent run.
 ---
 
 # multica_system_wakeup (Resource)
 
-The workspace default of a platform wakeup rule: whether it is on, and the instruction it gives the agent it wakes. The `child_done` rule wakes a parent issue's assignee when a stage of its sub-issues closes. Every issue whose rule nobody changed by hand follows this default, so turning it on or off applies to those issues at once. Declare it once per rule. Creating the resource adopts the rule and writes only the attributes the configuration sets, and only where they differ from what Multica holds. Destroying the resource changes nothing in Multica. Only workspace owners and admins may change it, with a personal access token: Multica refuses the task token of an agent run.
+The workspace default of a platform wakeup rule: whether it is on, and the instruction it gives the agent it wakes. The `child_done` rule wakes a parent issue's assignee when a stage of its sub-issues closes. Every issue whose rule nobody changed by hand follows this default, so turning it on or off applies to those issues at once. Declare it once per rule. Creating the resource adopts the rule, and fails when an attribute the configuration sets differs from what Multica holds: import the resource first, then apply to change it. Destroying the resource changes nothing in Multica. Only workspace owners and admins may change it, with a personal access token: Multica refuses the task token of an agent run.
 
 ## Example Usage
 

@@ -39,7 +39,8 @@ func NewWorkspaceSettingsResource() resource.Resource {
 // workspaceSettingsResource manages the name, description, context, issue
 // prefix and GitHub and pull-request switches of the workspace the provider
 // is configured for. The provider does not create workspaces, so the
-// resource adopts the existing one, like multica_workspace_avatar. It never
+// resource adopts the existing one and, like multica_workspace_avatar, refuses
+// to when a configured value differs from it. It never
 // sends the repositories or the avatar, which the same request can carry.
 type workspaceSettingsResource struct {
 	client *client.Client
@@ -82,7 +83,7 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 	}
 	resp.Schema = schema.Schema{
 		Description: "The name, description, agent context, issue prefix and GitHub and pull-request switches of the Multica workspace. Declare it once per workspace. " +
-			"Creating the resource adopts the workspace and writes only the attributes the configuration sets, and only where they differ from what Multica holds; an attribute left out is read, never written. " +
+			"Creating the resource adopts the workspace, and fails when an attribute the configuration sets differs from what Multica holds: import the resource first, then apply to change it. An attribute left out is read, never written. " +
 			"The switches are keys of the workspace's settings document, which Multica replaces whole: the provider reads it, changes only its own keys and sends every other key back unchanged. " +
 			"Destroying the resource changes nothing in Multica. " +
 			"Only workspace owners and admins may change it, with a personal access token: Multica refuses the task token of an agent run.",
@@ -174,9 +175,25 @@ func (r *workspaceSettingsResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
-	workspace, diags := r.apply(ctx, config)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
+	// Writing here would replace values set outside Terraform without
+	// showing them in the plan, and destroy cannot restore them. Adopt the
+	// workspace only when it already matches; importing brings a different
+	// value into the plan instead.
+	workspaceID := r.client.WorkspaceID()
+	workspace, err := r.client.Workspaces.Get(ctx, workspaceID)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to read workspace settings",
+			fmt.Sprintf("Reading workspace %q failed: %s. Check the provider's workspace setting and that the token can access it.", workspaceID, err),
+		)
+		return
+	}
+	if workspaceUpdateFor(config, workspace) != nil {
+		resp.Diagnostics.AddError(
+			"Workspace settings differ from the configuration",
+			fmt.Sprintf("Workspace %q holds settings that differ from the configuration, and creating the resource would replace them. "+
+				"Import the existing settings first, then apply to change them:\n\n  terraform import multica_workspace_settings.<name> %s", workspaceID, workspaceID),
+		)
 		return
 	}
 
