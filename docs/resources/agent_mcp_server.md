@@ -45,7 +45,7 @@ import {
   to = multica_agent_mcp_server.reviewer_docs
   identity = {
     agent_id      = "00000000-0000-0000-0000-000000000000"
-    mcp_server_id = "11111111-1111-1111-1111-111111111111"
+    server_id     = "11111111-1111-1111-1111-111111111111"
   }
 }
 ```
@@ -56,7 +56,7 @@ import {
 #### Required
 
 - `agent_id` (String) The UUID of the agent.
-- `mcp_server_id` (String) The UUID of the MCP server.
+- `server_id` (String) The UUID of the MCP server.
 
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
