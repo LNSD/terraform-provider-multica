@@ -19,9 +19,10 @@ import (
 )
 
 var (
-	_ resource.ResourceWithConfigure   = &agentMCPServerResource{}
-	_ resource.ResourceWithImportState = &agentMCPServerResource{}
-	_ resource.ResourceWithIdentity    = &agentMCPServerResource{}
+	_ resource.ResourceWithConfigure       = &agentMCPServerResource{}
+	_ resource.ResourceWithImportState     = &agentMCPServerResource{}
+	_ resource.ResourceWithIdentity        = &agentMCPServerResource{}
+	_ resource.ResourceWithUpgradeIdentity = &agentMCPServerResource{}
 )
 
 // NewAgentMCPServerResource returns the multica_agent_mcp_server resource.
@@ -51,8 +52,8 @@ type agentMCPServerModel struct {
 // agentMCPServerIdentity is the identity of an assignment: the agent and the
 // MCP server it joins.
 type agentMCPServerIdentity struct {
-	AgentID     types.String `tfsdk:"agent_id"`
-	MCPServerID types.String `tfsdk:"mcp_server_id"`
+	AgentID  types.String `tfsdk:"agent_id"`
+	ServerID types.String `tfsdk:"server_id"`
 }
 
 func (r *agentMCPServerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -95,17 +96,52 @@ func (r *agentMCPServerResource) Schema(_ context.Context, _ resource.SchemaRequ
 
 func (r *agentMCPServerResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
 	resp.IdentitySchema = identityschema.Schema{
+		Version: 1,
 		Attributes: map[string]identityschema.Attribute{
 			"agent_id": identityschema.StringAttribute{
 				RequiredForImport: true,
 				Description:       "The UUID of the agent.",
 			},
-			"mcp_server_id": identityschema.StringAttribute{
+			"server_id": identityschema.StringAttribute{
 				RequiredForImport: true,
 				Description:       "The UUID of the MCP server.",
 			},
 		},
 	}
+}
+
+// agentMCPServerIdentityV0 is the identity v0.1.0 stored, version 0.
+type agentMCPServerIdentityV0 struct {
+	AgentID     types.String `tfsdk:"agent_id"`
+	MCPServerID types.String `tfsdk:"mcp_server_id"`
+}
+
+// agentMCPServerIdentitySchemaV0 is the identity schema of v0.1.0. It never
+// changes: it decodes identities stored by that release.
+func agentMCPServerIdentitySchemaV0() *identityschema.Schema {
+	return &identityschema.Schema{
+		Attributes: map[string]identityschema.Attribute{
+			"agent_id":      identityschema.StringAttribute{RequiredForImport: true},
+			"mcp_server_id": identityschema.StringAttribute{RequiredForImport: true},
+		},
+	}
+}
+
+func (r *agentMCPServerResource) UpgradeIdentity(_ context.Context) map[int64]resource.IdentityUpgrader {
+	return map[int64]resource.IdentityUpgrader{
+		0: {PriorSchema: agentMCPServerIdentitySchemaV0(), IdentityUpgrader: upgradeAgentMCPServerIdentityV0},
+	}
+}
+
+// upgradeAgentMCPServerIdentityV0 renames the mcp_server_id key of a v0.1.0
+// identity to server_id, the name of the attribute.
+func upgradeAgentMCPServerIdentityV0(ctx context.Context, req resource.UpgradeIdentityRequest, resp *resource.UpgradeIdentityResponse) {
+	var v0 agentMCPServerIdentityV0
+	resp.Diagnostics.Append(req.Identity.Get(ctx, &v0)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, agentMCPServerIdentity{AgentID: v0.AgentID, ServerID: v0.MCPServerID})...)
 }
 
 func (r *agentMCPServerResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -267,7 +303,7 @@ func (r *agentMCPServerResource) ImportState(ctx context.Context, req resource.I
 			)
 			return
 		}
-		identity = agentMCPServerIdentity{AgentID: types.StringValue(agentID), MCPServerID: types.StringValue(serverID)}
+		identity = agentMCPServerIdentity{AgentID: types.StringValue(agentID), ServerID: types.StringValue(serverID)}
 	} else {
 		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
 		if resp.Diagnostics.HasError() {
@@ -275,7 +311,7 @@ func (r *agentMCPServerResource) ImportState(ctx context.Context, req resource.I
 		}
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent_id"), identity.AgentID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("server_id"), identity.MCPServerID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("server_id"), identity.ServerID)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
 }
 
@@ -286,7 +322,7 @@ func agentMCPServerIDs(model agentMCPServerModel) (client.AgentID, client.MCPSer
 
 // agentMCPServerIdentityOf returns the identity of the assignment model names.
 func agentMCPServerIdentityOf(model agentMCPServerModel) agentMCPServerIdentity {
-	return agentMCPServerIdentity{AgentID: model.AgentID, MCPServerID: model.ServerID}
+	return agentMCPServerIdentity{AgentID: model.AgentID, ServerID: model.ServerID}
 }
 
 // listAgentMCPServers is the lister of multica_agent_mcp_server.
@@ -306,7 +342,7 @@ func listAgentMCPServers(ctx context.Context, c *client.Client) ([]listedObject,
 		}
 		for _, serverID := range serverIDs {
 			objects = append(objects, listedObject{
-				identity:    agentMCPServerIdentity{AgentID: types.StringValue(string(agent.ID)), MCPServerID: types.StringValue(string(serverID))},
+				identity:    agentMCPServerIdentity{AgentID: types.StringValue(string(agent.ID)), ServerID: types.StringValue(string(serverID))},
 				displayName: agent.Name + " / " + string(serverID),
 			})
 		}

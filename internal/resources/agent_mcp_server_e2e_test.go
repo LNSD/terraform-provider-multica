@@ -325,8 +325,8 @@ func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 
 	//* Then
 	listed.Check(t, expectFinds("multica_agent_mcp_server", map[string]knownvalue.Check{
-		"agent_id":      expectCaptured{from: &assignment.agentID},
-		"mcp_server_id": expectCaptured{from: &assignment.serverID},
+		"agent_id":  expectCaptured{from: &assignment.agentID},
+		"server_id": expectCaptured{from: &assignment.serverID},
 	})...)
 	assertAgentMCPServerUnassigned(t, assignment)
 }
