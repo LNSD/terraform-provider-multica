@@ -25,6 +25,7 @@ output "issue_prefix" {
 
 ### Read-Only
 
+- `agent_git_identity_mode` (String) Who agents' Git work is attributed to: `bot` (the agent, through the Multica GitHub App, with an attribution line in every pull request body) or `host` (the daemon host's Git identity). `host` when unset.
 - `co_authored_by_enabled` (Boolean) Whether agents' commits get a `Co-authored-by` trailer.
 - `context` (String) Text every agent in the workspace receives with its instructions. Null when unset.
 - `description` (String) Free-text summary. Null when unset.

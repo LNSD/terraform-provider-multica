@@ -26,7 +26,7 @@ var seededSettings = client.WorkspaceSettings{
 	"system_wakeup_child_done": json.RawMessage(`true`),
 }
 
-func workspaceSettingsFullConfig(issuePrefix, agentContext string) string {
+func workspaceSettingsFullConfig(issuePrefix, agentContext, gitIdentityMode string) string {
 	return fmt.Sprintf(`
 resource "multica_workspace_settings" "test" {
   name                         = %q
@@ -38,8 +38,9 @@ resource "multica_workspace_settings" "test" {
   github_auto_link_prs_enabled = false
   co_authored_by_enabled       = false
   pr_merge_status              = "none"
+  agent_git_identity_mode      = %q
 }
-`, testName("workspace"), agentContext, issuePrefix)
+`, testName("workspace"), agentContext, issuePrefix, gitIdentityMode)
 }
 
 // setWorkspaceSettingsDocument replaces the workspace's settings document.
@@ -174,19 +175,20 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{oneSetAgain.Record()}},
 		},
 		{
-			Config:            workspaceSettingsFullConfig("TFACC", agentContext),
+			Config:            workspaceSettingsFullConfig("TFACC", agentContext, "bot"),
 			ConfigStateChecks: []statecheck.StateCheck{allSet.Record(), allSetStored.Record(readWorkspace)},
 		},
 		{
-			Config:           workspaceSettingsFullConfig("TFACC", agentContext),
+			Config:           workspaceSettingsFullConfig("TFACC", agentContext, "bot"),
 			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{allSetAgain.Record()}},
 		},
 		// Every managed key is set: both imports plan no change.
 		{ResourceName: resourceName, ImportState: true, ImportStateVerify: true},
 		{ResourceName: resourceName, ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
-			// The prefix set back restores the original keys.
-			Config:            workspaceSettingsFullConfig(original.IssuePrefix, agentContext),
+			// The prefix set back restores the original keys; the Git
+			// identity mode changes from bot to host.
+			Config:            workspaceSettingsFullConfig(original.IssuePrefix, agentContext, "host"),
 			ConfigStateChecks: []statecheck.StateCheck{restoredStored.Record(readWorkspace)},
 		},
 	}
@@ -201,6 +203,8 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	emptied.Check(t,
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("co_authored_by_enabled"), knownvalue.Bool(true)),
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
+		// An absent key reads as host.
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("agent_git_identity_mode"), knownvalue.StringExact("host")),
 	)
 	assertWorkspaceStored(t, oneSetStored, original.IssuePrefix, client.WorkspaceSettings{
 		"tf_acc_unknown":            seededSettings["tf_acc_unknown"],
@@ -215,9 +219,10 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	)
 	oneSetAgain.Check(t, plancheck.ExpectEmptyPlan())
 	assertWorkspaceStored(t, allSetStored, "TFACC", client.WorkspaceSettings{
-		"tf_acc_unknown":  seededSettings["tf_acc_unknown"],
-		"github_enabled":  json.RawMessage(`false`),
-		"pr_merge_status": json.RawMessage(`"none"`),
+		"tf_acc_unknown":          seededSettings["tf_acc_unknown"],
+		"github_enabled":          json.RawMessage(`false`),
+		"pr_merge_status":         json.RawMessage(`"none"`),
+		"agent_git_identity_mode": json.RawMessage(`"bot"`),
 	})
 	allSet.Check(t,
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("description"), knownvalue.StringExact("")),
@@ -226,7 +231,10 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_pr_sidebar_enabled"), knownvalue.Bool(true)),
 	)
 	allSetAgain.Check(t, plancheck.ExpectEmptyPlan())
-	assertWorkspaceStored(t, restoredStored, original.IssuePrefix, nil)
+	assertWorkspaceStored(t, restoredStored, original.IssuePrefix, client.WorkspaceSettings{
+		"tf_acc_unknown":          seededSettings["tf_acc_unknown"],
+		"agent_git_identity_mode": json.RawMessage(`"host"`),
+	})
 	// Destroy changes nothing, so the workspace keeps the last prefix.
 	if workspace, err := getWorkspace(t.Context()); err != nil {
 		t.Errorf("destroyed: reading the workspace: %v", err)

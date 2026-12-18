@@ -37,6 +37,7 @@ type workspaceModel struct {
 	GitHubAutoLinkPRsEnabled types.Bool   `tfsdk:"github_auto_link_prs_enabled"`
 	CoAuthoredByEnabled      types.Bool   `tfsdk:"co_authored_by_enabled"`
 	PRMergeStatus            types.String `tfsdk:"pr_merge_status"`
+	AgentGitIdentityMode     types.String `tfsdk:"agent_git_identity_mode"`
 }
 
 func (d *workspaceDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -58,6 +59,7 @@ func (d *workspaceDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"github_auto_link_prs_enabled": schema.BoolAttribute{Description: "Whether a pull request is linked to the issues it names.", Computed: true},
 			"co_authored_by_enabled":       schema.BoolAttribute{Description: "Whether agents' commits get a `Co-authored-by` trailer.", Computed: true},
 			"pr_merge_status":              schema.StringAttribute{Description: "Key of the status an issue moves to when every linked pull request is merged, or `none`.", Computed: true},
+			"agent_git_identity_mode":      schema.StringAttribute{Description: "Who agents' Git work is attributed to: `bot` (the agent, through the Multica GitHub App, with an attribution line in every pull request body) or `host` (the daemon host's Git identity). `host` when unset.", Computed: true},
 		},
 	}
 }
@@ -95,5 +97,6 @@ func newWorkspaceModel(workspace *client.Workspace) workspaceModel {
 		GitHubAutoLinkPRsEnabled: types.BoolValue(workspace.Settings.Flag(client.SettingGitHubAutoLinkPRsEnabled)),
 		CoAuthoredByEnabled:      types.BoolValue(workspace.Settings.Flag(client.SettingCoAuthoredByEnabled)),
 		PRMergeStatus:            stringOrNull(workspace.Settings.PRMergeStatus()),
+		AgentGitIdentityMode:     stringOrNull(workspace.Settings.AgentGitIdentityMode()),
 	}
 }
