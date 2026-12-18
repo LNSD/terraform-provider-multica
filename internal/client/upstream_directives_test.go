@@ -21,8 +21,9 @@ import (
 //	//upstream:type <Struct>      on a struct type: its JSON fields are copied
 //	                              from the upstream handler struct <Struct>.
 //	                              May appear more than once.
-//	//upstream:since <release>    on a field of such a struct: the field is
-//	                              only in upstream from <release> on.
+//	//upstream:since <release>    on a field of such a struct: <release> is
+//	                              the upstream release that added the field,
+//	                              kept when it drops out of support.
 //	//upstream:handler <Method>   on a method or type: it calls the upstream
 //	                              handler method <Method>.
 //	//upstream:func <Function>    on any declaration: it relies on the

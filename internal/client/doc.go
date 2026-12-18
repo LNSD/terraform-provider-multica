@@ -23,7 +23,7 @@
 //	//upstream:type AgentResponse     the struct a type's JSON fields come from
 //	//upstream:handler GetAgent       the handler method an endpoint calls
 //	//upstream:func writeError        an upstream function relied on
-//	//upstream:since v0.14.0          on a field: only in releases from v0.14.0
+//	//upstream:since v0.14.0          on a field: added in release v0.14.0
 //
 // The directives are the only record of where things come from. The upstream
 // contract test (upstream_contract_test.go) checks each one against every
