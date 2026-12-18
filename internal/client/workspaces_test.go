@@ -140,3 +140,58 @@ func decodeWorkspaceSettings(t *testing.T, document string) WorkspaceSettings {
 	}
 	return settings
 }
+
+func TestWorkspaceSettingsAgentGitIdentityMode_WithEmptyDocument_ReturnsHost(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{}`)
+
+	//* When
+	got := settings.AgentGitIdentityMode()
+
+	//* Then
+	if got != "host" {
+		t.Errorf("AgentGitIdentityMode() = %q, want %q", got, "host")
+	}
+}
+
+func TestWorkspaceSettingsAgentGitIdentityMode_WithBot_ReturnsBot(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"agent_git_identity_mode":"bot"}`)
+
+	//* When
+	got := settings.AgentGitIdentityMode()
+
+	//* Then
+	if got != "bot" {
+		t.Errorf("AgentGitIdentityMode() = %q, want %q", got, "bot")
+	}
+}
+
+func TestWorkspaceSettingsAgentGitIdentityMode_WithUnknownValue_ReturnsHost(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"agent_git_identity_mode":"Bot"}`)
+
+	//* When
+	got := settings.AgentGitIdentityMode()
+
+	//* Then
+	if got != "host" {
+		t.Errorf("AgentGitIdentityMode() = %q, want %q", got, "host")
+	}
+}
+
+func TestWorkspaceSettingsWithAgentGitIdentityMode_KeepsOtherKeys(t *testing.T) {
+	//* Given
+	settings := decodeWorkspaceSettings(t, `{"other":[1]}`)
+
+	//* When
+	got := settings.WithAgentGitIdentityMode("bot")
+
+	//* Then
+	if string(got["agent_git_identity_mode"]) != `"bot"` || string(got["other"]) != `[1]` {
+		t.Errorf("WithAgentGitIdentityMode() = %v, want bot and other kept", got)
+	}
+	if _, ok := settings["agent_git_identity_mode"]; ok {
+		t.Error("WithAgentGitIdentityMode() changed its receiver")
+	}
+}

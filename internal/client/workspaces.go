@@ -144,6 +144,21 @@ const (
 	// replaced. The server keeps it in step on every settings write; it
 	// only decides pr_merge_status when that key is absent.
 	settingPRAutoCompleteEnabled = "pr_auto_complete_enabled"
+	// SettingAgentGitIdentityMode is "bot" or "host": who agents' commits
+	// and pull requests are attributed to. Servers from v0.15.0 read it;
+	// older ones store it and ignore it.
+	SettingAgentGitIdentityMode = "agent_git_identity_mode"
+)
+
+// Values of agent_git_identity_mode.
+const (
+	// AgentGitIdentityModeBot authors agents' commits as the agent through
+	// the Multica GitHub App, and the daemon asks agents to add an
+	// attribution line to every pull request body.
+	AgentGitIdentityModeBot = "bot"
+	// AgentGitIdentityModeHost leaves Git identity to the host the daemon
+	// runs on. It is the mode of a workspace without the key.
+	AgentGitIdentityModeHost = "host"
 )
 
 // prMergeStatusNone leaves an issue's status alone when its pull requests
@@ -194,6 +209,24 @@ func (s WorkspaceSettings) PRMergeStatus() string {
 		return key
 	}
 	return prMergeStatusNone
+}
+
+// AgentGitIdentityMode returns agent_git_identity_mode as the server reads
+// it: "bot" when the stored value is exactly "bot", otherwise "host".
+// The server checks this function from v0.15.0, past UPSTREAM_VERSION, so it
+// carries no upstream directive.
+func (s WorkspaceSettings) AgentGitIdentityMode() string {
+	var mode string
+	if err := json.Unmarshal(s[SettingAgentGitIdentityMode], &mode); err == nil && mode == AgentGitIdentityModeBot {
+		return AgentGitIdentityModeBot
+	}
+	return AgentGitIdentityModeHost
+}
+
+// WithAgentGitIdentityMode returns a copy of s with agent_git_identity_mode
+// set to mode, "bot" or "host".
+func (s WorkspaceSettings) WithAgentGitIdentityMode(mode string) WorkspaceSettings {
+	return s.with(SettingAgentGitIdentityMode, json.RawMessage(strconv.Quote(mode)))
 }
 
 // WithFlag returns a copy of s with the flag key set to on.

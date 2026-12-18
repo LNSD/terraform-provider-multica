@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -58,6 +60,7 @@ type workspaceSettingsModel struct {
 	GitHubAutoLinkPRsEnabled types.Bool   `tfsdk:"github_auto_link_prs_enabled"`
 	CoAuthoredByEnabled      types.Bool   `tfsdk:"co_authored_by_enabled"`
 	PRMergeStatus            types.String `tfsdk:"pr_merge_status"`
+	AgentGitIdentityMode     types.String `tfsdk:"agent_git_identity_mode"`
 }
 
 // settingFlags pairs each boolean attribute with its settings key. The map
@@ -124,6 +127,16 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
+			},
+			"agent_git_identity_mode": schema.StringAttribute{
+				Description: "Who agents' Git work is attributed to: `bot` or `host`. " +
+					"With `bot`, agents' commits are authored as `<agent> (Multica)` through the Multica GitHub App, and the daemon asks agents to end every pull request body with an `Agent: … · Requested by: … · Issue: <key>` line. " +
+					"With `host`, the Git identity and credentials of the machine the daemon runs on are used. " +
+					"Multica reads a missing value as `host`, but creates new workspaces with `bot`. Read by Multica v0.15.0 and later; older releases store it and ignore it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: keepState,
+				Validators:    []validator.String{stringvalidator.OneOf(client.AgentGitIdentityModeBot, client.AgentGitIdentityModeHost)},
 			},
 		},
 	}
@@ -332,6 +345,10 @@ func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace
 		settings = settings.WithPRMergeStatus(config.PRMergeStatus.ValueString())
 		settingsChanged = true
 	}
+	if isKnown(config.AgentGitIdentityMode) && config.AgentGitIdentityMode.ValueString() != current.Settings.AgentGitIdentityMode() {
+		settings = settings.WithAgentGitIdentityMode(config.AgentGitIdentityMode.ValueString())
+		settingsChanged = true
+	}
 	if settingsChanged {
 		update.Settings = settings
 		changed = true
@@ -353,6 +370,8 @@ func workspaceSettingsToModel(workspace *client.Workspace) workspaceSettingsMode
 		Context:       types.StringValue(stringOrEmpty(workspace.Context)),
 		IssuePrefix:   types.StringValue(workspace.IssuePrefix),
 		PRMergeStatus: types.StringValue(workspace.Settings.PRMergeStatus()),
+
+		AgentGitIdentityMode: types.StringValue(workspace.Settings.AgentGitIdentityMode()),
 	}
 	for key, value := range model.settingFlags() {
 		*value = types.BoolValue(workspace.Settings.Flag(key))
