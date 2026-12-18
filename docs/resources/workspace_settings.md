@@ -31,7 +31,7 @@ resource "multica_workspace_settings" "workspace" {
 
 ### Optional
 
-- `agent_git_identity_mode` (String) Who agents' Git work is attributed to: `bot` or `host`. With `bot`, agents' commits are authored as `<agent> (Multica)` through the Multica GitHub App, and the daemon asks agents to end every pull request body with an `Agent: … · Requested by: … · Issue: <key>` line. With `host`, the Git identity and credentials of the machine the daemon runs on are used. Multica reads a missing value as `host`, but creates new workspaces with `bot`. Multica v0.14 stores it and ignores it.
+- `agent_git_identity_mode` (String) Who agents' Git work is attributed to: `bot` or `host`. With `bot`, agents' commits are authored as `<agent> (Multica)` through the Multica GitHub App, and the daemon asks agents to end every pull request body with an `Agent: … · Requested by: … · Issue: <key>` line. With `host`, the Git identity and credentials of the machine the daemon runs on are used. Multica reads a missing value as `host`, but creates new workspaces with `bot`.
 - `co_authored_by_enabled` (Boolean) Add a `Co-authored-by` trailer to agents' commits. Read by the daemon. Defaults to `true` in Multica.
 - `context` (String) Text every agent in the workspace receives with its instructions, stored as written. Empty clears it.
 - `description` (String) Free-text summary of the workspace. Empty clears it.

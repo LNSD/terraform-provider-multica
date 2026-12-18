@@ -107,8 +107,10 @@ may break the API.
   do the same when CI moves to a new Terraform or OpenTofu version.
 - Traceability to upstream is recorded with `//upstream:` directives in the
   client source (see `internal/client/doc.go`), checked by the contract test,
-  and listed in the generated `internal/client/UPSTREAM.md`. A field that only
-  some supported releases have carries `//upstream:since <release>`, and code
+  and listed in the generated `internal/client/UPSTREAM.md`. A field that some
+  supported release lacked when the client started using it carries
+  `//upstream:since <release>`, naming the release that added it, and keeps it
+  after that release drops out of support. Code
   using it must cope with a server that does not send it.
 
 ## Checks
