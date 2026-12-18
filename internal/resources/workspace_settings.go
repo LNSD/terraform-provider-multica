@@ -132,7 +132,7 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 				Description: "Who agents' Git work is attributed to: `bot` or `host`. " +
 					"With `bot`, agents' commits are authored as `<agent> (Multica)` through the Multica GitHub App, and the daemon asks agents to end every pull request body with an `Agent: … · Requested by: … · Issue: <key>` line. " +
 					"With `host`, the Git identity and credentials of the machine the daemon runs on are used. " +
-					"Multica reads a missing value as `host`, but creates new workspaces with `bot`. Read by Multica v0.15.0 and later; older releases store it and ignore it.",
+					"Multica reads a missing value as `host`, but creates new workspaces with `bot`. Multica v0.14 stores it and ignores it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,

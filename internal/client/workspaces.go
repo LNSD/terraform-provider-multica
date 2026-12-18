@@ -213,8 +213,9 @@ func (s WorkspaceSettings) PRMergeStatus() string {
 
 // AgentGitIdentityMode returns agent_git_identity_mode as the server reads
 // it: "bot" when the stored value is exactly "bot", otherwise "host".
-// The server checks this function from v0.15.0, past UPSTREAM_VERSION, so it
-// carries no upstream directive.
+// It mirrors the server's workspaceAgentGitIdentityMode, which releases
+// before v0.15.0 do not have; a directive cannot be scoped to a release for
+// a function, so it carries none.
 func (s WorkspaceSettings) AgentGitIdentityMode() string {
 	var mode string
 	if err := json.Unmarshal(s[SettingAgentGitIdentityMode], &mode); err == nil && mode == AgentGitIdentityModeBot {
