@@ -199,7 +199,6 @@ the new shape makes true rather than what was reshaped.
 - {{detail}}
 - {{detail}}
                                       ← blank line
-Closes: GAIA-{{n}}                    ← the Multica issue, always (or Link:)
 Signed-off-by: ...                    ← added by `git commit -s`
 ```
 
@@ -367,20 +366,8 @@ with the author whenever the repository and global git identities differ. The `c
 rejects a message without it.
 
 **PR description = commit body.** For a single-commit PR the description is the commit body verbatim
-with the `Signed-off-by:` trailer stripped, and the PR title is the commit title. The Multica issue key
-also goes on the last line of the PR description (`Closes GAIA-N`), never in a PR title.
-
-## Issue Trailer
-
-**REQUIRED: every commit names its Multica issue in a trailer**, the only link from `git log` back to it.
-The keys are the Linux kernel's; the value is the issue key, never a URL:
-
-- `Closes: GAIA-<n>` when this commit finishes the issue (the last, or only, commit for it).
-- `Link: GAIA-<n>` when the commit is one part of the issue and more work follows.
-
-Put it in the trailer block, before `Signed-off-by:`; a title-only commit gets a blank line and the block
-too (`chore(deps): bump ...`, blank line, `Closes: GAIA-21`, `Signed-off-by: ...`). Never put the key in
-the title. The `commit-msg` hook rejects a commit without the trailer (gitlint rule `UC4`).
+with the `Signed-off-by:` trailer stripped, and the PR title is the commit title. No Multica issue key
+(`GAIA-<n>`) goes in a commit message, PR title or PR description.
 
 ## Forbidden: AI Attribution
 
@@ -419,7 +406,6 @@ rejects:
 | `UC1` | AI attribution: trailers, "generated with" lines, session links |
 | `UC2` | a body that is not a one-line summary, optionally followed by 2-5 one-line `- ` bullets, then trailers |
 | `UC3` | a scope outside the [Scope Rules](#scope-rules) table |
-| `UC4` | a commit without a `Closes: GAIA-<n>` or `Link: GAIA-<n>` trailer |
 
 Check a draft before committing it, or a branch before pushing:
 
@@ -457,7 +443,6 @@ them for you.
    - ✅ Title ≤72 characters, with no hand-written PR number
    - ✅ Summary gives the reason; every bullet ends in a consequence, not an edit
    - ✅ Carries no AI attribution
-   - ✅ Has a `Closes:` or `Link:` trailer naming the right issue, with the right key
    - ✅ Has a `Signed-off-by:` matching the commit author
    - ✅ Is true of the actual changes
 
@@ -485,8 +470,7 @@ them for you.
 - Inventing a rationale for a formatter run, or padding a typo fix into three bullets.
 - Mixing a mechanical change into a behavioural one, which forces the message to lie about one of them.
 - Writing `Signed-off-by:` by hand instead of passing `-s`.
-- Writing the PR number or the Multica issue key into the title.
-- Leaving out the `Closes:`/`Link:` issue trailer, or giving it a URL instead of the key.
+- Writing the PR number into the title, or a Multica issue key anywhere.
 - Any AI attribution, in the message, a PR title, a PR body or a comment.
 - Creating a commit the user did not ask for.
 

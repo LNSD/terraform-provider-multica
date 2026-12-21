@@ -27,8 +27,8 @@ behind it.
 
 - **Open a GitHub issue first**, or comment on an existing one to say you are working on it, so two people do
   not solve the same thing. A change nobody asked for may be declined however good it is.
-- **Work is tracked in Multica.** A maintainer copies your issue there and replies with its key
-  (`GAIA-<n>`), which your commit message needs (see [Commits](#commits)).
+- **Work is tracked in Multica.** A maintainer copies your issue there; reference the GitHub issue, never a
+  Multica key, in your pull request.
 
 ## Making the Change
 
@@ -46,14 +46,13 @@ merged, so the message you write is the one the history keeps.
 - **Keep one concern per pull request.** A change that needs two commits is two pull requests: a refactor and
   the feature it unblocks are opened separately, the feature once the refactor has merged.
 - **Mirror the commit in the pull request.** Its title is the commit title, never with a `(#N)` number, and its
-  description ends with the issue key, `Closes GAIA-<n>`.
+  description ends with the GitHub issue it closes, `Closes #<n>`.
 
 ## Commits
 
 The message format is in the "Git" section of [`AGENTS.md`](AGENTS.md) and the `commit` skill it points to;
-`just git-commit-msg-check` checks your commits against it, as CI does. Two parts matter most to a contributor:
+`just git-commit-msg-check` checks your commits against it, as CI does. One part matters most to a contributor:
 
-- **The issue trailer**, `Closes: GAIA-<n>` or `Link: GAIA-<n>`, with the key a maintainer gave you.
 - **Signed off**, with `git commit -s`. The `Signed-off-by:` trailer certifies the Developer Certificate of
   Origin: that you wrote the change, or have the right to submit it, under this project's licences.
 

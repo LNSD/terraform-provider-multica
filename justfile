@@ -212,18 +212,13 @@ git-commit-msg-check RANGE="origin/main..HEAD" *EXTRA_FLAGS:
 # The tag push starts the `release` workflow, which builds and publishes.
 # Write release X.Y.Z's changelog, then make its signed commit and signed tag vX.Y.Z
 [group: 'release']
-release VERSION ISSUE:
+release VERSION:
     #!/usr/bin/env bash
     set -euo pipefail
     version="{{VERSION}}"
-    issue="{{ISSUE}}"
     tag="v$version"
     if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
       >&2 echo "Version must be X.Y.Z, without a leading v: $version"
-      exit 1
-    fi
-    if ! [[ "$issue" =~ ^GAIA-[0-9]+$ ]]; then
-      >&2 echo "Issue must be the Multica issue key of the release, GAIA-<n>: $issue"
       exit 1
     fi
 
@@ -262,7 +257,6 @@ release VERSION ISSUE:
     just changelog-release "$version"
     git commit --gpg-sign --signoff --quiet \
       --message "chore(release): $tag" \
-      --message "Link: $issue" \
       -- CHANGELOG.md
     git tag --sign --message "$tag" "$tag"
 

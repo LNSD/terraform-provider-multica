@@ -5,8 +5,7 @@
 [general]
 contrib = contrib-title-conventional-commits,contrib-body-requires-signed-off-by
 # The repository's own rules: UC1 rejects AI attribution, UC2 a body off the
-# summary-and-bullets template, UC3 a scope outside the list in the commit skill,
-# UC4 a commit without a `Closes: GAIA-<n>` or `Link: GAIA-<n>` trailer.
+# summary-and-bullets template, UC3 a scope outside the list in the commit skill.
 extra-path = .github/gitlint_rules
 # A title-only commit is correct for a mechanical change, and the summary and each bullet
 # are one physical line, never hard-wrapped.
