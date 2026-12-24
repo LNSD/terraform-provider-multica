@@ -76,8 +76,8 @@ func (r *docResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				Required:    true,
 			},
 			"folder_id": schema.StringAttribute{
-				Description: "UUID of the folder the doc is in. Changing it moves the doc; `\"\"` puts it at the top level." +
-					" Left unset, Terraform does not manage it, so a move made in Multica is kept.",
+				Description: "UUID of the folder the doc is in. Changing it moves the doc." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` puts it at the top level.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

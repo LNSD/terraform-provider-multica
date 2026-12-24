@@ -105,22 +105,22 @@ func (r *issueStatusResource) Schema(_ context.Context, _ resource.SchemaRequest
 				},
 			},
 			"description": schema.StringAttribute{
-				Description:   "Free-text summary, at most 256 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Description:   "Free-text summary, at most 256 characters. Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"color": schema.StringAttribute{
-				Description: "Color as lower-case hex. Created as `" + issueStatusDefaultColor + "` when unset. " +
-					"Left unset, Terraform does not manage it afterwards and a change made in Multica is kept.",
+				Description: "Color as lower-case hex. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new status is `" + issueStatusDefaultColor + "`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"icon": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(issueStatusIcons...)},
-				Description: "Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. `\"\"` shows the category's default shape. " +
-					"Left unset, it is created with the default shape, then Terraform does not manage it and a change made in Multica is kept.",
+				Description: "Shape: `dotted`, `circle`, `half`, `three_quarters`, `check`, `slash` or `cross`. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new status has the category's default shape; `\"\"` goes back to it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

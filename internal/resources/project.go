@@ -101,7 +101,7 @@ func (r *projectResource) Metadata(_ context.Context, req resource.MetadataReque
 
 func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A project in the Multica workspace. Destroying the resource deletes the project, with its members, subscribers, saved views and project resources; " +
+		Description: "A project in the Multica workspace. Destroying the resource deletes the project, with its members, subscribers, saved views and project resources; " +
 			"its issues and autopilots are kept and lose their project.\n\n" +
 			"A `private` project is seen only by its members. Multica makes the user of the provider's token a member of a project it creates or makes private, " +
 			"and makes a member lead a member too; the provider never removes either. " +
@@ -129,16 +129,16 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"status": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(projectStatuses...)},
-				Description: "One of `planned`, `in_progress`, `paused`, `completed`, `cancelled`." +
-					" Left unset, Terraform does not manage it, so a status set in Multica is kept; a new project is `planned`.",
+				Description: "Where the project stands: `planned`, `in_progress`, `paused`, `completed` or `cancelled`." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project is `planned`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"priority": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(projectPriorities...)},
-				Description: "One of `urgent`, `high`, `medium`, `low`, `none`." +
-					" Left unset, Terraform does not manage it, so a priority set in Multica is kept; a new project has `none`.",
+				Description: "How urgent the project is: `urgent`, `high`, `medium`, `low` or `none`." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project has `none`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -146,36 +146,36 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"lead_type": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(projectLeadTypeChoices...)},
 				Description: "What `lead_id` names: `member` or `agent`. Set together with `lead_id`." +
-					" Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `\"\"` on both removes it.",
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` on both removes the lead.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"lead_id": schema.StringAttribute{
 				Description: "UUID of the member or agent leading the project. Set together with `lead_type`. For a member, use `data.multica_workspace_member.user_id`." +
-					" Left unset, Terraform does not manage the lead, so a lead set in Multica is kept; `\"\"` on both removes it.",
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` on both removes the lead.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"start_date": schema.StringAttribute{
 				Description: "Start day, as `YYYY-MM-DD`." +
-					" Left unset, Terraform does not manage it, so a date set in Multica is kept; `\"\"` clears it.",
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"due_date": schema.StringAttribute{
 				Description: "Due day, as `YYYY-MM-DD`." +
-					" Left unset, Terraform does not manage it, so a date set in Multica is kept; `\"\"` clears it.",
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"visibility": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(projectVisibilities...)},
-				MarkdownDescription: "Who can see the project: `workspace` (every member) or `private` (its members only). " +
-					"Left unset, the visibility on the server is not managed; a new project is `workspace`. " +
+				Description: "Who can see the project: `workspace` (every member) or `private` (its members only). " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project is `workspace`. " +
 					"Only a workspace owner or admin, or the member who manages the project's access, may change it.",
 				Optional: true,
 				Computed: true,
@@ -184,7 +184,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"member_ids": schema.SetAttribute{
-				MarkdownDescription: "Authoritative. User IDs of the members of a `private` project, as a whole set; use `data.multica_workspace_member.user_id`. Needs `visibility = \"private\"`. " +
+				Description: "Authoritative. User IDs of the members of a `private` project, as a whole set; use `data.multica_workspace_member.user_id`. Needs `visibility = \"private\"`. " +
 					"The user of the provider's token and a member lead are members without being listed, and are only reported here when listed. " +
 					"Left unset, the members on the server are not managed; `[]` removes every member the provider may remove.",
 				ElementType: types.StringType,
@@ -195,15 +195,15 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"workflow_id": schema.StringAttribute{
-				MarkdownDescription: "UUID of the issue workflow the project uses (`multica_issue_workflow.id`); `\"\"` uses the workspace's Default workflow, which cannot be named by its ID. " +
-					"Left unset, Terraform does not manage it, so a workflow chosen in Multica is kept; a new project uses Default. " +
+				Description: "UUID of the issue workflow the project uses (`multica_issue_workflow.id`). " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project uses the workspace's Default workflow; `\"\"` selects it, since it cannot be named by its ID. " +
 					"Switching to a workflow that does not list a status the project's issues are on needs `workflow_status_mapping`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"workflow_status_mapping": schema.MapAttribute{
-				MarkdownDescription: "Where to move the project's issues when `workflow_id` changes to a workflow that does not list a status they are on: that status key to the key of a status the new workflow lists. " +
+				Description: "Where to move the project's issues when `workflow_id` changes to a workflow that does not list a status they are on: that status key to the key of a status the new workflow lists. " +
 					"The plan fails when such a status has no entry, so no issue moves unless named here. " +
 					"Remove the attribute once the switch is applied, so a later switch does not move issues by an old entry.",
 				ElementType: types.StringType,
@@ -211,7 +211,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"lead_agent_id": schema.StringAttribute{
 				Description: "UUID of the Lead Agent, the agent that runs the project's chat. Separate from `lead_type` and `lead_id`, which name the person or agent responsible for the project. " +
-					"Left unset, Terraform does not manage it, so a Lead Agent set in Multica is kept; `\"\"` removes it, which archives the project's chat, cancels its running tasks and turns check-in off. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` removes it, which archives the project's chat, cancels its running tasks and turns check-in off. " +
 					"The first Lead Agent creates the project's chat, owned by the user of the provider's token. " +
 					"After that only this user may change `lead_agent_id`, `checkin_enabled` or `checkin_interval_seconds`, or attach a `chat_turn` autopilot to the project; Multica answers anyone else with a 403. " +
 					"This user must be allowed to use the agent, and on a `private` project the agent's owner must be able to see the project. " +
@@ -234,7 +234,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"checkin_interval_seconds": schema.Int64Attribute{
 				Validators: []validator.Int64{int64validator.OneOf(projectCheckinIntervals...)},
 				Description: "How often the Lead Agent checks on the project, in seconds: `1800`, `3600`, `14400` or `86400`. " +
-					"Left unset, Terraform does not manage it, so an interval set in Multica is kept; a new project has `14400`. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project has `14400`. " +
 					"Only the owner of the project's chat may change it (see `lead_agent_id`). " +
 					"Requires " + multicaV1Requirement + ".",
 				Optional:      true,

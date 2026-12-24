@@ -31,12 +31,12 @@ resource "multica_project_resource" "repo" {
 
 - `project_id` (String) UUID of the project. Changing it replaces the resource.
 - `resource_ref` (String) The resource, as a JSON object; use `jsonencode`. For `github_repo`: `url` (required), and optionally `ref` (a branch, tag or commit) and `default_branch_hint`. For `local_directory`: `daemon_id`, `local_path`, and optionally `label` and `execution_mode` (`in_place` or `worktree`). Write it as Multica stores it, without empty fields or surrounding spaces, or every plan shows a change.
-- `resource_type` (String) `github_repo` or `local_directory`. Changing it replaces the resource.
+- `resource_type` (String) What the resource is: `github_repo` or `local_directory`. Changing it replaces the resource.
 
 ### Optional
 
 - `label` (String) Display name. Left unset, the resource has none.
-- `position` (Number) Order among the project's resources. Left unset, a new resource goes after the others and keeps the position it gets.
+- `position` (Number) Order among the project's resources. Left unset, Terraform does not manage it, so a change made in Multica is kept; a new resource goes after the others.
 
 ### Read-Only
 

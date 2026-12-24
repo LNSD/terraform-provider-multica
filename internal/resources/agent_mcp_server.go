@@ -85,7 +85,7 @@ func (r *agentMCPServerResource) Schema(_ context.Context, _ resource.SchemaRequ
 			},
 			"enabled": schema.BoolAttribute{
 				Description: "Whether the agent gets the server on its runs. A disabled assignment stays in place. " +
-					"Left unset, Terraform does not manage it, so a toggle made in Multica is kept; a new assignment then starts as the server sets it. `true` or `false` sets it.",
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new assignment starts as the server sets it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},

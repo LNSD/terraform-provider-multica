@@ -83,7 +83,7 @@ func (r *quickActionResource) Metadata(_ context.Context, req resource.MetadataR
 
 func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An issue quick action: a saved prompt that a member runs on an issue from the app, which posts the prompt as a comment calling the agent or squad it names. " +
+		Description: "An issue quick action: a saved prompt that a member runs on an issue from the app, which posts the prompt as a comment calling the agent or squad it names. " +
 			"The action belongs to the user of the provider's token. A `public` action needs that user to be a workspace owner or admin, and an assignee every member may invoke " +
 			"(an agent, or a squad's leader, with `invocation_targets = [{ type = \"workspace\" }]`). A workspace holds at most 30 active actions. " +
 			"Destroying the action deletes it for everyone; comments it already posted stay.",
@@ -94,38 +94,38 @@ func (r *quickActionResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				MarkdownDescription: "Short description, at most 200 characters. " +
-					"Left unset, Terraform does not manage it, so a description written in Multica is kept; `\"\"` clears it.",
+				Description: "Short description, at most 200 characters. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"prompt": schema.StringAttribute{
-				MarkdownDescription: "Text posted, as is, in the comment that calls the assignee; at most 4000 characters. " +
+				Description: "Text posted, as is, in the comment that calls the assignee; at most 4000 characters. " +
 					"Multica refuses template variables (`{{...}}`) and mentions of an agent, squad or member; a link to an issue is fine. " +
 					"Multica removes leading and trailing whitespace; a heredoc's final newline shows no change, except once after an import, as an update that changes nothing on the server.",
 				Required: true,
 			},
 			"assignee_type": schema.StringAttribute{
-				MarkdownDescription: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader.",
-				Required:            true,
-				Validators:          []validator.String{stringvalidator.OneOf(quickActionAssigneeTypes...)},
+				Description: "What `assignee_id` names: `agent` or `squad`. A squad runs on its leader.",
+				Required:    true,
+				Validators:  []validator.String{stringvalidator.OneOf(quickActionAssigneeTypes...)},
 			},
 			"assignee_id": schema.StringAttribute{
 				Description: "UUID of the agent or squad the action calls.",
 				Required:    true,
 			},
 			"visibility": schema.StringAttribute{
-				MarkdownDescription: "`public` shows the action to every member; `private` keeps it to the user of the provider's token, and another token reads it as deleted. " +
-					"Left unset, Terraform does not manage it, so a visibility set in Multica is kept; a new action is `public`.",
+				Description: "Who sees the action: `public` (every member) or `private` (the user of the provider's token; another token reads it as deleted). " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new action is `public`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 				Validators:    []validator.String{stringvalidator.OneOf(quickActionVisibilities...)},
 			},
 			"status": schema.StringAttribute{
-				MarkdownDescription: "`active` or `archived`, which hides the action from the issue sidebar and does not count towards the limit of 30. " +
-					"Left unset, Terraform does not manage it, so an action archived in Multica stays archived; a new action is `active`.",
+				Description: "Whether the action is offered on issues: `active` or `archived` (hidden from the issue sidebar and not counted towards the limit of 30). " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new action is `active`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

@@ -110,8 +110,8 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"avatar_url": schema.StringAttribute{
 				Description: "URL of the agent's picture, for example the `url` of a `multica_file`. " +
-					"Left unset, Terraform does not manage the avatar, so the emoji Multica gives a new agent or a picture uploaded in Multica is kept; " +
-					"removing a configured URL leaves the avatar as it is. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new agent gets an emoji from Multica. " +
+					"Removing a configured URL leaves the avatar as it is. " +
 					"Sensitive because a URL to a private upload carries its download signature.",
 				Optional:  true,
 				Sensitive: true,
@@ -130,7 +130,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"model": schema.StringAttribute{
 				Description: "Model ID the runtime uses. Empty means the runtime default." +
-					" Left unset, Terraform does not manage it, so a model picked in Multica is kept; `\"\"` resets it to the runtime default." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` resets it to the runtime default." +
 					" Multica may clear it when `runtime_id` moves to another provider.",
 				Optional:      true,
 				Computed:      true,
@@ -138,7 +138,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"thinking_level": schema.StringAttribute{
 				Description: "Reasoning-effort setting. Empty means the runtime default. Valid values depend on the runtime." +
-					" Left unset, Terraform does not manage it, so a level picked in Multica is kept; `\"\"` resets it to the runtime default.",
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` resets it to the runtime default.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -165,6 +165,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"custom_env_wo": schema.MapAttribute{
 				Description: "The same variables as `custom_env`, but write-only: Terraform sends them and never stores them in state or plan. " +
 					"The provider does not read them back, so a change made outside Terraform is not detected. " +
+					"Left unset and without `custom_env`, the variables on the server are not managed. " +
 					"Needs Terraform 1.11 or OpenTofu 1.11, and `custom_env_wo_version`. Conflicts with `custom_env`.",
 				ElementType: types.StringType,
 				Optional:    true,
@@ -182,7 +183,9 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"mcp_config_wo": schema.StringAttribute{
 				Description: "The same document as `mcp_config`, but write-only: Terraform sends it and never stores it in state or plan. " +
 					"The provider does not read it back, so a change made outside Terraform is not detected. " +
-					"It is sent again only when `mcp_config_wo_version` changes. Needs Terraform 1.11 or OpenTofu 1.11, and `mcp_config_wo_version`. Conflicts with `mcp_config`.",
+					"It is sent again only when `mcp_config_wo_version` changes. " +
+					"Left unset and without `mcp_config`, the configuration on the server is not managed. " +
+					"Needs Terraform 1.11 or OpenTofu 1.11, and `mcp_config_wo_version`. Conflicts with `mcp_config`.",
 				Optional:  true,
 				Sensitive: true,
 				WriteOnly: true,
@@ -192,7 +195,8 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Validators: []validator.String{stringvalidator.OneOf(visibilityPrivate, visibilityWorkspace)},
 				Description: "Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). " +
 					"Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. " +
-					"Setting it replaces any allow-list on the server, and the plan shows that change. Conflicts with `permission_mode` and `invocation_targets`.",
+					"Setting it replaces any allow-list on the server, and the plan shows that change. " +
+					"Left unset, it follows `permission_mode` and `invocation_targets`: with neither of them the permission on the server is not managed. Conflicts with `permission_mode` and `invocation_targets`.",
 				Optional:           true,
 				Computed:           true,
 				DeprecationMessage: "Use permission_mode and invocation_targets instead. visibility cannot express an allow-list of single members or teams.",
@@ -203,7 +207,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"permission_mode": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(permissionModePrivate, permissionModePublicTo)},
 				Description: "Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). " +
-					"When neither this, `invocation_targets` nor `visibility` is set, the provider leaves the agent's permission as the server has it. " +
+					"Left unset, it follows the other permission settings: with no `invocation_targets` or `visibility` the mode on the server is not managed, `invocation_targets` implies `public_to`, and `visibility` sets the mode that matches it. " +
 					"Only the agent's owner may change it; applying a change as anyone else fails.",
 				Optional: true,
 				Computed: true,
@@ -221,7 +225,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"type": schema.StringAttribute{
-							Description: "`workspace` (every workspace member), `member` (one member) or `team` (every member of one team).",
+							Description: "Who the target covers: `workspace` (every workspace member), `member` (one member) or `team` (every member of one team).",
 							Required:    true,
 							Validators:  []validator.String{stringvalidator.OneOf(targetTypeWorkspace, targetTypeMember, targetTypeTeam)},
 						},
@@ -236,7 +240,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"max_concurrent_tasks": schema.Int64Attribute{
-				Description: fmt.Sprintf("How many tasks the agent runs at once, from %d to %d. The server picks a default when unset.", client.MinMaxConcurrentTasks, client.MaxMaxConcurrentTasks),
+				Description: fmt.Sprintf("How many tasks the agent runs at once, from %d to %d. Left unset, Terraform does not manage it, so a change made in Multica is kept; a new agent gets the server's default.", client.MinMaxConcurrentTasks, client.MaxMaxConcurrentTasks),
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{

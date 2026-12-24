@@ -32,8 +32,8 @@ resource "multica_system_wakeup" "child_done" {
 
 ### Optional
 
-- `enabled` (Boolean) Whether the rule wakes anyone. Defaults to `true` in Multica.
-- `instruction` (String) Instruction the woken agent receives, at most 4000 bytes, without surrounding whitespace (`chomp()` a heredoc). Empty gives runs `builtin_instruction`. Unset leaves the instruction Multica holds.
+- `enabled` (Boolean) Whether the rule wakes anyone. Left unset, Terraform does not manage it, so a change made in Multica is kept. Defaults to `true` in Multica.
+- `instruction` (String) Instruction the woken agent receives, at most 4000 bytes, without surrounding whitespace (`chomp()` a heredoc). Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` gives runs `builtin_instruction`.
 
 ### Read-Only
 

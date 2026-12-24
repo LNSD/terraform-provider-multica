@@ -37,12 +37,12 @@ resource "multica_property" "customer" {
 ### Required
 
 - `name` (String) Name, unique in the workspace regardless of case. At most 32 characters. Built-in issue field names such as `status` are reserved.
-- `type` (String) Value type: `text`, `number`, `select`, `multi_select`, `date`, `checkbox`, `url`, `actor`, `multi_actor`, `multi_text`, `multi_url`. Changing it replaces the property, which also needs a new `name`: the archived property keeps the old one.
+- `type` (String) Value type: `text`, `number`, `select`, `multi_select`, `date`, `checkbox`, `url`, `actor`, `multi_actor`, `multi_text` or `multi_url`. Changing it replaces the property, which also needs a new `name`: the archived property keeps the old one.
 
 ### Optional
 
-- `description` (String) Free-text summary, at most 500 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
-- `icon` (String) Icon key from Multica's icon catalog, for example `flag` or `bug`. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
+- `description` (String) Free-text summary, at most 500 characters. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `icon` (String) Icon key from Multica's icon catalog, for example `flag` or `bug`. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
 - `options` (Attributes List) Authoritative. Choices of a `select` or `multi_select` property, at least one; required for those types and not allowed for any other. This is the whole list: an option added in Multica is removed on the next apply. Options are matched by name: an option keeps its `id` while its name stays. Renaming an option removes it and adds a new one, which Multica refuses while an issue uses the old one. (see [below for nested schema](#nestedatt--options))
 
 ### Read-Only

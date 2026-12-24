@@ -98,7 +98,7 @@ func (r *squadMemberResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"role": schema.StringAttribute{
 				Description: "Free text describing the member's part in the squad. " +
-					"Left unset, Terraform does not manage it, so a role written in Multica is kept; a new member then starts with none.",
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new member has none.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -116,7 +116,7 @@ func (r *squadMemberResource) IdentitySchema(_ context.Context, _ resource.Ident
 			},
 			"member_type": identityschema.StringAttribute{
 				RequiredForImport: true,
-				Description:       "`agent` or `member`.",
+				Description:       "What `member_id` names: `agent` or `member`.",
 			},
 			"member_id": identityschema.StringAttribute{
 				RequiredForImport: true,

@@ -64,12 +64,12 @@ func (r *fileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"id": idAttribute("file"),
 			"filename": schema.StringAttribute{
 				Description: "Name the file is uploaded with. Its extension decides the content type; " +
-					"an avatar needs an image extension such as `.png`, `.jpg`, `.gif` or `.webp`.",
+					"an avatar needs an image extension such as `.png`, `.jpg`, `.gif` or `.webp`. Changing it replaces the file.",
 				Required:      true,
 				PlanModifiers: replace,
 			},
 			"content_base64": schema.StringAttribute{
-				Description: "Content of the file, base64-encoded. Read a local file with `filebase64(\"avatar.png\")`.",
+				Description: "Content of the file, base64-encoded. Read a local file with `filebase64(\"avatar.png\")`. Changing it replaces the file, except when an imported file takes its first content.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplaceIf(

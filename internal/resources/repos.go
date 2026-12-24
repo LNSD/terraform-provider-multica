@@ -69,7 +69,7 @@ func (r *reposResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 						},
 						"description": schema.StringAttribute{
 							Description: "Tells agents what the repository is for. " +
-								"Left unset, Terraform does not manage it and a description set in Multica is kept; `\"\"` clears it.",
+								"Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 							Optional: true,
 							Computed: true,
 						},

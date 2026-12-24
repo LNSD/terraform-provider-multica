@@ -111,7 +111,7 @@ func (r *autopilotTriggerResource) Metadata(_ context.Context, req resource.Meta
 //     elsewhere survive unrelated changes.
 func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "What fires an autopilot: a cron schedule, or a webhook that an outside service calls. " +
+		Description: "What fires an autopilot: a cron schedule, or a webhook that an outside service calls. " +
 			"Destroying the resource deletes the trigger; the autopilot's run history is kept.\n\n" +
 			"Not managed, on purpose:\n\n" +
 			"- **Rotating the webhook token.** Rotation is a one-off action, not state, so Terraform cannot express it. " +
@@ -131,32 +131,32 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"kind": schema.StringAttribute{
-				MarkdownDescription: "`schedule` or `webhook`. Changing it replaces the trigger.",
-				Required:            true,
-				Validators:          []validator.String{stringvalidator.OneOf(string(client.AutopilotTriggerSchedule), string(client.AutopilotTriggerWebhook))},
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description:   "What fires the trigger: `schedule` or `webhook`. Changing it replaces the trigger.",
+				Required:      true,
+				Validators:    []validator.String{stringvalidator.OneOf(string(client.AutopilotTriggerSchedule), string(client.AutopilotTriggerWebhook))},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"cron_expression": schema.StringAttribute{
-				MarkdownDescription: "Five-field cron schedule, such as `0 9 * * 1-5`. Required for a `schedule` trigger, not allowed on a `webhook` one.",
-				Optional:            true,
+				Description: "Five-field cron schedule, such as `0 9 * * 1-5`. Required for a `schedule` trigger, not allowed on a `webhook` one.",
+				Optional:    true,
 			},
 			"timezone": schema.StringAttribute{
-				MarkdownDescription: "IANA time zone of the schedule, such as `Europe/Madrid`. Only for a `schedule` trigger." +
-					" Left unset, Terraform does not manage it, so a time zone set in Multica is kept; a new trigger runs in UTC. `\"\"` clears it, back to UTC.",
+				Description: "IANA time zone of the schedule, such as `Europe/Madrid`. Only for a `schedule` trigger." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new trigger runs in UTC; `\"\"` clears it, back to UTC.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"label": schema.StringAttribute{
-				MarkdownDescription: "Display name." +
-					" Left unset, Terraform does not manage it, so a label set in Multica is kept; a new trigger has none. `\"\"` clears it.",
+				Description: "Display name." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new trigger has none; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"provider_name": schema.StringAttribute{
-				MarkdownDescription: "Who calls a `webhook` trigger: `generic` (the default; the URL is the credential) or `github` (signed deliveries, deduplicated by delivery ID). " +
-					"Not allowed on a `schedule` trigger. Changing it replaces the trigger.",
+				Description: "Who calls a `webhook` trigger: `generic` (the URL is the credential) or `github` (signed deliveries, deduplicated by delivery ID). " +
+					"Left unset, a new trigger is `generic` and an existing one keeps its provider. Not allowed on a `schedule` trigger. Changing it replaces the trigger.",
 				Optional: true,
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
@@ -166,7 +166,7 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 				Validators: []validator.String{stringvalidator.OneOf(webhookProviders...)},
 			},
 			"event_filters": schema.ListNestedAttribute{
-				MarkdownDescription: "Events a `webhook` trigger accepts; any event when there are none. " +
+				Description: "Events a `webhook` trigger accepts; any event when there are none. " +
 					"Left unset, the filters on the server are not managed; `[]` removes them. Not allowed on a `schedule` trigger. " +
 					"Payload conditions set outside Terraform are not shown, and are lost when the filters are changed here.",
 				Optional: true,
@@ -174,27 +174,27 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"event": schema.StringAttribute{
-							MarkdownDescription: "Event name, such as GitHub's `pull_request`.",
-							Required:            true,
+							Description: "Event name, such as GitHub's `pull_request`.",
+							Required:    true,
 						},
 						"actions": schema.ListAttribute{
-							MarkdownDescription: "Actions of the event to accept, such as `opened`. Left unset, every action.",
-							ElementType:         types.StringType,
-							Optional:            true,
+							Description: "Actions of the event to accept, such as `opened`. Left unset, every action.",
+							ElementType: types.StringType,
+							Optional:    true,
 						},
 					},
 				},
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 			},
 			"enabled": schema.BoolAttribute{
-				MarkdownDescription: "Whether the trigger fires." +
-					" Left unset, Terraform does not manage it, so a trigger turned off or on in Multica stays so; a new trigger is enabled.",
+				Description: "Whether the trigger fires." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new trigger is enabled.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"signing_secret_wo": schema.StringAttribute{
-				MarkdownDescription: "Write-only HMAC secret a `webhook` trigger checks each delivery's `X-Hub-Signature-256` header against; " +
+				Description: "Write-only HMAC secret a `webhook` trigger checks each delivery's `X-Hub-Signature-256` header against; " +
 					"give the same value to the calling service, such as GitHub's webhook secret. At least 16 characters. " +
 					"Not allowed on a `schedule` trigger. Sent on create and when `signing_secret_wo_version` changes; never stored in state. " +
 					"Removing it leaves the secret on the server. Left unset, the secret on the server is not managed. " +
@@ -205,16 +205,16 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"signing_secret_wo_version": writeOnlyVersionAttribute("signing_secret_wo"),
 			"webhook_path": schema.StringAttribute{
-				MarkdownDescription: "Path a `webhook` trigger listens on, under the server's URL. It holds the trigger's token: anyone who has it can fire the autopilot.",
-				Computed:            true,
-				Sensitive:           true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Description:   "Path a `webhook` trigger listens on, under the server's URL. It holds the trigger's token: anyone who has it can fire the autopilot.",
+				Computed:      true,
+				Sensitive:     true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"webhook_url": schema.StringAttribute{
-				MarkdownDescription: "Full URL of a `webhook` trigger, to give to the calling service. Null when the server has no public URL configured; use `webhook_path` then. It holds the trigger's token.",
-				Computed:            true,
-				Sensitive:           true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Description:   "Full URL of a `webhook` trigger, to give to the calling service. Null when the server has no public URL configured; use `webhook_path` then. It holds the trigger's token.",
+				Computed:      true,
+				Sensitive:     true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}

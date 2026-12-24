@@ -91,7 +91,7 @@ func (r *workspaceMemberResource) Metadata(_ context.Context, req resource.Metad
 
 func (r *workspaceMemberResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A person in the Multica workspace, with their role and, for a guest, the projects they see. " +
+		Description: "A person in the Multica workspace, with their role and, for a guest, the projects they see. " +
 			"The token's user must be an owner or admin.\n\n" +
 			"Creating the resource **invites** the person: Multica emails them an invitation, which they accept in Multica; the provider cannot accept it. " +
 			"`status` is `invited` until they do, then `member`. The invitation expires after 7 days. " +
@@ -106,7 +106,7 @@ func (r *workspaceMemberResource) Schema(_ context.Context, _ resource.SchemaReq
 			"Multica refuses to remove the last owner, and the provider refuses to remove the token's own user.",
 		Attributes: map[string]schema.Attribute{
 			"email": schema.StringAttribute{
-				Description: "Email address of the person, in lower case. Also the import ID. Changing it invites someone else.",
+				Description: "Email address of the person, in lower case. Also the import ID. Changing it replaces the workspace member, which invites someone else.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -114,21 +114,21 @@ func (r *workspaceMemberResource) Schema(_ context.Context, _ resource.SchemaReq
 			},
 			"role": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(workspaceMemberRoles...)},
-				MarkdownDescription: "One of `owner`, `admin`, `member` or `guest`. A guest sees only the projects in `project_ids`. " +
+				Description: "What the person may do in the workspace: `owner`, `admin`, `member` or `guest`. A guest sees only the projects in `project_ids`. " +
 					"`owner` cannot be invited; it can only be given to a member.",
 				Required: true,
 			},
 			"project_ids": schema.SetAttribute{
-				MarkdownDescription: "UUIDs of the projects a guest sees, 1 to 100. Required when `role` is `guest`, not allowed otherwise. " +
+				Description: "UUIDs of the projects a guest sees, 1 to 100. Required when `role` is `guest`, not allowed otherwise. " +
 					"Multica returns only the projects the token's user can see, so every project here must be one the token's user sees too.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},
 			"deletion_protection": deletionProtectionAttribute("workspace member"),
 			"status": schema.StringAttribute{
-				MarkdownDescription: "`invited` while the invitation is pending, `member` once the person accepted it.",
-				Computed:            true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Description:   "`invited` while the invitation is pending, `member` once the person accepted it.",
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"member_id": schema.StringAttribute{
 				Description:   "UUID of the membership, once the person is a member.",
@@ -136,9 +136,9 @@ func (r *workspaceMemberResource) Schema(_ context.Context, _ resource.SchemaReq
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"user_id": schema.StringAttribute{
-				MarkdownDescription: "UUID of the person's user once they are a member: what other objects name a member by, such as `multica_project.lead_id`.",
-				Computed:            true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Description:   "UUID of the person's user once they are a member: what other objects name a member by, such as `multica_project.lead_id`.",
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"invitation_id": schema.StringAttribute{
 				Description:   "UUID of the pending invitation, while the person is invited.",

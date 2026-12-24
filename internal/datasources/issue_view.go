@@ -42,9 +42,9 @@ func (d *issueViewDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 		Attributes: map[string]schema.Attribute{
 			"name":       schema.StringAttribute{Description: "Name of the view.", Required: true},
 			"id":         schema.StringAttribute{Description: "UUID of the view.", Computed: true},
-			"scope_type": schema.StringAttribute{Description: "`workspace`, `project` or `my`.", Computed: true},
+			"scope_type": schema.StringAttribute{Description: "Which issues the view starts from: `workspace`, `project` or `my`.", Computed: true},
 			"scope_id":   schema.StringAttribute{Description: "UUID of the project of a `project` view, null otherwise.", Computed: true},
-			"visibility": schema.StringAttribute{Description: "`workspace` or `private`.", Computed: true},
+			"visibility": schema.StringAttribute{Description: "Who sees the view: `workspace` or `private`.", Computed: true},
 		},
 	}
 }

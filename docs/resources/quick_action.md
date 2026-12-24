@@ -48,9 +48,9 @@ resource "multica_quick_action" "triage" {
 
 ### Optional
 
-- `description` (String) Short description, at most 200 characters. Left unset, Terraform does not manage it, so a description written in Multica is kept; `""` clears it.
-- `status` (String) `active` or `archived`, which hides the action from the issue sidebar and does not count towards the limit of 30. Left unset, Terraform does not manage it, so an action archived in Multica stays archived; a new action is `active`.
-- `visibility` (String) `public` shows the action to every member; `private` keeps it to the user of the provider's token, and another token reads it as deleted. Left unset, Terraform does not manage it, so a visibility set in Multica is kept; a new action is `public`.
+- `description` (String) Short description, at most 200 characters. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `status` (String) Whether the action is offered on issues: `active` or `archived` (hidden from the issue sidebar and not counted towards the limit of 30). Left unset, Terraform does not manage it, so a change made in Multica is kept; a new action is `active`.
+- `visibility` (String) Who sees the action: `public` (every member) or `private` (the user of the provider's token; another token reads it as deleted). Left unset, Terraform does not manage it, so a change made in Multica is kept; a new action is `public`.
 
 ### Read-Only
 

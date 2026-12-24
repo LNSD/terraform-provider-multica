@@ -83,7 +83,7 @@ func (r *issueViewResource) Metadata(_ context.Context, req resource.MetadataReq
 
 func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A saved issue view: a filter over the workspace's issues and the layout it opens in, such as a board per project or a triage list. " +
+		Description: "A saved issue view: a filter over the workspace's issues and the layout it opens in, such as a board per project or a triage list. " +
 			"The view belongs to the user of the provider's token. A `private` view is visible to that user only, so a token of another user reads it as deleted. " +
 			"An edit made in the app to `name` or `query` shows in the next plan as a change back to the configuration; when the view changed after the plan, the apply fails instead of overwriting it. " +
 			"Destroying the view deletes it for everyone who uses it.",
@@ -94,7 +94,7 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Required:    true,
 			},
 			"scope_type": schema.StringAttribute{
-				MarkdownDescription: "Which issues the view starts from: `workspace` (all of them) or `project` (one project's, set `scope_id`). Changing it replaces the view. " +
+				Description: "Which issues the view starts from: `workspace` (all of them) or `project` (one project's, set `scope_id`). Changing it replaces the view. " +
 					"A `my` view shows one person's own issues; create it in the app.",
 				Required:   true,
 				Validators: []validator.String{stringvalidator.OneOf(issueViewScopeTypes...)},
@@ -103,44 +103,44 @@ func (r *issueViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				},
 			},
 			"scope_id": schema.StringAttribute{
-				MarkdownDescription: "UUID of the project, required when `scope_type` is `project` and not allowed otherwise. Changing it replaces the view.",
-				Optional:            true,
+				Description: "UUID of the project, required when `scope_type` is `project` and not allowed otherwise. Changing it replaces the view.",
+				Optional:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"scope_variant": schema.StringAttribute{
-				MarkdownDescription: "Narrows the view to issues assigned to `members` or to `agents`. Unset shows all.",
-				Optional:            true,
-				Validators:          []validator.String{stringvalidator.OneOf(issueViewScopeVariants...)},
+				Description: "Narrows the view to issues assigned to `members` or to `agents`. Left unset, the view shows all.",
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.OneOf(issueViewScopeVariants...)},
 			},
 			"visibility": schema.StringAttribute{
-				MarkdownDescription: "`workspace` shares the view with every member; `private` keeps it to the user of the provider's token. " +
-					"Left unset, Terraform does not manage it, so a visibility set in Multica is kept; a new view is `workspace`.",
+				Description: "Who sees the view: `workspace` (every member) or `private` (the user of the provider's token). " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new view is `workspace`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 				Validators:    []validator.String{stringvalidator.OneOf(issueViewVisibilities...)},
 			},
 			"definition_version": schema.Int64Attribute{
-				MarkdownDescription: "Format `query` and `display` are written in, `1` (the default) on current Multica servers. Changing it replaces the view, since Multica refuses to rewrite a view in another format.",
-				Optional:            true,
-				Computed:            true,
-				Default:             int64default.StaticInt64(1),
+				Description: "Format `query` and `display` are written in, `1` (the default) on current Multica servers. Changing it replaces the view, since Multica refuses to rewrite a view in another format.",
+				Optional:    true,
+				Computed:    true,
+				Default:     int64default.StaticInt64(1),
 				PlanModifiers: []planmodifier.Int64{
 					int64planmodifier.RequiresReplace(),
 				},
 			},
 			"query": schema.StringAttribute{
 				CustomType: jsontypes.NormalizedType{},
-				MarkdownDescription: "The filter, as a JSON object. Use `jsonencode` to write it. Multica stores it as is; the app reads it in the format of `definition_version`. " +
+				Description: "The filter, as a JSON object. Use `jsonencode` to write it. Multica stores it as is; the app reads it in the format of `definition_version`. " +
 					"The easiest way to get one is to build the view in the app and import it.",
 				Required: true,
 			},
 			"display": schema.StringAttribute{
 				CustomType: jsontypes.NormalizedType{},
-				MarkdownDescription: "Layout, grouping and columns the view opens in, as a JSON object. Use `jsonencode` to write it. " +
-					"Left unset, Terraform does not manage it, so a layout saved in Multica is kept; a new view has `{}`, the app's default layout, and `jsonencode({})` resets it.",
+				Description: "Layout, grouping and columns the view opens in, as a JSON object. Use `jsonencode` to write it. " +
+					"Left unset, the layout on the server is not managed; a new view has `{}`, the app's default layout; `jsonencode({})` resets it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

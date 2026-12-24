@@ -31,5 +31,5 @@ Read-Only:
 - `email` (String) Email address of the member.
 - `id` (String) UUID of the membership in the workspace.
 - `name` (String) Display name of the member.
-- `role` (String) `owner`, `admin` or `member`.
+- `role` (String) What the member may do in the workspace: `owner`, `admin` or `member`.
 - `user_id` (String) UUID of the user. Pass it where a member is expected, for example `multica_project.lead_id`.

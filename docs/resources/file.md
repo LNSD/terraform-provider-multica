@@ -34,8 +34,8 @@ resource "multica_agent" "reviewer" {
 
 ### Required
 
-- `content_base64` (String) Content of the file, base64-encoded. Read a local file with `filebase64("avatar.png")`.
-- `filename` (String) Name the file is uploaded with. Its extension decides the content type; an avatar needs an image extension such as `.png`, `.jpg`, `.gif` or `.webp`.
+- `content_base64` (String) Content of the file, base64-encoded. Read a local file with `filebase64("avatar.png")`. Changing it replaces the file, except when an imported file takes its first content.
+- `filename` (String) Name the file is uploaded with. Its extension decides the content type; an avatar needs an image extension such as `.png`, `.jpg`, `.gif` or `.webp`. Changing it replaces the file.
 
 ### Read-Only
 

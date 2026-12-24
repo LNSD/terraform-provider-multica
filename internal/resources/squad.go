@@ -105,7 +105,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"instructions": schema.StringAttribute{
 				Description: "Instructions given to the squad's agents." +
-					" Left unset, Terraform does not manage them, so a change made in Multica is kept; `\"\"` clears them.",
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -113,8 +113,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"handoff_mode": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(squadHandoffModes...)},
 				Description: fmt.Sprintf("How members pass an issue to each other: `leader` (through the leader) or `direct`. "+
-					"A new squad hands off through the leader. "+
-					"Left unset, Terraform does not manage it, so a mode picked in Multica is kept. "+
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new squad hands off through the leader. "+
 					"Requires Multica %s or later.", client.SquadHandoffModeSince.Original()),
 				Optional:      true,
 				Computed:      true,
@@ -128,7 +127,7 @@ func (r *squadResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"avatar_url": schema.StringAttribute{
 				Description: "URL of the squad's picture, for example the `url` of a `multica_file`. " +
-					"Left unset, Terraform does not manage the avatar, so a picture uploaded in Multica is kept; " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; " +
 					"removing a configured URL leaves the avatar as it is. " +
 					"Sensitive because a URL to a private upload carries its download signature.",
 				Optional:  true,
