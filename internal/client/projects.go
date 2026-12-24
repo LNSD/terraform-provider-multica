@@ -10,9 +10,12 @@ import (
 	"github.com/hashicorp/go-version"
 )
 
+// ProjectLeadAgentSince is the release that added a project's Lead Agent and
+// check-in, Workspace.FeatureFlags and AutopilotChatTurn. The server accepts
+// them only while [FeatureMulticaV1] is on.
+var ProjectLeadAgentSince = version.Must(version.NewVersion("v0.17.1"))
+
 // ProjectStatus is where a project stands.
-//
-// Upstream: validProjectStatuses in server/internal/handler/project.go.
 type ProjectStatus string
 
 const (
@@ -29,8 +32,6 @@ const (
 )
 
 // ProjectPriority is a project's priority.
-//
-// Upstream: validProjectPriorities in server/internal/handler/project.go.
 type ProjectPriority string
 
 const (
@@ -57,9 +58,6 @@ const (
 )
 
 // ProjectVisibility says who can see a project.
-//
-// Upstream: VisibilityWorkspace and VisibilityPrivate in
-// server/internal/projectaccess.
 type ProjectVisibility string
 
 const (
@@ -68,11 +66,6 @@ const (
 	// ProjectVisibilityPrivate is seen by its project members only.
 	ProjectVisibilityPrivate ProjectVisibility = "private"
 )
-
-// ProjectLeadAgentSince is the release that added a project's Lead Agent and
-// check-in, Workspace.FeatureFlags and AutopilotChatTurn. The server accepts
-// them only while [FeatureMulticaV1] is on.
-var ProjectLeadAgentSince = version.Must(version.NewVersion("v0.17.1"))
 
 // Project is a project in the workspace, as the server returns it.
 //
@@ -221,6 +214,25 @@ func (r UpdateProjectRequest) MarshalJSON() ([]byte, error) {
 	}{fields: fields(r)})
 }
 
+// SetProjectWorkflowRequest is the body of POST /api/projects/{id}/workflow.
+//
+//upstream:type SetProjectWorkflowRequest
+type SetProjectWorkflowRequest struct {
+	// WorkflowID is the workflow to use; nil switches to the workspace's
+	// Default workflow.
+	WorkflowID *IssueWorkflowID `json:"workflow_id"`
+	// StatusMapping moves the project's issues on each status the new
+	// workflow does not list (key) to one it lists (value).
+	StatusMapping map[string]string `json:"status_mapping,omitempty"`
+}
+
+// projectMemberJSON is one entry of the project member list.
+//
+//upstream:type ProjectMemberResponse
+type projectMemberJSON struct {
+	UserID MemberID `json:"user_id"`
+}
+
 // ProjectsService is the /api/projects endpoints. Reach it as
 // Client.Projects.
 type ProjectsService struct {
@@ -231,8 +243,12 @@ func projectPath(id ProjectID) string {
 	return "/api/projects/" + url.PathEscape(string(id))
 }
 
-func projectMembersPath(id ProjectID) string {
-	return projectPath(id) + "/members"
+func projectMembersPath(projectID ProjectID) string {
+	return projectPath(projectID) + "/members"
+}
+
+func projectMemberPath(projectID ProjectID, id MemberID) string {
+	return projectMembersPath(projectID) + "/" + url.PathEscape(string(id))
 }
 
 // List returns the projects the token's member can see, archived projects
@@ -278,7 +294,7 @@ func (s *ProjectsService) Create(ctx context.Context, request CreateProjectReque
 	return &project, nil
 }
 
-// Update replaces the project with request and returns it.
+// Update changes the fields set in request and returns the project.
 //
 // PUT /api/projects/{id}
 //
@@ -310,12 +326,12 @@ func (s *ProjectsService) Delete(ctx context.Context, id ProjectID) error {
 // GET /api/projects/{id}/members
 //
 //upstream:handler ListProjectMembers
-func (s *ProjectsService) ListMembers(ctx context.Context, id ProjectID) ([]MemberID, error) {
+func (s *ProjectsService) ListMembers(ctx context.Context, projectID ProjectID) ([]MemberID, error) {
 	var response struct {
 		Members []projectMemberJSON `json:"members"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, projectMembersPath(id), nil, &response); err != nil {
-		return nil, fmt.Errorf("list members of project %q: %w", id, err)
+	if err := s.client.do(ctx, http.MethodGet, projectMembersPath(projectID), nil, &response); err != nil {
+		return nil, fmt.Errorf("list members of project %q: %w", projectID, err)
 	}
 	ids := make([]MemberID, len(response.Members))
 	for i, member := range response.Members {
@@ -324,36 +340,17 @@ func (s *ProjectsService) ListMembers(ctx context.Context, id ProjectID) ([]Memb
 	return ids, nil
 }
 
-// projectMemberJSON is one entry of the project member list.
-//
-//upstream:type ProjectMemberResponse
-type projectMemberJSON struct {
-	UserID MemberID `json:"user_id"`
-}
-
 // RemoveMember removes a member from the project. A user who is not a
 // member is a 404 (IsNotFound); the project lead is a 409.
 //
 // DELETE /api/projects/{id}/members/{userId}
 //
 //upstream:handler RemoveProjectMember
-func (s *ProjectsService) RemoveMember(ctx context.Context, id ProjectID, userID MemberID) error {
-	if err := s.client.do(ctx, http.MethodDelete, projectMembersPath(id)+"/"+url.PathEscape(string(userID)), nil, nil); err != nil {
-		return fmt.Errorf("remove member %q from project %q: %w", userID, id, err)
+func (s *ProjectsService) RemoveMember(ctx context.Context, projectID ProjectID, id MemberID) error {
+	if err := s.client.do(ctx, http.MethodDelete, projectMemberPath(projectID, id), nil, nil); err != nil {
+		return fmt.Errorf("remove member %q from project %q: %w", id, projectID, err)
 	}
 	return nil
-}
-
-// SetProjectWorkflowRequest is the body of POST /api/projects/{id}/workflow.
-//
-//upstream:type SetProjectWorkflowRequest
-type SetProjectWorkflowRequest struct {
-	// WorkflowID is the workflow to use; nil switches to the workspace's
-	// Default workflow.
-	WorkflowID *IssueWorkflowID `json:"workflow_id"`
-	// StatusMapping moves the project's issues on each status the new
-	// workflow does not list (key) to one it lists (value).
-	StatusMapping map[string]string `json:"status_mapping,omitempty"`
 }
 
 // SetWorkflow switches the project to another issue workflow and returns

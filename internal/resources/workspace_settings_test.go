@@ -77,7 +77,7 @@ func TestWorkspaceSettingsApply_WithRuleUpdatedMeanwhile_KeepsBothChanges(t *tes
 		_ = json.NewEncoder(w).Encode(client.Workspace{ID: "w", Settings: read})
 	})
 	server.Handle("PUT /api/workspaces/w", func(w http.ResponseWriter, r *http.Request) {
-		var update client.WorkspaceUpdate
+		var update client.UpdateWorkspaceRequest
 		_ = json.NewDecoder(r.Body).Decode(&update)
 		mutex.Lock()
 		defer mutex.Unlock()

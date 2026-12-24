@@ -70,10 +70,11 @@
 //   - client.go: [Client], which only sends requests (authentication headers,
 //     JSON encoding, error mapping). It knows no endpoints.
 //   - errors.go: [APIError] and IsNotFound.
-//   - version.go: the supported-version policy. server_config.go: asking a
-//     server for its version.
+//   - version.go: the supported-version policy.
 //   - One file per API object with a service type holding its endpoints,
 //     for example agents.go ([AgentsService], reached as [Client.Agents]).
+//     Asking the server for its version is one too: server_config.go
+//     ([ServerConfigService]).
 //
 // # Adding a resource
 //

@@ -7,8 +7,6 @@ import (
 )
 
 // PermissionMode says who may invoke an agent.
-//
-// Upstream: the permission_mode values in server/internal/handler/agent_permission.go.
 type PermissionMode string
 
 const (

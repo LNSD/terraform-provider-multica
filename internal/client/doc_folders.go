@@ -58,9 +58,6 @@ func docFolderPath(id DocFolderID) string {
 	return "/api/doc-folders/" + url.PathEscape(string(id))
 }
 
-// docTreePath lists the doc tree, folders included.
-const docTreePath = "/api/docs"
-
 // List returns every folder in the workspace, nested ones included.
 //
 // GET /api/docs
@@ -70,7 +67,7 @@ func (s *DocFoldersService) List(ctx context.Context) ([]DocFolder, error) {
 	var tree struct {
 		Folders []DocFolder `json:"folders"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, docTreePath, nil, &tree); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, "/api/docs", nil, &tree); err != nil {
 		return nil, fmt.Errorf("list doc folders: %w", err)
 	}
 	return tree.Folders, nil
@@ -89,7 +86,7 @@ func (s *DocFoldersService) Get(ctx context.Context, id DocFolderID) (*DocFolder
 	}
 	folder := findInList(folders, func(folder DocFolder) bool { return sameID(folder.ID, id) })
 	if folder == nil {
-		return nil, fmt.Errorf("get doc folder %q: %w", id, notFoundInList(docTreePath, "doc folder not found"))
+		return nil, fmt.Errorf("get doc folder %q: %w", id, notFoundInList("/api/docs", "doc folder not found"))
 	}
 	return folder, nil
 }

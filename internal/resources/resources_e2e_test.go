@@ -94,7 +94,7 @@ func requireLeadAgentSupport(t *testing.T) {
 func serverHasLeadAgent(t *testing.T) bool {
 	t.Helper()
 	multicaClient := requireAcceptanceClient(t)
-	if err := multicaClient.LoadServerVersion(t.Context()); err != nil {
+	if err := multicaClient.ServerConfig.LoadVersion(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	return multicaClient.Supports(client.ProjectLeadAgentSince)

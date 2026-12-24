@@ -1,6 +1,6 @@
 ---
 name: "go-naming"
-description: "Naming: MixedCaps, initialisms kept in one case (ID, URL, HTTP, API), no package-name stutter, short consistent receivers. Load when naming a type, function, variable, receiver or constructor"
+description: "Naming: MixedCaps, initialisms kept in one case (ID, URL, HTTP, API), no package-name stutter, short consistent receivers, client wire types as Create<X>Request, Update<X>Request and <x>JSON. Load when naming a type, function, variable, receiver, constructor or request body"
 type: "core"
 scope: "global"
 ---
@@ -42,12 +42,36 @@ func (c *Client) BaseURL() string
 Do not name a variable or parameter after a predeclared identifier (`len`, `new`, `error`, `string`,
 `copy`) or an imported package (`url`, `path`, `client`): the shadowed name stops working in that scope.
 
+## 6. Wire Types Say Which Way They Go
+
+In `internal/client`, a type copied from the server's JSON is named by its role:
+
+- What the server returns is the bare object: `Widget`. It keeps that name when a request sends it back
+  unchanged as its body.
+- An exported body is `Create<X>Request`, `Update<X>Request` or the method's own verb
+  (`MoveWidgetRequest`). A body that create and update share is `<X>Request`.
+- An unexported type that only gives a body its JSON shape ends in `JSON`: `setWidgetTagsJSON`.
+- An envelope that one method unwraps is an anonymous struct in that method, without a name.
+
+```go
+// ❌ Bad — nothing says that both are request bodies, or which call sends them
+type WidgetUpdate struct{}
+type widgetTags struct{}
+```
+
+```go
+// ✅ Good
+type UpdateWidgetRequest struct{}
+type setWidgetTagsJSON struct{}
+```
+
 ## Checklist
 
 - [ ] No underscores in Go identifiers; initialisms keep one case
 - [ ] No identifier repeats its package name
 - [ ] Receivers are one or two letters and the same across a type's methods
 - [ ] No identifier shadows a builtin or an imported package
+- [ ] A client request body, unless it is a response type sent back, is `Create<X>Request`, `Update<X>Request`, `<Verb><X>Request` or `<X>Request`; an unexported wire type ends in `JSON`
 
 ## References
 

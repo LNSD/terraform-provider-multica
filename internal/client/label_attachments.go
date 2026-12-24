@@ -33,12 +33,20 @@ func SkillLabelOwner(id SkillID) LabelOwner {
 // errZeroLabelOwner is returned for a call carrying a LabelOwner{}.
 var errZeroLabelOwner = errors.New("multica client: label owner must be built with AgentLabelOwner or SkillLabelOwner")
 
-// attachLabel is the body of POST /api/agents/{id}/labels and
+// attachLabelJSON is the body of POST /api/agents/{id}/labels and
 // POST /api/skills/{id}/labels.
 //
 //upstream:type AttachLabelRequest
-type attachLabel struct {
+type attachLabelJSON struct {
 	LabelID LabelID `json:"label_id"`
+}
+
+func labelAttachmentsPath(owner LabelOwner) string {
+	return owner.path + "/labels"
+}
+
+func labelAttachmentPath(owner LabelOwner, id LabelID) string {
+	return labelAttachmentsPath(owner) + "/" + url.PathEscape(string(id))
 }
 
 // ListAttached returns the IDs of the labels attached to owner. An unknown
@@ -56,7 +64,7 @@ func (s *LabelsService) ListAttached(ctx context.Context, owner LabelOwner) ([]L
 	var response struct {
 		Labels []Label `json:"labels"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, owner.path+"/labels", nil, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, labelAttachmentsPath(owner), nil, &response); err != nil {
 		return nil, fmt.Errorf("list labels of %s: %w", owner.description, err)
 	}
 	ids := make([]LabelID, len(response.Labels))
@@ -79,7 +87,7 @@ func (s *LabelsService) Attach(ctx context.Context, owner LabelOwner, id LabelID
 	if owner.path == "" {
 		return fmt.Errorf("attach label %q: %w", id, errZeroLabelOwner)
 	}
-	if err := s.client.do(ctx, http.MethodPost, owner.path+"/labels", attachLabel{LabelID: id}, nil); err != nil {
+	if err := s.client.do(ctx, http.MethodPost, labelAttachmentsPath(owner), attachLabelJSON{LabelID: id}, nil); err != nil {
 		return fmt.Errorf("attach label %q to %s: %w", id, owner.description, err)
 	}
 	return nil
@@ -97,7 +105,7 @@ func (s *LabelsService) Detach(ctx context.Context, owner LabelOwner, id LabelID
 	if owner.path == "" {
 		return fmt.Errorf("detach label %q: %w", id, errZeroLabelOwner)
 	}
-	if err := s.client.do(ctx, http.MethodDelete, owner.path+"/labels/"+url.PathEscape(string(id)), nil, nil); err != nil {
+	if err := s.client.do(ctx, http.MethodDelete, labelAttachmentPath(owner, id), nil, nil); err != nil {
 		return fmt.Errorf("detach label %q from %s: %w", id, owner.description, err)
 	}
 	return nil

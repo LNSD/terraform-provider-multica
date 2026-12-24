@@ -10,12 +10,12 @@ import (
 	"github.com/hashicorp/go-version"
 )
 
+// SquadHandoffModeSince is the release that added Squad.HandoffMode.
+var SquadHandoffModeSince = version.Must(version.NewVersion("v0.13.0"))
+
 // SquadHandoffMode is how the members of a squad pass an issue to each
 // other.
 type SquadHandoffMode string
-
-// SquadHandoffModeSince is the release that added Squad.HandoffMode.
-var SquadHandoffModeSince = version.Must(version.NewVersion("v0.13.0"))
 
 const (
 	// SquadHandoffLeader routes every handoff through the squad leader.
@@ -75,6 +75,18 @@ type SquadMember struct {
 	Role string `json:"role"`
 }
 
+// SquadMemberKey names a member within a squad: what the member is and its
+// ID. A member's role is not part of its identity. It is also the body of
+// DELETE /api/squads/{id}/members.
+//
+//upstream:type SquadMemberResponse
+type SquadMemberKey struct {
+	// MemberType says what MemberID names.
+	MemberType SquadMemberType `json:"member_type"`
+	// MemberID is the UUID of the agent or workspace member.
+	MemberID string `json:"member_id"`
+}
+
 // CreateSquadRequest is the body of POST /api/squads. The upstream handler
 // decodes it into an anonymous struct, so it has no //upstream:type.
 type CreateSquadRequest struct {
@@ -102,18 +114,6 @@ type UpdateSquadRequest struct {
 	AvatarURL *string `json:"avatar_url,omitempty"`
 }
 
-// SquadMemberKey names a member within a squad: what the member is and its
-// ID. A member's role is not part of its identity. It is also the body of
-// DELETE /api/squads/{id}/members.
-//
-//upstream:type SquadMemberResponse
-type SquadMemberKey struct {
-	// MemberType says what MemberID names.
-	MemberType SquadMemberType `json:"member_type"`
-	// MemberID is the UUID of the agent or workspace member.
-	MemberID string `json:"member_id"`
-}
-
 // SquadsService is the /api/squads endpoints. Reach it as Client.Squads.
 type SquadsService struct {
 	client *Client
@@ -121,6 +121,10 @@ type SquadsService struct {
 
 func squadPath(id SquadID) string {
 	return "/api/squads/" + url.PathEscape(string(id))
+}
+
+func squadMembersPath(squadID SquadID) string {
+	return squadPath(squadID) + "/members"
 }
 
 // List returns the workspace's squads, archived squads excluded.
@@ -197,10 +201,10 @@ func (s *SquadsService) Delete(ctx context.Context, id SquadID) error {
 // GET /api/squads/{id}/members
 //
 //upstream:handler ListSquadMembers
-func (s *SquadsService) ListMembers(ctx context.Context, id SquadID) ([]SquadMember, error) {
+func (s *SquadsService) ListMembers(ctx context.Context, squadID SquadID) ([]SquadMember, error) {
 	var members []SquadMember
-	if err := s.client.do(ctx, http.MethodGet, squadPath(id)+"/members", nil, &members); err != nil {
-		return nil, fmt.Errorf("list members of squad %q: %w", id, err)
+	if err := s.client.do(ctx, http.MethodGet, squadMembersPath(squadID), nil, &members); err != nil {
+		return nil, fmt.Errorf("list members of squad %q: %w", squadID, err)
 	}
 	return members, nil
 }
@@ -210,9 +214,9 @@ func (s *SquadsService) ListMembers(ctx context.Context, id SquadID) ([]SquadMem
 // POST /api/squads/{id}/members
 //
 //upstream:handler AddSquadMember
-func (s *SquadsService) AddMember(ctx context.Context, id SquadID, member SquadMember) error {
-	if err := s.client.do(ctx, http.MethodPost, squadPath(id)+"/members", member, nil); err != nil {
-		return fmt.Errorf("add %s %q to squad %q: %w", member.MemberType, member.MemberID, id, err)
+func (s *SquadsService) AddMember(ctx context.Context, squadID SquadID, member SquadMember) error {
+	if err := s.client.do(ctx, http.MethodPost, squadMembersPath(squadID), member, nil); err != nil {
+		return fmt.Errorf("add %s %q to squad %q: %w", member.MemberType, member.MemberID, squadID, err)
 	}
 	return nil
 }
@@ -222,9 +226,9 @@ func (s *SquadsService) AddMember(ctx context.Context, id SquadID, member SquadM
 // DELETE /api/squads/{id}/members
 //
 //upstream:handler RemoveSquadMember
-func (s *SquadsService) RemoveMember(ctx context.Context, id SquadID, member SquadMemberKey) error {
-	if err := s.client.do(ctx, http.MethodDelete, squadPath(id)+"/members", member, nil); err != nil {
-		return fmt.Errorf("remove %s %q from squad %q: %w", member.MemberType, member.MemberID, id, err)
+func (s *SquadsService) RemoveMember(ctx context.Context, squadID SquadID, member SquadMemberKey) error {
+	if err := s.client.do(ctx, http.MethodDelete, squadMembersPath(squadID), member, nil); err != nil {
+		return fmt.Errorf("remove %s %q from squad %q: %w", member.MemberType, member.MemberID, squadID, err)
 	}
 	return nil
 }
@@ -234,9 +238,9 @@ func (s *SquadsService) RemoveMember(ctx context.Context, id SquadID, member Squ
 // PATCH /api/squads/{id}/members/role
 //
 //upstream:handler UpdateSquadMemberRole
-func (s *SquadsService) UpdateMemberRole(ctx context.Context, id SquadID, member SquadMember) error {
-	if err := s.client.do(ctx, http.MethodPatch, squadPath(id)+"/members/role", member, nil); err != nil {
-		return fmt.Errorf("update role of %s %q in squad %q: %w", member.MemberType, member.MemberID, id, err)
+func (s *SquadsService) UpdateMemberRole(ctx context.Context, squadID SquadID, member SquadMember) error {
+	if err := s.client.do(ctx, http.MethodPatch, squadMembersPath(squadID)+"/role", member, nil); err != nil {
+		return fmt.Errorf("update role of %s %q in squad %q: %w", member.MemberType, member.MemberID, squadID, err)
 	}
 	return nil
 }

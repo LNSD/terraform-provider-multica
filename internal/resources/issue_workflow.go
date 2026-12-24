@@ -285,7 +285,7 @@ func (r *issueWorkflowResource) ModifyPlan(ctx context.Context, req resource.Mod
 
 	// The dry run checks the whole planned workflow, so it takes the
 	// planned description, not only a configured one.
-	request, diags := issueWorkflowWriteRequest(ctx, plan, plan.Description)
+	request, diags := issueWorkflowRequest(ctx, plan, plan.Description)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -311,7 +311,7 @@ func (r *issueWorkflowResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	request, diags := issueWorkflowWriteRequest(ctx, plan, config.Description)
+	request, diags := issueWorkflowRequest(ctx, plan, config.Description)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -372,7 +372,7 @@ func (r *issueWorkflowResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	request, diags := issueWorkflowWriteRequest(ctx, plan, config.Description)
+	request, diags := issueWorkflowRequest(ctx, plan, config.Description)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -617,10 +617,10 @@ func arrangeIssueWorkflowKeys(keys []string) []string {
 	return arranged
 }
 
-// issueWorkflowWriteRequest builds the create or update body from model.
+// issueWorkflowRequest builds the create or update body from model.
 // sentDescription is sent only when not null, so an unset description is kept.
-func issueWorkflowWriteRequest(ctx context.Context, model issueWorkflowModel, sentDescription types.String) (client.IssueWorkflowWriteRequest, diag.Diagnostics) {
-	request := client.IssueWorkflowWriteRequest{
+func issueWorkflowRequest(ctx context.Context, model issueWorkflowModel, sentDescription types.String) (client.IssueWorkflowRequest, diag.Diagnostics) {
+	request := client.IssueWorkflowRequest{
 		Name:        model.Name.ValueString(),
 		Description: sentDescription.ValueStringPointer(),
 	}

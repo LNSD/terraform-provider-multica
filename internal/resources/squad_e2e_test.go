@@ -160,7 +160,7 @@ func TestAccSquad_HandoffModeOnMinimumServer_FailsPlan(t *testing.T) {
 	runtimeID := requireAcceptanceEnv(t)
 	if acceptanceRun() {
 		multicaClient := requireAcceptanceClient(t)
-		if err := multicaClient.LoadServerVersion(t.Context()); err != nil {
+		if err := multicaClient.ServerConfig.LoadVersion(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		if multicaClient.Supports(client.SquadHandoffModeSince) {

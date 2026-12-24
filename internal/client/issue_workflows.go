@@ -8,8 +8,6 @@ import (
 )
 
 // IssueWorkflowHandlerType says who receives an issue when it enters a step.
-//
-// Upstream: the Handler* constants in server/internal/issueworkflow.
 type IssueWorkflowHandlerType string
 
 const (
@@ -33,6 +31,7 @@ const (
 //
 //upstream:type IssueWorkflowHandlerPayload
 type IssueWorkflowHandler struct {
+	// Type says who receives the issue, and what ID names.
 	Type IssueWorkflowHandlerType `json:"type"`
 	// ID is the agent, squad or member; "" for the other types.
 	ID string `json:"id,omitempty"`
@@ -44,14 +43,16 @@ type IssueWorkflowHandler struct {
 //upstream:type IssueWorkflowStepPayload
 type IssueWorkflowStep struct {
 	// StatusKey is the key of a status of the workspace catalog.
-	StatusKey string               `json:"status_key"`
-	Handler   IssueWorkflowHandler `json:"handler"`
+	StatusKey string `json:"status_key"`
+	// Handler is who receives an issue that enters the step.
+	Handler IssueWorkflowHandler `json:"handler"`
 	// Instructions are given to the handler's run; always "" for
 	// IssueWorkflowHandlerNone.
 	Instructions string `json:"instructions"`
-	// NextStatusKey and BackStatusKey name other steps of the workflow the
-	// handler moves the issue to, or "".
+	// NextStatusKey names the step the handler moves a finished issue to, or
+	// "".
 	NextStatusKey string `json:"next_status_key,omitempty"`
+	// BackStatusKey names the step the handler sends an issue back to, or "".
 	BackStatusKey string `json:"back_status_key,omitempty"`
 }
 
@@ -61,9 +62,12 @@ type IssueWorkflowStep struct {
 //
 //upstream:type IssueWorkflowResponse
 type IssueWorkflow struct {
-	ID          IssueWorkflowID `json:"id"`
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
+	// ID is the workflow's UUID.
+	ID IssueWorkflowID `json:"id"`
+	// Name is unique in the workspace.
+	Name string `json:"name"`
+	// Description is a free-text summary, "" when unset.
+	Description string `json:"description"`
 	// IsDefault is true for the workspace's Default workflow, which projects
 	// without a workflow use. It cannot be renamed or deleted.
 	IsDefault bool `json:"is_default"`
@@ -71,30 +75,13 @@ type IssueWorkflow struct {
 	Steps []IssueWorkflowStep `json:"steps"`
 }
 
-// IssueWorkflowWriteRequest is the body of POST /api/issue-workflows and
-// PATCH /api/issue-workflows/{id}.
-//
-// Steps replace the workflow's whole list. The server trims every string,
-// adds todo, done and cancelled when missing and puts backlog, todo,
-// blocked, done and cancelled in fixed places.
-//
-//upstream:type IssueWorkflowWriteRequest
-type IssueWorkflowWriteRequest struct {
-	Name string `json:"name"`
-	// Description is left unchanged by an update when nil, and "" on
-	// create.
-	Description *string             `json:"description,omitempty"`
-	Steps       []IssueWorkflowStep `json:"steps"`
-	// StatusMapping moves the issues on each removed status (key) to another
-	// status (value). Only an update of a workflow projects use needs it.
-	StatusMapping map[string]string `json:"status_mapping,omitempty"`
-}
-
 // StatusMappingPlan says which issues a workflow change would move: the
 // statuses issues sit on that the new workflow does not list.
 //
 //upstream:type workflowMappingPlan
 type StatusMappingPlan struct {
+	// Required are the statuses the change needs a mapping for, empty when it
+	// moves no issue.
 	Required []StatusMappingRequirement `json:"required"`
 }
 
@@ -103,8 +90,29 @@ type StatusMappingPlan struct {
 //
 //upstream:type StatusMappingRequirement
 type StatusMappingRequirement struct {
-	StatusKey  string `json:"status_key"`
-	IssueCount int64  `json:"issue_count"`
+	// StatusKey is the key of the removed status.
+	StatusKey string `json:"status_key"`
+	// IssueCount is how many issues are on it.
+	IssueCount int64 `json:"issue_count"`
+}
+
+// IssueWorkflowRequest is the body of POST /api/issue-workflows and
+// PATCH /api/issue-workflows/{id}.
+//
+// Steps replace the workflow's whole list. The server trims every string,
+// adds todo, done and cancelled when missing and puts backlog, todo,
+// blocked, done and cancelled in fixed places.
+//
+//upstream:type IssueWorkflowWriteRequest
+type IssueWorkflowRequest struct {
+	Name string `json:"name"`
+	// Description is left unchanged by an update when nil, and "" on
+	// create.
+	Description *string             `json:"description,omitempty"`
+	Steps       []IssueWorkflowStep `json:"steps"`
+	// StatusMapping moves the issues on each removed status (key) to another
+	// status (value). Only an update of a workflow projects use needs it.
+	StatusMapping map[string]string `json:"status_mapping,omitempty"`
 }
 
 // IssueWorkflowsService is the /api/issue-workflows endpoints. Reach it as
@@ -152,7 +160,7 @@ func (s *IssueWorkflowsService) Get(ctx context.Context, id IssueWorkflowID) (*I
 // POST /api/issue-workflows
 //
 //upstream:handler CreateIssueWorkflow
-func (s *IssueWorkflowsService) Create(ctx context.Context, request IssueWorkflowWriteRequest) (*IssueWorkflow, error) {
+func (s *IssueWorkflowsService) Create(ctx context.Context, request IssueWorkflowRequest) (*IssueWorkflow, error) {
 	var workflow IssueWorkflow
 	if err := s.client.do(ctx, http.MethodPost, "/api/issue-workflows", request, &workflow); err != nil {
 		return nil, fmt.Errorf("create issue workflow %q: %w", request.Name, err)
@@ -160,16 +168,16 @@ func (s *IssueWorkflowsService) Create(ctx context.Context, request IssueWorkflo
 	return &workflow, nil
 }
 
-// Update replaces the workflow's name, description and steps and returns
-// it. When projects use the workflow and issues sit on a status the steps
-// drop, request.StatusMapping must name where they go, or the server answers
-// 409 and changes nothing. PlanUpdate checks the same request without
-// writing.
+// Update replaces the workflow's name and steps, and its description unless
+// nil, and returns it. When projects use the workflow and issues sit on a
+// status the steps drop, request.StatusMapping must name where they go, or
+// the server answers 409 and changes nothing. PlanUpdate checks the same
+// request without writing.
 //
 // PATCH /api/issue-workflows/{id}
 //
 //upstream:handler UpdateIssueWorkflow
-func (s *IssueWorkflowsService) Update(ctx context.Context, id IssueWorkflowID, request IssueWorkflowWriteRequest) (*IssueWorkflow, error) {
+func (s *IssueWorkflowsService) Update(ctx context.Context, id IssueWorkflowID, request IssueWorkflowRequest) (*IssueWorkflow, error) {
 	var workflow IssueWorkflow
 	if err := s.client.do(ctx, http.MethodPatch, issueWorkflowPath(id), request, &workflow); err != nil {
 		return nil, fmt.Errorf("update issue workflow %q: %w", id, err)
@@ -184,12 +192,12 @@ func (s *IssueWorkflowsService) Update(ctx context.Context, id IssueWorkflowID, 
 // PATCH /api/issue-workflows/{id} with dry_run
 //
 //upstream:handler UpdateIssueWorkflow
-func (s *IssueWorkflowsService) PlanUpdate(ctx context.Context, id IssueWorkflowID, request IssueWorkflowWriteRequest) (*StatusMappingPlan, error) {
+func (s *IssueWorkflowsService) PlanUpdate(ctx context.Context, id IssueWorkflowID, request IssueWorkflowRequest) (*StatusMappingPlan, error) {
 	// dry_run is not a field of the request, so Update cannot send it.
 	body := struct {
-		IssueWorkflowWriteRequest
+		IssueWorkflowRequest
 		DryRun bool `json:"dry_run"`
-	}{IssueWorkflowWriteRequest: request, DryRun: true}
+	}{IssueWorkflowRequest: request, DryRun: true}
 	var response struct {
 		Plan StatusMappingPlan `json:"plan"`
 	}

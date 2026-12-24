@@ -1,6 +1,6 @@
 ---
 name: "go-fn-params"
-description: "Function parameters: context.Context first and named ctx, never stored in a struct, a parameter struct past four parameters, no bool flag parameters, pointer receivers for state, _ for unused parameters, first/more for at least one. Load when declaring a function, adding a ctx parameter, or a signature grows"
+description: "Function parameters: context.Context first and named ctx, never stored in a struct, a parameter struct past four parameters, no bool flag parameters, pointer receivers for state, id for the object and <parent>ID for its parent, _ for unused parameters, first/more for at least one. Load when declaring a function, adding a ctx parameter, or a signature grows"
 type: "core"
 scope: "global"
 ---
@@ -39,9 +39,9 @@ it into two functions, or use a named type.
 
 ## 4. Receivers Are Pointers for State, Values for Small Values
 
-A type that holds a client or state takes a pointer receiver; a small immutable value type, such as
-a visibility or a file path, takes a value receiver. One type uses one kind, except `UnmarshalJSON`,
-which needs a pointer to write the value.
+A type that holds a client or state takes a pointer receiver; a small immutable value type, such as a
+visibility or a file path, takes a value receiver, and so does a response type of the client. One type
+uses one kind, except `UnmarshalJSON`, which needs a pointer to write the value.
 
 ## 5. Unused Parameters Are _
 
@@ -63,16 +63,28 @@ compile.
 func SharedVisibility(first TeamID, more ...TeamID) Visibility
 ```
 
+## 7. id Is the Object, a Parent Is Named
+
+In a client method, `id` is the ID of the object the method acts on. The ID of the object that holds it
+is named after its kind and comes first, also when the method acts on the whole collection.
+
+```go
+// ✅ Good — no reader takes the widget's ID for the gadget's
+func (s *WidgetsService) ListGadgets(ctx context.Context, widgetID WidgetID) ([]Gadget, error)
+func (s *WidgetsService) DeleteGadget(ctx context.Context, widgetID WidgetID, id GadgetID) error
+```
+
 ## Checklist
 
 - [ ] Every I/O function takes `ctx context.Context` first and passes it down (passing down: `contextcheck`)
 - [ ] No `context.Background()` below `main`, except in `TestMain`, test-framework callbacks with neither a caller context nor a `*testing.T`, and test-only helpers that set up the context for such a callback; tests pass `t.Context()`; no context stored in a struct (`containedctx`)
 - [ ] No function takes more than four parameters or swappable same-type parameters
 - [ ] No `bool` parameter switches behaviour
-- [ ] Types holding a client or state use pointer receivers, small values use value receivers
+- [ ] Types holding a client or state use pointer receivers, small values and response types use value receivers
 - [ ] One receiver kind per type except `UnmarshalJSON` (`recvcheck`)
 - [ ] An unused parameter is `_`
 - [ ] "At least one" is `first T, more ...T`
+- [ ] `id` is the object a client method acts on; its parent is `<parent>ID` and comes first
 
 ## References
 
