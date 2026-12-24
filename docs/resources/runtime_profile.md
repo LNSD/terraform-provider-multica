@@ -33,14 +33,14 @@ resource "multica_runtime_profile" "claude_sandboxed" {
 ### Required
 
 - `command_name` (String) Executable the daemon resolves on the machine's PATH, a single token. Put arguments in `fixed_args`.
-- `daemon_id` (String) ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Multica cannot move a profile to another machine, so changing it replaces the profile, with the effects of destroying it.
+- `daemon_id` (String) ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Changing it replaces the profile, with the effects of destroying it, since Multica cannot move a profile to another machine.
 - `display_name` (String) Name, unique in the workspace.
 - `runtime_type` (String) Compatibility target the runtime speaks, one of the agent backends the server supports, for example `claude` or `codex`. Changing it replaces the profile, with the effects of destroying it.
 
 ### Optional
 
-- `description` (String) Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
-- `enabled` (Boolean) Whether the daemon registers the runtime. Left unset, Terraform does not manage it, so a change made in Multica is kept; `true` or `false` sets it.
+- `description` (String) Free-text summary. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
+- `enabled` (Boolean) Whether the daemon registers the runtime. Left unset, Terraform does not manage it, so a change made in Multica is kept.
 - `fixed_args` (List of String) Arguments every agent on the runtime inherits. Each must be non-empty, and Multica refuses ones that look like credentials. Left unset, the arguments on the server are not managed; `[]` removes every argument.
 
 ### Read-Only

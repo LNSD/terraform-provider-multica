@@ -76,7 +76,7 @@ func agentSettingsAttributes() map[string]schema.Attribute {
 		},
 		"service_tier": schema.StringAttribute{
 			Description: "Service tier the runtime requests from its model provider, an ID from the Codex catalog. " +
-				"Left unset, the tier on the server is not managed; `\"\"` resets it to the default.",
+				"Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` resets it to the default.",
 			Optional:      true,
 			Computed:      true,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -84,7 +84,7 @@ func agentSettingsAttributes() map[string]schema.Attribute {
 		"tool_details_visibility": schema.StringAttribute{
 			Validators: []validator.String{stringvalidator.OneOf(string(client.ToolDetailsEveryone), string(client.ToolDetailsRestricted))},
 			Description: fmt.Sprintf("Who may read the inputs and outputs of the agent's tool calls: `%s` or `%s`. "+
-				"Left unset, the setting on the server is not managed. Only a person may change it, so applying it with an agent's task token fails. "+
+				"Left unset, Terraform does not manage it, so a change made in Multica is kept. Only a person may change it, so applying it with an agent's task token fails. "+
 				"Requires Multica %s or later.", client.ToolDetailsEveryone, client.ToolDetailsRestricted, client.ToolDetailsVisibilitySince.Original()),
 			Optional:      true,
 			Computed:      true,

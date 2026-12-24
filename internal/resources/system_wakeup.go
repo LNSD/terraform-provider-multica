@@ -80,14 +80,14 @@ func (r *systemWakeupResource) Schema(_ context.Context, _ resource.SchemaReques
 				Validators:    []validator.String{stringvalidator.OneOf(client.SystemWakeupRuleChildDone)},
 			},
 			"enabled": schema.BoolAttribute{
-				Description:   "Whether the rule wakes anyone. Defaults to `true` in Multica.",
+				Description:   "Whether the rule wakes anyone. Left unset, Terraform does not manage it, so a change made in Multica is kept. Defaults to `true` in Multica.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"instruction": schema.StringAttribute{
 				Description: fmt.Sprintf("Instruction the woken agent receives, at most %d bytes, without surrounding whitespace (`chomp()` a heredoc). ", client.MaxSystemWakeupInstruction) +
-					"Empty gives runs `builtin_instruction`. Unset leaves the instruction Multica holds.",
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` gives runs `builtin_instruction`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

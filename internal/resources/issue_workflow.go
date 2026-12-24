@@ -126,7 +126,7 @@ func (r *issueWorkflowResource) Metadata(_ context.Context, req resource.Metadat
 
 func (r *issueWorkflowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An issue workflow in the Multica workspace: the statuses a project's board uses, in order, and per status who an issue entering it is handed to. " +
+		Description: "An issue workflow in the Multica workspace: the statuses a project's board uses, in order, and per status who an issue entering it is handed to. " +
 			"When an issue enters a status, Multica assigns it to that step's handler and starts the handler's run with the step's instructions, " +
 			"and refuses any status the workflow does not list. A project picks its workflow with `multica_project.workflow_id`.\n\n" +
 			"The workspace's Default workflow cannot be managed or imported; read it with the `multica_issue_workflow` data source.\n\n" +
@@ -138,13 +138,13 @@ func (r *issueWorkflowResource) Schema(_ context.Context, _ resource.SchemaReque
 				Required:    true,
 			},
 			"description": schema.StringAttribute{
-				Description:   "Free-text summary, at most 256 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Description:   "Free-text summary, at most 256 characters. Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"steps": schema.ListNestedAttribute{
-				MarkdownDescription: "The workflow's statuses in board order, as a whole list; at most 50. " +
+				Description: "The workflow's statuses in board order, as a whole list; at most 50. " +
 					"Write the list exactly as Multica stores it: `todo`, `done` and `cancelled` must be listed, and the built-in statuses take fixed places, " +
 					"`backlog` (optional) and `todo` first, then the workflow's own statuses, then `blocked` (optional), `done` and `cancelled`. " +
 					"A list Multica would rewrite fails the plan. " +
@@ -157,13 +157,13 @@ func (r *issueWorkflowResource) Schema(_ context.Context, _ resource.SchemaReque
 							Required:    true,
 						},
 						"handler": schema.SingleNestedAttribute{
-							MarkdownDescription: "Who an issue entering the status is assigned to. Left unset, nobody: the issue keeps its assignee. " +
+							Description: "Who an issue entering the status is assigned to. Left unset, nobody: the issue keeps its assignee. " +
 								"`backlog`, `done` and `cancelled` take no handler.",
 							Optional: true,
 							Attributes: map[string]schema.Attribute{
 								"type": schema.StringAttribute{
 									Validators:  []validator.String{stringvalidator.OneOf(issueWorkflowHandlerTypes...)},
-									Description: "One of `agent`, `squad`, `member` or `project_lead` (the lead of the issue's project).",
+									Description: "Who the handler is: `agent`, `squad`, `member` or `project_lead` (the lead of the issue's project).",
 									Required:    true,
 								},
 								"id": schema.StringAttribute{
@@ -188,7 +188,7 @@ func (r *issueWorkflowResource) Schema(_ context.Context, _ resource.SchemaReque
 				},
 			},
 			"status_mapping": schema.MapAttribute{
-				MarkdownDescription: "Where to move issues when a change to `steps` leaves out a status they are on: the left-out status key to the key of a status the new `steps` list. " +
+				Description: "Where to move issues when a change to `steps` leaves out a status they are on: the left-out status key to the key of a status the new `steps` list. " +
 					"The plan fails when a left-out status that issues of a project using the workflow are on has no entry, so no issue moves unless named here. " +
 					"Multica only reads entries for the statuses that need one. Remove the attribute once the change is applied, so a later change does not move issues by an old entry.",
 				ElementType: types.StringType,

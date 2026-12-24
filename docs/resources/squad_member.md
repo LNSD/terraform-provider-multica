@@ -35,7 +35,7 @@ resource "multica_squad_member" "reviewer" {
 
 ### Optional
 
-- `role` (String) Free text describing the member's part in the squad. Left unset, Terraform does not manage it, so a role written in Multica is kept; a new member then starts with none.
+- `role` (String) Free text describing the member's part in the squad. Left unset, Terraform does not manage it, so a change made in Multica is kept; a new member has none.
 
 ## Import
 
@@ -60,7 +60,7 @@ import {
 #### Required
 
 - `member_id` (String) The UUID of the agent or workspace member.
-- `member_type` (String) `agent` or `member`.
+- `member_type` (String) What `member_id` names: `agent` or `member`.
 - `squad_id` (String) The UUID of the squad.
 
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:

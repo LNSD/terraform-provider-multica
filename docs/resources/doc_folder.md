@@ -32,7 +32,7 @@ resource "multica_doc_folder" "onboarding" {
 
 ### Optional
 
-- `parent_id` (String) UUID of the folder this one is in. Changing it moves the folder; `""` puts it at the top level. Left unset, Terraform does not manage it, so a move made in Multica is kept.
+- `parent_id` (String) UUID of the folder this one is in. Changing it moves the folder. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` puts it at the top level.
 
 ### Read-Only
 

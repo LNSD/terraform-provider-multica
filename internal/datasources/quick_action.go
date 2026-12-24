@@ -43,10 +43,10 @@ func (d *quickActionDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 		Attributes: map[string]schema.Attribute{
 			"name":          schema.StringAttribute{Description: "Name of the action.", Required: true},
 			"id":            schema.StringAttribute{Description: "UUID of the action.", Computed: true},
-			"assignee_type": schema.StringAttribute{Description: "`agent` or `squad`, or null for an action with no assignee.", Computed: true},
+			"assignee_type": schema.StringAttribute{Description: "What `assignee_id` names: `agent` or `squad`. Null for an action with no assignee.", Computed: true},
 			"assignee_id":   schema.StringAttribute{Description: "UUID of the agent or squad the action calls, or null for none.", Computed: true},
-			"visibility":    schema.StringAttribute{Description: "`public` or `private`.", Computed: true},
-			"status":        schema.StringAttribute{Description: "`active` or `archived`.", Computed: true},
+			"visibility":    schema.StringAttribute{Description: "Who sees the action: `public` or `private`.", Computed: true},
+			"status":        schema.StringAttribute{Description: "Whether the action is offered on issues: `active` or `archived`.", Computed: true},
 		},
 	}
 }

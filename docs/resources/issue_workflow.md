@@ -73,7 +73,7 @@ resource "multica_project" "provider" {
 
 ### Optional
 
-- `description` (String) Free-text summary, at most 256 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
+- `description` (String) Free-text summary, at most 256 characters. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
 - `status_mapping` (Map of String) Where to move issues when a change to `steps` leaves out a status they are on: the left-out status key to the key of a status the new `steps` list. The plan fails when a left-out status that issues of a project using the workflow are on has no entry, so no issue moves unless named here. Multica only reads entries for the statuses that need one. Remove the attribute once the change is applied, so a later change does not move issues by an old entry.
 
 ### Read-Only
@@ -99,7 +99,7 @@ Optional:
 
 Required:
 
-- `type` (String) One of `agent`, `squad`, `member` or `project_lead` (the lead of the issue's project).
+- `type` (String) Who the handler is: `agent`, `squad`, `member` or `project_lead` (the lead of the issue's project).
 
 Optional:
 

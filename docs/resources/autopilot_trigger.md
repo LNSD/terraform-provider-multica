@@ -78,20 +78,20 @@ resource "github_repository_webhook" "pushes" {
 ### Required
 
 - `autopilot_id` (String) UUID of the autopilot the trigger fires. Changing it replaces the trigger.
-- `kind` (String) `schedule` or `webhook`. Changing it replaces the trigger.
+- `kind` (String) What fires the trigger: `schedule` or `webhook`. Changing it replaces the trigger.
 
 ### Optional
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `cron_expression` (String) Five-field cron schedule, such as `0 9 * * 1-5`. Required for a `schedule` trigger, not allowed on a `webhook` one.
-- `enabled` (Boolean) Whether the trigger fires. Left unset, Terraform does not manage it, so a trigger turned off or on in Multica stays so; a new trigger is enabled.
+- `enabled` (Boolean) Whether the trigger fires. Left unset, Terraform does not manage it, so a change made in Multica is kept; a new trigger is enabled.
 - `event_filters` (Attributes List) Events a `webhook` trigger accepts; any event when there are none. Left unset, the filters on the server are not managed; `[]` removes them. Not allowed on a `schedule` trigger. Payload conditions set outside Terraform are not shown, and are lost when the filters are changed here. (see [below for nested schema](#nestedatt--event_filters))
-- `label` (String) Display name. Left unset, Terraform does not manage it, so a label set in Multica is kept; a new trigger has none. `""` clears it.
-- `provider_name` (String) Who calls a `webhook` trigger: `generic` (the default; the URL is the credential) or `github` (signed deliveries, deduplicated by delivery ID). Not allowed on a `schedule` trigger. Changing it replaces the trigger.
+- `label` (String) Display name. Left unset, Terraform does not manage it, so a change made in Multica is kept; a new trigger has none; `""` clears it.
+- `provider_name` (String) Who calls a `webhook` trigger: `generic` (the URL is the credential) or `github` (signed deliveries, deduplicated by delivery ID). Left unset, a new trigger is `generic` and an existing one keeps its provider. Not allowed on a `schedule` trigger. Changing it replaces the trigger.
 - `signing_secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only HMAC secret a `webhook` trigger checks each delivery's `X-Hub-Signature-256` header against; give the same value to the calling service, such as GitHub's webhook secret. At least 16 characters. Not allowed on a `schedule` trigger. Sent on create and when `signing_secret_wo_version` changes; never stored in state. Removing it leaves the secret on the server. Left unset, the secret on the server is not managed. Needs Terraform 1.11 or OpenTofu 1.11, and `signing_secret_wo_version`.
 - `signing_secret_wo_version` (Number) Version of `signing_secret_wo`. Terraform never stores the write-only value, so it cannot see when it changes: change this number to send the value again. Required with `signing_secret_wo`.
-- `timezone` (String) IANA time zone of the schedule, such as `Europe/Madrid`. Only for a `schedule` trigger. Left unset, Terraform does not manage it, so a time zone set in Multica is kept; a new trigger runs in UTC. `""` clears it, back to UTC.
+- `timezone` (String) IANA time zone of the schedule, such as `Europe/Madrid`. Only for a `schedule` trigger. Left unset, Terraform does not manage it, so a change made in Multica is kept; a new trigger runs in UTC; `""` clears it, back to UTC.
 
 ### Read-Only
 

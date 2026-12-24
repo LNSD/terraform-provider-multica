@@ -35,8 +35,8 @@ func (c *Client) GetAgent(ctx context.Context, id string) (*Agent, error)
 
 ## 3. Schema Descriptions Are User Documentation
 
-Every schema attribute, resource and data source sets `Description`. tfplugindocs renders it into the
-Registry docs, so it is written for a Terraform user: what the value means, its default, and its environment
+Every schema attribute, resource and data source sets `Description`, never `MarkdownDescription`:
+tfplugindocs renders the Markdown in either. It goes into the Registry docs, so it is written for a Terraform user: what the value means, its default, and its environment
 fallback if any.
 
 ## 4. TODOs Name What Is Missing

@@ -82,7 +82,12 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 	keepState := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	keepBool := []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}
 	flag := func(description string) schema.BoolAttribute {
-		return schema.BoolAttribute{Description: description, Optional: true, Computed: true, PlanModifiers: keepBool}
+		return schema.BoolAttribute{
+			Description:   description + " Left unset, Terraform does not manage it, so a change made in Multica is kept. Defaults to `true` in Multica.",
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: keepBool,
+		}
 	}
 	resp.Schema = schema.Schema{
 		Description: "The name, description, agent context, issue prefix and GitHub and pull-request switches of the Multica workspace. Declare it once per workspace. " +
@@ -93,37 +98,38 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 		Attributes: map[string]schema.Attribute{
 			"id": idAttribute("workspace"),
 			"name": schema.StringAttribute{
-				Description:   "Display name of the workspace. Must not be empty or start or end with whitespace.",
+				Description:   "Display name of the workspace. Must not be empty or start or end with whitespace. Left unset, Terraform does not manage it, so a change made in Multica is kept.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
 			},
 			"description": schema.StringAttribute{
-				Description:   "Free-text summary of the workspace. Empty clears it.",
+				Description:   "Free-text summary of the workspace. Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
 			},
 			"context": schema.StringAttribute{
-				Description:   "Text every agent in the workspace receives with its instructions, stored as written. Empty clears it.",
+				Description:   "Text every agent in the workspace receives with its instructions, stored as written. Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
 			},
 			"issue_prefix": schema.StringAttribute{
 				Description: "Prefix of every issue key, as `GAIA` in `GAIA-5`: 1 to 10 uppercase letters or digits. " +
-					"Multica builds keys from the prefix when it reads them, so a change renames every issue at once and keeps its number: the old keys stop resolving, and a branch or pull request naming the old prefix no longer links to its issue. Setting the old prefix back restores them.",
+					"Multica builds keys from the prefix when it reads them, so a change renames every issue at once and keeps its number: the old keys stop resolving, and a branch or pull request naming the old prefix no longer links to its issue. Setting the old prefix back restores them. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
 			},
-			"github_enabled":               flag("GitHub master switch. When `false`, the other GitHub switches have no effect, but they keep the values shown here. Defaults to `true` in Multica."),
-			"github_pr_sidebar_enabled":    flag("Show the pull requests linked to an issue. Defaults to `true` in Multica."),
-			"github_auto_link_prs_enabled": flag("Link a pull request to the issues it names. Defaults to `true` in Multica."),
-			"co_authored_by_enabled":       flag("Add a `Co-authored-by` trailer to agents' commits. Read by the daemon. Defaults to `true` in Multica."),
+			"github_enabled":               flag("GitHub master switch. When `false`, the other GitHub switches have no effect, but they keep the values shown here."),
+			"github_pr_sidebar_enabled":    flag("Show the pull requests linked to an issue."),
+			"github_auto_link_prs_enabled": flag("Link a pull request to the issues it names."),
+			"co_authored_by_enabled":       flag("Add a `Co-authored-by` trailer to agents' commits. Read by the daemon."),
 			"pr_merge_status": schema.StringAttribute{
 				Description: "Key of the status an issue moves to when every pull request linked to it is merged, or `none` to leave the status alone. " +
-					"Lowercase, without surrounding whitespace. Multica does not check the key on write; one that names no status acts as `none`. Defaults to `done` in Multica.",
+					"Lowercase, without surrounding whitespace. Multica does not check the key on write; one that names no status acts as `none`. Left unset, Terraform does not manage it, so a change made in Multica is kept. Defaults to `done` in Multica.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
@@ -132,7 +138,8 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 				Description: "Who agents' Git work is attributed to: `bot` or `host`. " +
 					"With `bot`, agents' commits are authored as `<agent> (Multica)` through the Multica GitHub App, and the daemon asks agents to end every pull request body with an `Agent: … · Requested by: … · Issue: <key>` line. " +
 					"With `host`, the Git identity and credentials of the machine the daemon runs on are used. " +
-					"Multica reads a missing value as `host`, but creates new workspaces with `bot`.",
+					"Multica reads a missing value as `host`, but creates new workspaces with `bot`. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,

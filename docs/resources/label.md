@@ -36,7 +36,7 @@ resource "multica_label" "reviewer" {
 
 ### Optional
 
-- `description` (String) Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `""` clears it.
+- `description` (String) Free-text summary. Left unset, Terraform does not manage it, so a change made in Multica is kept; `""` clears it.
 - `resource_type` (String) What the label can be attached to: `issue`, `agent` or `skill`. Defaults to `issue`. Changing it replaces the label, which removes it from everything it was attached to.
 
 ### Read-Only

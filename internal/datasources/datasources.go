@@ -68,7 +68,7 @@ func memberAttributes() map[string]schema.Attribute {
 		"user_id": schema.StringAttribute{Description: "UUID of the user. Pass it where a member is expected, for example `multica_project.lead_id`.", Computed: true},
 		"email":   schema.StringAttribute{Description: "Email address of the member.", Computed: true},
 		"name":    schema.StringAttribute{Description: "Display name of the member.", Computed: true},
-		"role":    schema.StringAttribute{Description: "`owner`, `admin` or `member`.", Computed: true},
+		"role":    schema.StringAttribute{Description: "What the member may do in the workspace: `owner`, `admin` or `member`.", Computed: true},
 	}
 }
 
@@ -80,10 +80,10 @@ func runtimeAttributes() map[string]schema.Attribute {
 		"id":               schema.StringAttribute{Description: "UUID of the runtime. Pass it to `multica_agent.runtime_id`.", Computed: true},
 		"name":             schema.StringAttribute{Description: "Name of the runtime as Multica shows it.", Computed: true},
 		"runtime_provider": schema.StringAttribute{Description: "Agent CLI behind the runtime, for example `claude` or `codex`.", Computed: true},
-		"runtime_mode":     schema.StringAttribute{Description: "`local` or `cloud`.", Computed: true},
-		"status":           schema.StringAttribute{Description: "`online` or `offline`, when the data source was read.", Computed: true},
+		"runtime_mode":     schema.StringAttribute{Description: "Where the runtime runs: `local` or `cloud`.", Computed: true},
+		"status":           schema.StringAttribute{Description: "Whether the runtime is reachable: `online` or `offline`, when the data source was read.", Computed: true},
 		"owner_id":         schema.StringAttribute{Description: "UUID of the member who owns the runtime. Null when the runtime has no owner.", Computed: true},
-		"visibility":       schema.StringAttribute{Description: "`private` (owner and members it is shared with) or `public` (every workspace member).", Computed: true},
+		"visibility":       schema.StringAttribute{Description: "Who may use the runtime: `private` (owner and members it is shared with) or `public` (every workspace member).", Computed: true},
 		"daemon_id":        schema.StringAttribute{Description: "ID of the machine whose daemon registered the runtime. Pass it to `multica_runtime_profile.daemon_id`. Null for a cloud runtime.", Computed: true},
 	}
 }

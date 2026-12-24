@@ -33,5 +33,5 @@ output "triage_view_id" {
 
 - `id` (String) UUID of the view.
 - `scope_id` (String) UUID of the project of a `project` view, null otherwise.
-- `scope_type` (String) `workspace`, `project` or `my`.
-- `visibility` (String) `workspace` or `private`.
+- `scope_type` (String) Which issues the view starts from: `workspace`, `project` or `my`.
+- `visibility` (String) Who sees the view: `workspace` or `private`.

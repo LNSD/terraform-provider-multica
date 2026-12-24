@@ -79,14 +79,14 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Required:    true,
 			},
 			"daemon_id": schema.StringAttribute{
-				Description: "ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Multica cannot move a profile to another machine, so changing it replaces the profile, with the effects of destroying it.",
+				Description: "ID of the machine the profile is bound to, for example `data.multica_runtime.example.daemon_id`. The machine must have registered a local runtime. Changing it replaces the profile, with the effects of destroying it, since Multica cannot move a profile to another machine.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"description": schema.StringAttribute{
-				Description:   "Free-text summary. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Description:   "Free-text summary. Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -103,7 +103,7 @@ func (r *runtimeProfileResource) Schema(_ context.Context, _ resource.SchemaRequ
 			},
 			"enabled": schema.BoolAttribute{
 				Description: "Whether the daemon registers the runtime. " +
-					"Left unset, Terraform does not manage it, so a change made in Multica is kept; `true` or `false` sets it.",
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},

@@ -1,13 +1,13 @@
 ---
 name: "tf-attrs"
-description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection or a scalar attribute unset means, one owner per relationship, JSON documents the provider only partly models (workspace settings), and data sources reading a missing value as null. Load when adding an optional attribute, a collection attribute, a resource for a relationship, or an attribute backed by part of a JSON document"
+description: "Modelling Multica endpoints that replace a whole collection (skill bindings, env maps) as full-state attributes, never merged, what leaving a collection or a scalar attribute unset means, one owner per relationship, JSON documents the provider only partly models (workspace settings), data sources reading a missing value as null, and the one wording a description uses per case. Load when adding or describing an optional attribute, a collection attribute, a resource for a relationship, or an attribute backed by part of a JSON document"
 type: "core"
 scope: "global"
 ---
 
 # Full-State Attributes for Replace Endpoints
 
-**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §5 apply to every list, set or map attribute of a resource, §4 to every optional scalar the UI can change; §6 to every attribute backed by part of a JSON document; §7 to every data source attribute**
+**MANDATORY for ALL attributes backed by a Multica endpoint that replaces a whole collection; §3 and §5 apply to every list, set or map attribute of a resource, §4 to every optional scalar the UI can change; §6 to every attribute backed by part of a JSON document; §7 to every data source attribute; §8 to every attribute description**
 
 ## 1. The Attribute Is the Whole Collection
 
@@ -92,8 +92,7 @@ An optional scalar that people can also change in Multica (a status, a model, a 
 `UseStateForUnknown`. Create and Update send it only when the configuration sets it, reading `config`, not
 `plan`. Against an endpoint that writes the whole object, the request field is an `omitempty` pointer, or
 the server's value is sent back for it. Create leaves it to the server's default. Its description says so in
-a sentence starting "Left unset", such as "Left unset, Terraform does not manage it, so a change made in
-Multica is kept", and names the value that clears it. An unmanaged value shows no drift; that is the point.
+the "Left unset" sentence of [§8](#8-one-wording-per-case), and names the value that clears it. An unmanaged value shows no drift; that is the point.
 
 Clearing on purpose takes an explicit value, since HCL cannot tell `null` from unset:
 
@@ -120,8 +119,8 @@ breaking ([tf-breaking-changes](tf-breaking-changes.md) §1): existing state pla
 ```go
 // ✅ Good — unset keeps what Multica holds, and the description says so
 "status": schema.StringAttribute{
-	Description: "Project status." +
-		" Left unset, Terraform does not manage it, so a status set in Multica is kept; a new project is `planned`.",
+	Description: "Where the project stands: `planned`, `in_progress`, `paused`, `completed` or `cancelled`." +
+		" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project is `planned`.",
 	Optional:      true,
 	Computed:      true,
 	PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -216,14 +215,44 @@ LeadID: types.StringValue(stringOrEmpty(item.LeadID)),
 LeadID: stringPointerOrNull(item.LeadID),
 ```
 
+## 8. One Wording per Case
+
+The same fact reads the same in every resource and data source. A description uses these sentences word for word:
+
+| Case | Wording |
+|---|---|
+| A scalar that is unmanaged when unset (§4) | "Left unset, Terraform does not manage it, so a change made in Multica is kept" |
+| A collection or a whole JSON document that is unmanaged when unset (§3) | "Left unset, the \<entries\> on the server are not managed" |
+| What a new object gets, and the value that clears the attribute, in this order | "; a new project is `planned`; `""` clears it" after either sentence, each part only when it applies |
+| What Multica holds until someone changes it, on a resource that adopts an existing object and so creates none | ". Defaults to `true` in Multica." after the "Left unset" sentence |
+| A fixed set of values | what the attribute means, a colon, then each value in backticks, the last after "or": "What `lead_id` names: `member` or `agent`." A value may carry a note in parentheses. Never "One of" |
+| A change that replaces the object | "Changing it replaces the \<object\>", on each such attribute, not only in the resource's description |
+
+An attribute whose unset case is neither, such as an agent's `permission_mode`, which is written together with
+other attributes, has its own sentence starting "Left unset, ".
+
+```go
+// ❌ Bad — a third way to say the same thing, so the reader looks for a difference
+Description: "One of `public`, `private`. Unset leaves what Multica holds.",
+```
+
+```go
+// ✅ Good — the wording every other scalar uses
+Description: "Who sees the action: `public` (every member) or `private` (the user of the provider's token). " +
+	"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new action is `public`.",
+```
+
+`TestResourceSchemas_UnmanagedAttributes_SayLeftUnset` holds the first two rows.
+
 ## Checklist
 
 - [ ] An endpoint that replaces a whole collection is one attribute holding the whole collection
 - [ ] Create and Update send exactly the planned collection when Terraform owns the write (an unmanaged one only when set in the configuration); nothing is merged with server state
 - [ ] Read stores the collection the API returns, unfiltered
-- [ ] Each collection attribute is empty or unmanaged when unset, and its description has a "Left unset" sentence saying which
+- [ ] Each collection attribute is empty or unmanaged when unset, and its description says which
 - [ ] An optional scalar the UI can change is unmanaged when unset, sent only when set in the configuration, with a "Left unset" sentence naming the value that clears it; a `Default` stays only where the description says why
 - [ ] `TestResourceSchemas_OptionalAttributes_AreUnmanagedWhenUnset` passes: every optional attribute is `Computed` with no `Default`, or sits on its allowlist with a reason
+- [ ] Descriptions use the wording of §8
 - [ ] A relationship has one owner: an inline attribute or a separate resource, both only when the inline attribute is unmanaged when unset
 - [ ] A collection attribute for a relationship, or for entries the UI adds one at a time, has a description that starts "Authoritative.", a one-entry resource's "Non-authoritative."; when both exist, each names the other in a "Do not combine" sentence
 - [ ] A partly modelled JSON document: known keys are typed attributes; every write merges the managed keys into the document just read; a raw JSON attribute reads only the keys in prior state

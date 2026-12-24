@@ -231,7 +231,7 @@ func checkMulticaV1Supported(ctx context.Context, c *client.Client, settings []m
 // resource whose destroy loses work: kind names the object in the docs.
 func deletionProtectionAttribute(kind string) schema.BoolAttribute {
 	return schema.BoolAttribute{
-		MarkdownDescription: fmt.Sprintf("While `true`, destroying the %[1]s fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. "+
+		Description: fmt.Sprintf("While `true`, destroying the %[1]s fails, so a renamed address or a removed module cannot destroy it in one apply. Set it to `false` and apply before destroying. "+
 			"Unlike `lifecycle { prevent_destroy = true }`, it is kept in state, so it still guards after the resource block is removed. "+
 			"To refactor without destroying, use a `moved` block; to stop managing the %[1]s and keep it in Multica, use `removed { lifecycle { destroy = false } }`.", kind),
 		Optional: true,

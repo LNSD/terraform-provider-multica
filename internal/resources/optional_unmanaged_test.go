@@ -2,7 +2,9 @@ package resources_test
 
 import (
 	"context"
+	"regexp"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -72,23 +74,15 @@ var optionalAttributeExceptions = map[string]string{
 func TestResourceSchemas_OptionalAttributes_AreUnmanagedWhenUnset(t *testing.T) {
 	//* Given
 	ctx := context.Background()
-	multica := multicaprovider.New("test")()
-
-	var providerMetadata provider.MetadataResponse
-	multica.Metadata(ctx, provider.MetadataRequest{}, &providerMetadata)
 
 	//* When
 	violations := map[string]string{}
-	for _, newResource := range multica.Resources(ctx) {
-		r := newResource()
-
-		var metadata resource.MetadataResponse
-		r.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: providerMetadata.TypeName}, &metadata)
-
-		var schemaResponse resource.SchemaResponse
-		r.Schema(ctx, resource.SchemaRequest{}, &schemaResponse)
-
-		collectViolations(metadata.TypeName, schemaResponse.Schema.Attributes, violations)
+	for name, attribute := range optionalAttributes(ctx) {
+		if hasDefault(attribute) {
+			violations[name] = "optional with a Default"
+		} else if !attribute.IsComputed() {
+			violations[name] = "optional but not Computed"
+		}
 	}
 
 	//* Then
@@ -113,31 +107,129 @@ func TestResourceSchemas_OptionalAttributes_AreUnmanagedWhenUnset(t *testing.T) 
 	}
 }
 
-// collectViolations records, under "<prefix>.<name>", every optional
-// attribute in attributes that has a Default or is not Computed, and descends
-// into nested attributes.
-func collectViolations(prefix string, attributes map[string]schema.Attribute, violations map[string]string) {
-	for name, attribute := range attributes {
-		path := prefix + "." + name
+// The "Left unset" sentences of docs/code/tf-attrs.md §8, for an optional
+// attribute that is unmanaged when unset.
+const scalarUnmanagedSentence = "Left unset, Terraform does not manage it, so a change made in Multica is kept"
 
-		if attribute.IsOptional() {
-			if hasDefault(attribute) {
-				violations[path] = "optional with a Default"
-			} else if !attribute.IsComputed() {
-				violations[path] = "optional but not Computed"
-			}
-		}
+var collectionUnmanagedSentence = regexp.MustCompile("Left unset[^.;]*, the [a-z]+ on the server (is|are) not managed")
 
-		nested, isNested := attribute.(schema.NestedAttribute)
-		if !isNested {
+// jsonDocumentAttributes lists the string attributes that hold a JSON
+// document, which are described as a collection is.
+var jsonDocumentAttributes = map[string]bool{
+	"multica_agent.mcp_config":     true,
+	"multica_agent.runtime_config": true,
+	"multica_issue_view.display":   true,
+}
+
+// ownUnsetSentences lists, with the start of its "Left unset" sentence, each
+// attribute that needs a sentence of its own, and each one on
+// optionalAttributeExceptions that is still unmanaged when unset: an exempt
+// attribute missing here is not checked.
+var ownUnsetSentences = map[string]string{
+	// The three permission attributes are written together.
+	"multica_agent.invocation_targets": "Left unset, it follows the permission settings: ",
+	"multica_agent.permission_mode":    "Left unset, it follows the other permission settings: ",
+	"multica_agent.visibility":         "Left unset, it follows `permission_mode` and `invocation_targets`: ",
+	// Multica cannot change a trigger's provider, so there is no change to keep.
+	"multica_autopilot_trigger.provider_name": "Left unset, a new trigger is `generic` ",
+	// Not Computed, so exempt, but the server's value is kept.
+	"multica_agent.avatar_url":                    scalarUnmanagedSentence,
+	"multica_squad.avatar_url":                    scalarUnmanagedSentence,
+	"multica_agent.custom_env_wo":                 "Left unset and without `custom_env`, the variables on the server are not managed",
+	"multica_agent.mcp_config_wo":                 "Left unset and without `mcp_config`, the configuration on the server is not managed",
+	"multica_autopilot_trigger.signing_secret_wo": "Left unset, the secret on the server is not managed",
+}
+
+// TestResourceSchemas_UnmanagedAttributes_SayLeftUnset checks rule tf-attrs
+// §8: the description of an optional attribute that is unmanaged when unset
+// says so, in the one wording for its kind.
+func TestResourceSchemas_UnmanagedAttributes_SayLeftUnset(t *testing.T) {
+	//* Given
+	ctx := context.Background()
+
+	//* When
+	optional := optionalAttributes(ctx)
+
+	//* Then
+	for name, attribute := range optional {
+		own, hasOwn := ownUnsetSentences[name]
+		_, exempt := optionalAttributeExceptions[name]
+		if exempt && !hasOwn {
 			continue
 		}
-		object, isResourceObject := nested.GetNestedObject().(schema.NestedAttributeObject)
-		if !isResourceObject {
-			panic(path + ": nested object is not a resource schema.NestedAttributeObject")
+
+		description := attribute.GetDescription()
+		switch {
+		case hasOwn:
+			if !strings.Contains(description, own) {
+				t.Errorf("the description of %s lacks %q: %q", name, own, description)
+			}
+		case isCollection(attribute) || jsonDocumentAttributes[name]:
+			if !collectionUnmanagedSentence.MatchString(description) {
+				t.Errorf("the description of %s does not match %q (docs/code/tf-attrs.md §8): %q", name, collectionUnmanagedSentence, description)
+			}
+		default:
+			if !strings.Contains(description, scalarUnmanagedSentence) {
+				t.Errorf("the description of %s lacks %q (docs/code/tf-attrs.md §8): %q", name, scalarUnmanagedSentence, description)
+			}
 		}
-		collectViolations(path, object.Attributes, violations)
 	}
+	for name := range ownUnsetSentences {
+		if _, found := optional[name]; !found {
+			t.Errorf("ownUnsetSentences names %s, which is not an optional attribute; remove it", name)
+		}
+	}
+}
+
+// optionalAttributes returns every optional attribute of the provider's
+// resources, keyed "<resource type>.<attribute path>".
+func optionalAttributes(ctx context.Context) map[string]schema.Attribute {
+	multica := multicaprovider.New("test")()
+
+	var providerMetadata provider.MetadataResponse
+	multica.Metadata(ctx, provider.MetadataRequest{}, &providerMetadata)
+
+	optional := map[string]schema.Attribute{}
+	for _, newResource := range multica.Resources(ctx) {
+		r := newResource()
+
+		var metadata resource.MetadataResponse
+		r.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: providerMetadata.TypeName}, &metadata)
+
+		var schemaResponse resource.SchemaResponse
+		r.Schema(ctx, resource.SchemaRequest{}, &schemaResponse)
+
+		collectOptional(metadata.TypeName, schemaResponse.Schema.Attributes, optional)
+	}
+	return optional
+}
+
+// collectOptional records every optional attribute in attributes under
+// "<prefix>.<name>", nested attributes included.
+func collectOptional(prefix string, attributes map[string]schema.Attribute, optional map[string]schema.Attribute) {
+	for name, attribute := range attributes {
+		path := prefix + "." + name
+		if attribute.IsOptional() {
+			optional[path] = attribute
+		}
+		if nested, isNested := attribute.(schema.NestedAttribute); isNested {
+			object, isResourceObject := nested.GetNestedObject().(schema.NestedAttributeObject)
+			if !isResourceObject {
+				panic(path + ": nested object is not a resource schema.NestedAttributeObject")
+			}
+			collectOptional(path, object.Attributes, optional)
+		}
+	}
+}
+
+// isCollection reports whether attribute is a list, a set or a map.
+func isCollection(attribute schema.Attribute) bool {
+	switch attribute.(type) {
+	case schema.ListAttribute, schema.SetAttribute, schema.MapAttribute,
+		schema.ListNestedAttribute, schema.SetNestedAttribute, schema.MapNestedAttribute:
+		return true
+	}
+	return false
 }
 
 // hasDefault reports whether attribute sets a Default. Each attribute type has

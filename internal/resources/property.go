@@ -92,6 +92,7 @@ func (r *propertyResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	last := len(propertyTypes) - 1
 	resp.Schema = schema.Schema{
 		Description: "A custom issue property in the Multica workspace: a typed field its issues can carry. " +
 			"Managing properties takes a human owner or admin token. " +
@@ -105,20 +106,20 @@ func (r *propertyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"type": schema.StringAttribute{
 				Validators:  []validator.String{stringvalidator.OneOf(propertyTypes...)},
-				Description: "Value type: `" + strings.Join(propertyTypes, "`, `") + "`. Changing it replaces the property, which also needs a new `name`: the archived property keeps the old one.",
+				Description: "Value type: `" + strings.Join(propertyTypes[:last], "`, `") + "` or `" + propertyTypes[last] + "`. Changing it replaces the property, which also needs a new `name`: the archived property keeps the old one.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"description": schema.StringAttribute{
-				Description:   "Free-text summary, at most 500 characters. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Description:   "Free-text summary, at most 500 characters. Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"icon": schema.StringAttribute{
-				Description:   "Icon key from Multica's icon catalog, for example `flag` or `bug`. Left unset, Terraform does not manage it and a change made in Multica is kept; `\"\"` clears it.",
+				Description:   "Icon key from Multica's icon catalog, for example `flag` or `bug`. Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` clears it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

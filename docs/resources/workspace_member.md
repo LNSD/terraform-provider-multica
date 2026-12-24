@@ -53,8 +53,8 @@ resource "multica_workspace_member" "contractor" {
 
 ### Required
 
-- `email` (String) Email address of the person, in lower case. Also the import ID. Changing it invites someone else.
-- `role` (String) One of `owner`, `admin`, `member` or `guest`. A guest sees only the projects in `project_ids`. `owner` cannot be invited; it can only be given to a member.
+- `email` (String) Email address of the person, in lower case. Also the import ID. Changing it replaces the workspace member, which invites someone else.
+- `role` (String) What the person may do in the workspace: `owner`, `admin`, `member` or `guest`. A guest sees only the projects in `project_ids`. `owner` cannot be invited; it can only be given to a member.
 
 ### Optional
 

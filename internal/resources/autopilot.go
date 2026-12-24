@@ -90,7 +90,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"project_id": schema.StringAttribute{
 				Description: "UUID of the project the autopilot's issues are filed in, or whose chat `chat_turn` posts in." +
-					" Left unset, Terraform does not manage it, so a project set in Multica is kept; `\"\"` removes it.",
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` removes it.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -106,16 +106,16 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"status": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(autopilotStatuses...)},
-				Description: "`active` (fires on its triggers) or `paused`. Destroy the resource to archive the autopilot." +
-					" Left unset, Terraform does not manage it, so the autopilot can be paused and resumed in Multica and an apply keeps that; a new autopilot is `active`.",
+				Description: "Whether the autopilot fires: `active` (fires on its triggers) or `paused`. Destroy the resource to archive the autopilot." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new autopilot is `active`.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"execution_mode": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(autopilotExecutionModes...)},
-				Description: "`create_issue` (each run files an issue), `run_only`, or `chat_turn` (each run posts a turn in the project's chat for its Lead Agent)." +
-					" Left unset, Terraform does not manage it, so a mode set in Multica is kept; a new autopilot is `create_issue`." +
+				Description: "What each run does: `create_issue` (files an issue), `run_only` or `chat_turn` (posts a turn in the project's chat for its Lead Agent)." +
+					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new autopilot is `create_issue`." +
 					" `chat_turn` needs `project_id`, naming a project with a Lead Agent, and only the owner of that project's chat may set it: the user whose token set the project's first `lead_agent_id`. Multica answers anyone else with a 403." +
 					" `chat_turn` requires " + multicaV1Requirement + ".",
 				Optional:      true,

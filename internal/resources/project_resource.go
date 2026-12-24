@@ -74,7 +74,7 @@ func (r *projectResourceResource) Metadata(_ context.Context, req resource.Metad
 
 func (r *projectResourceResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Non-authoritative. Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. " +
+		Description: "Non-authoritative. Something a project's agents work in, attached to a project: a GitHub repository or a directory on one machine. " +
 			"Other resources attached to the project are kept. " +
 			"Destroying the resource detaches it from the project.",
 		Attributes: map[string]schema.Attribute{
@@ -93,16 +93,16 @@ func (r *projectResourceResource) Schema(_ context.Context, _ resource.SchemaReq
 				},
 			},
 			"resource_type": schema.StringAttribute{
-				Validators:          []validator.String{stringvalidator.OneOf(projectResourceTypes...)},
-				MarkdownDescription: "`github_repo` or `local_directory`. Changing it replaces the resource.",
-				Required:            true,
+				Validators:  []validator.String{stringvalidator.OneOf(projectResourceTypes...)},
+				Description: "What the resource is: `github_repo` or `local_directory`. Changing it replaces the resource.",
+				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"resource_ref": schema.StringAttribute{
 				CustomType: jsontypes.NormalizedType{},
-				MarkdownDescription: "The resource, as a JSON object; use `jsonencode`. " +
+				Description: "The resource, as a JSON object; use `jsonencode`. " +
 					"For `github_repo`: `url` (required), and optionally `ref` (a branch, tag or commit) and `default_branch_hint`. " +
 					"For `local_directory`: `daemon_id`, `local_path`, and optionally `label` and `execution_mode` (`in_place` or `worktree`). " +
 					"Write it as Multica stores it, without empty fields or surrounding spaces, or every plan shows a change.",
@@ -113,7 +113,7 @@ func (r *projectResourceResource) Schema(_ context.Context, _ resource.SchemaReq
 				Optional:    true,
 			},
 			"position": schema.Int64Attribute{
-				Description: "Order among the project's resources. Left unset, a new resource goes after the others and keeps the position it gets.",
+				Description: "Order among the project's resources. Left unset, Terraform does not manage it, so a change made in Multica is kept; a new resource goes after the others.",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{
