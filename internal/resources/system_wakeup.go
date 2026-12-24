@@ -242,7 +242,18 @@ func (r *systemWakeupResource) Update(ctx context.Context, req resource.UpdateRe
 
 // Delete only forgets the resource: the rule always exists, and its previous
 // default is not known to restore.
-func (r *systemWakeupResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+func (r *systemWakeupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state systemWakeupModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.AddWarning(
+		"Wakeup rule left unchanged in Multica",
+		fmt.Sprintf("The wakeup rule %q of workspace %q is no longer managed by Terraform but keeps its current default in Multica, because the rule always exists and its previous default is not known. Change it in Multica if that default is no longer wanted.",
+			state.Rule.ValueString(), state.WorkspaceID.ValueString()),
+	)
 }
 
 func (r *systemWakeupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
