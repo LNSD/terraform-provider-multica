@@ -121,8 +121,9 @@ type WorkspaceUpdate struct {
 	IssuePrefix *string `json:"issue_prefix,omitempty"`
 	// Settings replaces the whole settings document; the server does not
 	// merge it. Start from the document read from the server (see
-	// WorkspaceSettings.With) so keys set elsewhere survive. Only nil is
-	// omitted; an empty document is sent.
+	// WorkspaceSettings.With) so keys set elsewhere survive, and hold
+	// LockSettings from that read to this write. Only nil is omitted; an
+	// empty document is sent.
 	Settings WorkspaceSettings `json:"settings,omitzero"`
 }
 
@@ -320,6 +321,16 @@ func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) 
 		return fmt.Errorf("update avatar of workspace %q: %w", id, err)
 	}
 	return nil
+}
+
+// LockSettings keeps this client's other writes out of the workspace's
+// settings document until unlock is called. Hold it from reading the document
+// to writing it back with Update: a key stored in between, such as a system
+// wakeup's, would be overwritten by the older copy. SystemWakeupsService.Update
+// takes the lock itself, so do not call it while holding it.
+func (s *WorkspacesService) LockSettings() (unlock func()) {
+	s.client.settingsMutex.Lock()
+	return s.client.settingsMutex.Unlock
 }
 
 // Update changes the client's workspace as update says and returns the

@@ -1,13 +1,17 @@
 package resources
 
 import (
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
@@ -40,6 +44,44 @@ func TestSystemWakeupDelete_WithRuleInState_WarnsAndSendsNothing(t *testing.T) {
 	}
 	if want := `"child_done" of workspace "w"`; !strings.Contains(warning.Detail(), want) {
 		t.Errorf("Delete() warning detail = %q, want it to contain %q", warning.Detail(), want)
+	}
+}
+
+func TestSystemWakeupApply_WithWriteRefused_LetsSettingsUpdateProceed(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	multicaClient := newClient(t, server.URL)
+	rule := &systemWakeupResource{client: multicaClient}
+	settings := &workspaceSettingsResource{client: multicaClient}
+	server.AnswerJSON("GET /api/system-wakeups", http.StatusOK, []client.SystemWakeup{{Rule: "child_done", Enabled: true}})
+	server.AnswerJSON("PUT /api/system-wakeups/child_done", http.StatusForbidden, nil)
+	server.AnswerJSON("GET /api/workspaces/w", http.StatusOK, client.Workspace{ID: "w"})
+	server.AnswerJSON("PUT /api/workspaces/w", http.StatusOK, client.Workspace{ID: "w"})
+	config := systemWakeupModel{Rule: types.StringValue("child_done"), Enabled: types.BoolValue(false)}
+
+	//* When
+	_, diags := rule.apply(t.Context(), config)
+
+	//* Then
+	if !diags.HasError() {
+		t.Error("apply() returned no error, want the refused write reported")
+	}
+	settingsDiags := make(chan diag.Diagnostics, 1)
+	go func() {
+		_, diags := settings.apply(t.Context(), workspaceSettingsModel{PRMergeStatus: types.StringValue("in_review")})
+		settingsDiags <- diags
+	}()
+	select {
+	case diags := <-settingsDiags:
+		if diags.HasError() {
+			t.Errorf("settings apply() diagnostics = %v, want none", diags)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("settings apply() still waits 5s after the refused rule write, want it to proceed")
+	}
+	requests := server.Requests()
+	if last := requests[len(requests)-1]; last.Method != http.MethodPut || last.Path != "/api/workspaces/w" {
+		t.Errorf("last request = %s %s, want PUT /api/workspaces/w", last.Method, last.Path)
 	}
 }
 

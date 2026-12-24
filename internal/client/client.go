@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,6 +36,9 @@ type Client struct {
 	// serverVersion is what the server reported to LoadServerVersion, or ""
 	// when unknown.
 	serverVersion string
+	// settingsMutex is held by every write that changes the workspace's
+	// settings document; see WorkspacesService.LockSettings.
+	settingsMutex sync.Mutex
 
 	// Agents is the /api/agents endpoints (agents.go).
 	Agents *AgentsService

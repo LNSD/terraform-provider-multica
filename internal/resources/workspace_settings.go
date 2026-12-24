@@ -295,6 +295,10 @@ func (r *workspaceSettingsResource) ImportState(ctx context.Context, req resourc
 func (r *workspaceSettingsResource) apply(ctx context.Context, config workspaceSettingsModel) (*client.Workspace, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	workspaceID := r.client.WorkspaceID()
+	// Terraform updates multica_system_wakeup in parallel, and its rule is
+	// stored in the settings document this reads and writes back.
+	unlock := r.client.Workspaces.LockSettings()
+	defer unlock()
 	current, err := r.client.Workspaces.Get(ctx, workspaceID)
 	if err != nil {
 		diags.AddError(
