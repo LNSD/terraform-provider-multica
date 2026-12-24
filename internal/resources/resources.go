@@ -26,6 +26,10 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
+// heredocHint follows surroundingSpaceDetail for a text usually written as a
+// heredoc, whose trailing line break is easy to miss.
+const heredocHint = " A heredoc ends in a line break, which chomp() removes."
+
 // hexColorPattern is the form the server stores a color in. The server also
 // accepts upper case and a missing "#", but returns the normalised form, so
 // any other spelling would show a change on every plan.
@@ -54,6 +58,27 @@ func providerClient(providerData any, diags *diag.Diagnostics) *client.Client {
 // configuration.
 func hasSurroundingSpace(value string) bool {
 	return strings.TrimSpace(value) != value
+}
+
+// surroundingSpaceDetail is the detail of the error on a value
+// hasSurroundingSpace rejects. subject names it: with the quoted value when
+// that is short, such as `name "x "`, and alone for a long text, such as
+// "description".
+func surroundingSpaceDetail(subject string) string {
+	return fmt.Sprintf("The %s starts or ends with whitespace, which Multica removes. Remove it from the configuration.", subject)
+}
+
+// lengthRangeDetail is the detail of the error on a value that is empty or
+// longer than maximum characters. subject names it, such as "name".
+func lengthRangeDetail(subject string, length, maximum int) string {
+	return fmt.Sprintf("The %s is %d characters long. Multica accepts 1 to %d.", subject, length, maximum)
+}
+
+// lengthLimitDetail is the detail of the error on a value that may be empty
+// and is longer than maximum characters. subject names it, such as
+// "description".
+func lengthLimitDetail(subject string, length, maximum int) string {
+	return fmt.Sprintf("The %s is %d characters long. Multica accepts at most %d.", subject, length, maximum)
 }
 
 // isKnown reports whether a value is set: neither null nor unknown.
@@ -171,26 +196,34 @@ func checkMulticaV1Supported(ctx context.Context, c *client.Client, settings []m
 	}
 	if !c.Supports(client.ProjectLeadAgentSince) {
 		for _, setting := range settings {
-			diags.AddAttributeError(setting.attribute, "Attribute needs a newer Multica server",
+			diags.AddAttributeError(
+				setting.attribute,
+				"Attribute needs a newer Multica server",
 				fmt.Sprintf("%s needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
-					setting.name, client.ProjectLeadAgentSince.Original(), c.ServerVersion()))
+					setting.name, client.ProjectLeadAgentSince.Original(), c.ServerVersion()),
+			)
 		}
 		return
 	}
 	workspace, err := c.Workspaces.Get(ctx, c.WorkspaceID())
 	if err != nil {
-		diags.AddError("Unable to read workspace",
-			fmt.Sprintf("Reading the feature flags of workspace %q from Multica failed: %s.", c.WorkspaceID(), err))
+		diags.AddError(
+			"Unable to read workspace",
+			fmt.Sprintf("Reading the feature flags of workspace %q from Multica failed: %s.", c.WorkspaceID(), err),
+		)
 		return
 	}
 	if workspace.FeatureFlags[client.FeatureMulticaV1] {
 		return
 	}
 	for _, setting := range settings {
-		diags.AddAttributeError(setting.attribute, "Attribute needs a Multica feature flag",
+		diags.AddAttributeError(
+			setting.attribute,
+			"Attribute needs a Multica feature flag",
 			fmt.Sprintf("%s needs the server's %s feature flag, which is off for this workspace. "+
 				"Enable it on the server (FF_MULTICA_V1=true when self-hosted) or remove the attribute.",
-				setting.name, client.FeatureMulticaV1))
+				setting.name, client.FeatureMulticaV1),
+		)
 	}
 }
 
@@ -303,7 +336,10 @@ func (l *listResource) List(ctx context.Context, req list.ListRequest, stream *l
 	objects, err := l.find(ctx, l.client)
 	if err != nil {
 		var diags diag.Diagnostics
-		diags.AddError("Unable to list objects", fmt.Sprintf("Listing the workspace's objects in Multica failed: %s. Check that the token can access the workspace.", err))
+		diags.AddError(
+			"Unable to list objects",
+			fmt.Sprintf("Listing the workspace's objects in Multica failed: %s. Check that the token can access the workspace.", err),
+		)
 		stream.Results = list.ListResultsStreamDiagnostics(diags)
 		return
 	}
@@ -422,10 +458,13 @@ func checkStatusMapping(ctx context.Context, at path.Path, mapping types.Map, pl
 		if targets[required.StatusKey] != "" {
 			continue
 		}
-		diags.AddAttributeError(at, "Issues would have to move",
+		diags.AddAttributeError(
+			at,
+			"Issues would have to move",
 			fmt.Sprintf("%d issue(s) are on the status %q, which the change leaves out. The provider never moves issues on its own: "+
 				"name the status to move them to in %s, for example { %s = \"todo\" }, or move the issues in Multica first.",
-				required.IssueCount, required.StatusKey, at, required.StatusKey))
+				required.IssueCount, required.StatusKey, at, required.StatusKey),
+		)
 	}
 	return diags
 }
@@ -474,7 +513,10 @@ func checkJSONObject(value types.String, attribute string, diags *diag.Diagnosti
 	}
 	var object map[string]json.RawMessage
 	if json.Unmarshal([]byte(value.ValueString()), &object) != nil || object == nil {
-		diags.AddAttributeError(path.Root(attribute), "Invalid "+attribute,
-			fmt.Sprintf("%s is not a JSON object. Write it with jsonencode of an object, for example jsonencode({}).", attribute))
+		diags.AddAttributeError(
+			path.Root(attribute),
+			"Invalid "+attribute,
+			fmt.Sprintf("%s is not a JSON object. Write it with jsonencode of an object, for example jsonencode({}).", attribute),
+		)
 	}
 }

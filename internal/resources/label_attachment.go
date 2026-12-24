@@ -134,19 +134,28 @@ func (r *labelAttachmentResource) ModifyPlan(ctx context.Context, req resource.M
 	}
 	label, err := r.client.Labels.Get(ctx, client.LabelID(labelID.ValueString()))
 	if client.IsNotFound(err) {
-		resp.Diagnostics.AddAttributeError(path.Root("label_id"), "Label not found",
-			fmt.Sprintf("No label %q in the workspace.", labelID.ValueString()))
+		resp.Diagnostics.AddAttributeError(
+			path.Root("label_id"),
+			"Label not found",
+			fmt.Sprintf("No label %q in the workspace.", labelID.ValueString()),
+		)
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("label_id"), "Unable to read label",
-			fmt.Sprintf("Reading label %q from Multica failed: %s.", labelID.ValueString(), err))
+		resp.Diagnostics.AddAttributeError(
+			path.Root("label_id"),
+			"Unable to read label",
+			fmt.Sprintf("Reading label %q from Multica failed: %s.", labelID.ValueString(), err),
+		)
 		return
 	}
 	if label.ResourceType != r.resourceType {
-		resp.Diagnostics.AddAttributeError(path.Root("label_id"), "Wrong label resource type",
+		resp.Diagnostics.AddAttributeError(
+			path.Root("label_id"),
+			"Wrong label resource type",
 			fmt.Sprintf("Label %q has resource_type %q; a %s takes only labels with resource_type %q.",
-				label.Name, label.ResourceType, r.kind(), r.resourceType))
+				label.Name, label.ResourceType, r.kind(), r.resourceType),
+		)
 	}
 }
 
@@ -220,7 +229,10 @@ func (r *labelAttachmentResource) Read(ctx context.Context, req resource.ReadReq
 
 // Update is never called: every attribute requires replacement.
 func (r *labelAttachmentResource) Update(_ context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) {
-	resp.Diagnostics.AddError("Label attachment cannot be updated", "Every attribute of a label attachment requires replacement.")
+	resp.Diagnostics.AddError(
+		"Label attachment cannot be updated",
+		"Every attribute of a label attachment requires replacement.",
+	)
 }
 
 func (r *labelAttachmentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

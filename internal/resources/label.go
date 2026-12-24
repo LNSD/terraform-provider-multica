@@ -114,14 +114,14 @@ func (r *labelResource) ValidateConfig(ctx context.Context, req resource.Validat
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid label name",
-				fmt.Sprintf("The name is %d characters long. Multica accepts 1 to %d.", length, labelNameMaxLength),
+				lengthRangeDetail("name", length, labelNameMaxLength),
 			)
 		}
 		if hasSurroundingSpace(name) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid label name",
-				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+				surroundingSpaceDetail(fmt.Sprintf("name %q", name)),
 			)
 		}
 	}
@@ -129,7 +129,7 @@ func (r *labelResource) ValidateConfig(ctx context.Context, req resource.Validat
 		resp.Diagnostics.AddAttributeError(
 			path.Root("description"),
 			"Invalid label description",
-			"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.",
+			surroundingSpaceDetail("description"),
 		)
 	}
 

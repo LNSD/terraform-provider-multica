@@ -171,14 +171,14 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid property name",
-				fmt.Sprintf("The name is %d characters long. Multica accepts 1 to %d.", length, propertyNameMaxLength),
+				lengthRangeDetail("name", length, propertyNameMaxLength),
 			)
 		}
 		if hasSurroundingSpace(name) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid property name",
-				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+				surroundingSpaceDetail(fmt.Sprintf("name %q", name)),
 			)
 		}
 	}
@@ -188,14 +188,14 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 			resp.Diagnostics.AddAttributeError(
 				path.Root("description"),
 				"Invalid property description",
-				fmt.Sprintf("The description is %d characters long. Multica accepts at most %d; set \"\" for none.", length, propertyDescriptionMaxLength),
+				lengthLimitDetail("description", length, propertyDescriptionMaxLength),
 			)
 		}
 		if hasSurroundingSpace(description) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("description"),
 				"Invalid property description",
-				"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.",
+				surroundingSpaceDetail("description"),
 			)
 		}
 	}
@@ -204,7 +204,7 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 		resp.Diagnostics.AddAttributeError(
 			path.Root("icon"),
 			"Invalid property icon",
-			fmt.Sprintf("The icon %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", config.Icon.ValueString()),
+			surroundingSpaceDetail(fmt.Sprintf("icon %q", config.Icon.ValueString())),
 		)
 	}
 
@@ -440,7 +440,7 @@ func validatePropertyOptions(options []propertyOptionModel) diag.Diagnostics {
 				diags.AddAttributeError(
 					optionPath.AtName("name"),
 					"Invalid option name",
-					fmt.Sprintf("The option name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+					surroundingSpaceDetail(fmt.Sprintf("option name %q", name)),
 				)
 			}
 			if seen[strings.ToLower(name)] {

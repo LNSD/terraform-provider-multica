@@ -177,8 +177,11 @@ func (r *workspaceMemberResource) ValidateConfig(ctx context.Context, req resour
 		// spelling would never match what it returns.
 		normalized := strings.ToLower(strings.TrimSpace(email))
 		if email == "" || email != normalized {
-			resp.Diagnostics.AddAttributeError(path.Root("email"), "Invalid email",
-				fmt.Sprintf("The email %q is empty, has upper-case letters, or starts or ends with whitespace. Multica stores emails in lower case: write it as %q.", email, normalized))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("email"),
+				"Invalid email",
+				fmt.Sprintf("The email %q is empty, has upper-case letters, or starts or ends with whitespace. Multica stores emails in lower case: write it as %q.", email, normalized),
+			)
 		}
 	}
 
@@ -188,21 +191,30 @@ func (r *workspaceMemberResource) ValidateConfig(ctx context.Context, req resour
 	role := config.Role.ValueString()
 	if role != string(client.RoleGuest) {
 		if !config.ProjectIDs.IsNull() {
-			resp.Diagnostics.AddAttributeError(path.Root("project_ids"), "Projects need the guest role",
-				fmt.Sprintf("A %s sees every project it is allowed to, so Multica ignores project_ids. Remove project_ids, or set role = \"guest\".", role))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("project_ids"),
+				"Projects need the guest role",
+				fmt.Sprintf("A %s sees every project it is allowed to, so Multica ignores project_ids. Remove project_ids, or set role = \"guest\".", role),
+			)
 		}
 		return
 	}
 	if config.ProjectIDs.IsNull() {
-		resp.Diagnostics.AddAttributeError(path.Root("project_ids"), "Missing guest projects",
-			"A guest sees only the projects it is given. Set project_ids to at least one project.")
+		resp.Diagnostics.AddAttributeError(
+			path.Root("project_ids"),
+			"Missing guest projects",
+			"A guest sees only the projects it is given. Set project_ids to at least one project.",
+		)
 		return
 	}
 	if !config.ProjectIDs.IsUnknown() {
 		count := len(config.ProjectIDs.Elements())
 		if count == 0 || count > workspaceMemberMaxGuestProjects {
-			resp.Diagnostics.AddAttributeError(path.Root("project_ids"), "Invalid guest projects",
-				fmt.Sprintf("project_ids lists %d projects. A guest needs 1 to %d.", count, workspaceMemberMaxGuestProjects))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("project_ids"),
+				"Invalid guest projects",
+				fmt.Sprintf("project_ids lists %d projects. A guest needs 1 to %d.", count, workspaceMemberMaxGuestProjects),
+			)
 		}
 	}
 }
@@ -228,8 +240,11 @@ func (r *workspaceMemberResource) ModifyPlan(ctx context.Context, req resource.M
 	// Creating, or changing someone still invited, sends an invitation.
 	sendsInvitation := creating || (!destroying && state.Status.ValueString() == workspaceMemberInvited)
 	if sendsInvitation && plan.Role.ValueString() == string(client.RoleOwner) {
-		resp.Diagnostics.AddAttributeError(path.Root("role"), "Owner cannot be invited",
-			"Multica cannot invite someone as owner. Invite them as \"admin\", and change role to \"owner\" once they have accepted.")
+		resp.Diagnostics.AddAttributeError(
+			path.Root("role"),
+			"Owner cannot be invited",
+			"Multica cannot invite someone as owner. Invite them as \"admin\", and change role to \"owner\" once they have accepted.",
+		)
 	}
 
 	switch {
@@ -252,8 +267,11 @@ func (r *workspaceMemberResource) ModifyPlan(ctx context.Context, req resource.M
 			r.checkDestroy(ctx, state, &resp.Diagnostics)
 		}
 		if plan.Role.ValueString() == string(client.RoleGuest) && state.Role.ValueString() != string(client.RoleGuest) {
-			resp.Diagnostics.AddAttributeWarning(path.Root("role"), "Making a member a guest revokes their access",
-				fmt.Sprintf("When %s becomes a guest, %s. This cannot be undone by changing the role back.", state.Email.ValueString(), workspaceMemberRevokes))
+			resp.Diagnostics.AddAttributeWarning(
+				path.Root("role"),
+				"Making a member a guest revokes their access",
+				fmt.Sprintf("When %q becomes a guest, %s. This cannot be undone by changing the role back.", state.Email.ValueString(), workspaceMemberRevokes),
+			)
 		}
 	}
 }
@@ -266,19 +284,25 @@ func (r *workspaceMemberResource) checkDestroy(ctx context.Context, state worksp
 	}
 	currentUser, err := r.client.CurrentUserID(ctx)
 	if err != nil {
-		diags.AddError("Unable to read the token's user",
-			fmt.Sprintf("Checking that the destroy does not remove the token's own user failed: %s.", err))
+		diags.AddError(
+			"Unable to read the token's user",
+			fmt.Sprintf("Checking that the destroy does not remove the token's own user failed: %s.", err),
+		)
 		return
 	}
 	if string(currentUser) == state.UserID.ValueString() {
-		diags.AddError("Cannot remove the token's own user",
-			fmt.Sprintf("%s is the user of the provider's token, and removing them would lock the provider out of the workspace. "+
-				"Stop managing it with a removed block and lifecycle { destroy = false }, or leave the workspace in Multica.", state.Email.ValueString()))
+		diags.AddError(
+			"Cannot remove the token's own user",
+			fmt.Sprintf("%q is the user of the provider's token, and removing them would lock the provider out of the workspace. "+
+				"Stop managing it with a removed block and lifecycle { destroy = false }, or leave the workspace in Multica.", state.Email.ValueString()),
+		)
 		return
 	}
 	if !state.DeletionProtection.ValueBool() {
-		diags.AddWarning("Removing a workspace member",
-			fmt.Sprintf("Destroying removes %s from the workspace, and %s. Inviting them again does not restore these.", state.Email.ValueString(), workspaceMemberRevokes))
+		diags.AddWarning(
+			"Removing a workspace member",
+			fmt.Sprintf("Destroying removes %q from the workspace, and %s. Inviting them again does not restore these.", state.Email.ValueString(), workspaceMemberRevokes),
+		)
 	}
 }
 
@@ -299,8 +323,10 @@ func (r *workspaceMemberResource) Create(ctx context.Context, req resource.Creat
 	}
 	invitation, err := r.client.WorkspaceMembers.Invite(ctx, request)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to invite workspace member",
-			fmt.Sprintf("Inviting %s to the workspace failed: %s. If they are already a member or already invited, import them with their email instead.", request.Email, err))
+		resp.Diagnostics.AddError(
+			"Unable to invite workspace member",
+			fmt.Sprintf("Inviting %q to the workspace failed: %s. If they are already a member or already invited, import them with their email instead.", request.Email, err),
+		)
 		return
 	}
 
@@ -319,8 +345,10 @@ func (r *workspaceMemberResource) Read(ctx context.Context, req resource.ReadReq
 	email := state.Email.ValueString()
 	member, invitation, err := findWorkspaceMember(ctx, r.client, email)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to read workspace member",
-			fmt.Sprintf("Reading %s from Multica failed: %s. Check that the token's user is an owner or admin of the workspace.", email, err))
+		resp.Diagnostics.AddError(
+			"Unable to read workspace member",
+			fmt.Sprintf("Reading %q from Multica failed: %s. Check that the token's user is an owner or admin of the workspace.", email, err),
+		)
 		return
 	}
 	switch {
@@ -385,16 +413,20 @@ func (r *workspaceMemberResource) updateMember(ctx context.Context, plan, state 
 	case !plan.Role.Equal(state.Role):
 		member, err := r.client.WorkspaceMembers.UpdateRole(ctx, id, client.Role(plan.Role.ValueString()), projectIDs)
 		if err != nil {
-			diags.AddError("Unable to change workspace member role",
-				fmt.Sprintf("Changing the role of %s to %q failed: %s. Only an owner can make or change an owner, and the workspace keeps at least one.", email, plan.Role.ValueString(), err))
+			diags.AddError(
+				"Unable to change workspace member role",
+				fmt.Sprintf("Changing the role of %q to %q failed: %s. Only an owner can make or change an owner, and the workspace keeps at least one.", email, plan.Role.ValueString(), err),
+			)
 			return nil, diags
 		}
 		return member, diags
 	case !plan.ProjectIDs.Equal(state.ProjectIDs):
 		member, err := r.client.WorkspaceMembers.SetProjects(ctx, id, projectIDs)
 		if err != nil {
-			diags.AddError("Unable to set guest projects",
-				fmt.Sprintf("Setting the projects of %s failed: %s. Every project must exist and be visible to the token's user.", email, err))
+			diags.AddError(
+				"Unable to set guest projects",
+				fmt.Sprintf("Setting the projects of %q failed: %s. Every project must exist and be visible to the token's user.", email, err),
+			)
 			return nil, diags
 		}
 		return member, diags
@@ -415,8 +447,10 @@ func (r *workspaceMemberResource) Delete(ctx context.Context, req resource.Delet
 	if state.Status.ValueString() == workspaceMemberInvited {
 		err := r.client.WorkspaceMembers.RevokeInvitation(ctx, client.InvitationID(state.InvitationID.ValueString()))
 		if err != nil && !client.IsNotFound(err) {
-			resp.Diagnostics.AddError("Unable to revoke invitation",
-				fmt.Sprintf("Revoking the invitation of %s failed: %s.", email, err))
+			resp.Diagnostics.AddError(
+				"Unable to revoke invitation",
+				fmt.Sprintf("Revoking the invitation of %q failed: %s.", email, err),
+			)
 		}
 		return
 	}
@@ -427,8 +461,10 @@ func (r *workspaceMemberResource) Delete(ctx context.Context, req resource.Delet
 	}
 	err := r.client.WorkspaceMembers.Remove(ctx, client.MembershipID(state.MemberID.ValueString()))
 	if err != nil && !client.IsNotFound(err) {
-		resp.Diagnostics.AddError("Unable to remove workspace member",
-			fmt.Sprintf("Removing %s from the workspace failed: %s. Multica keeps at least one owner, and only an owner can remove an owner.", email, err))
+		resp.Diagnostics.AddError(
+			"Unable to remove workspace member",
+			fmt.Sprintf("Removing %q from the workspace failed: %s. Multica keeps at least one owner, and only an owner can remove an owner.", email, err),
+		)
 	}
 }
 

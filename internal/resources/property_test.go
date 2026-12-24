@@ -83,7 +83,7 @@ func TestPropertyValidateConfig_WithDescriptionOverLimit_ReturnsAttributeError(t
 	diags := runValidateConfig(t, &propertyResource{}, &config)
 
 	//* Then
-	expectAttributeError(t, diags, "description", `The description is 501 characters long. Multica accepts at most 500; set "" for none.`)
+	expectAttributeError(t, diags, "description", `The description is 501 characters long. Multica accepts at most 500.`)
 }
 
 func TestPropertyValidateConfig_WithUnknownName_ReturnsNoDiagnostics(t *testing.T) {

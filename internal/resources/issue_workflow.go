@@ -217,25 +217,40 @@ func (r *issueWorkflowResource) ValidateConfig(ctx context.Context, req resource
 		name := config.Name.ValueString()
 		switch length := utf8.RuneCountInString(name); {
 		case hasSurroundingSpace(name):
-			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid issue workflow name",
-				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid issue workflow name",
+				surroundingSpaceDetail(fmt.Sprintf("name %q", name)),
+			)
 		case length < 1 || length > issueWorkflowMaxNameRunes:
-			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid issue workflow name",
-				fmt.Sprintf("The name is %d characters long. Use 1 to %d characters.", length, issueWorkflowMaxNameRunes))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid issue workflow name",
+				lengthRangeDetail("name", length, issueWorkflowMaxNameRunes),
+			)
 		case strings.EqualFold(name, issueWorkflowDefaultName):
-			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid issue workflow name",
-				fmt.Sprintf("The name %q is reserved for the workspace's Default workflow. Choose another name.", name))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid issue workflow name",
+				fmt.Sprintf("The name %q is reserved for the workspace's Default workflow. Choose another name.", name),
+			)
 		}
 	}
 
 	if isKnown(config.Description) {
 		description := config.Description.ValueString()
 		if hasSurroundingSpace(description) {
-			resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid issue workflow description",
-				"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.")
-		} else if utf8.RuneCountInString(description) > issueWorkflowMaxDescriptionRunes {
-			resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid issue workflow description",
-				fmt.Sprintf("The description is longer than %d characters. Shorten it.", issueWorkflowMaxDescriptionRunes))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("description"),
+				"Invalid issue workflow description",
+				surroundingSpaceDetail("description"),
+			)
+		} else if length := utf8.RuneCountInString(description); length > issueWorkflowMaxDescriptionRunes {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("description"),
+				"Invalid issue workflow description",
+				lengthLimitDetail("description", length, issueWorkflowMaxDescriptionRunes),
+			)
 		}
 	}
 
@@ -278,8 +293,11 @@ func (r *issueWorkflowResource) ModifyPlan(ctx context.Context, req resource.Mod
 	id := client.IssueWorkflowID(state.ID.ValueString())
 	mappingPlan, err := r.client.IssueWorkflows.PlanUpdate(ctx, id, request)
 	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("steps"), "Workflow change refused",
-			fmt.Sprintf("Checking the change of workflow %q with Multica failed: %s.", plan.Name.ValueString(), err))
+		resp.Diagnostics.AddAttributeError(
+			path.Root("steps"),
+			"Workflow change refused",
+			fmt.Sprintf("Checking the change of workflow %q with Multica failed: %s.", id, err),
+		)
 		return
 	}
 	resp.Diagnostics.Append(checkStatusMapping(ctx, path.Root("status_mapping"), plan.StatusMapping, mappingPlan)...)
@@ -300,8 +318,10 @@ func (r *issueWorkflowResource) Create(ctx context.Context, req resource.CreateR
 	}
 	workflow, err := r.client.IssueWorkflows.Create(ctx, request)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to create issue workflow",
-			fmt.Sprintf("Creating issue workflow %q in Multica failed: %s. Workflow names must be unique, and every status and handler must exist.", plan.Name.ValueString(), err))
+		resp.Diagnostics.AddError(
+			"Unable to create issue workflow",
+			fmt.Sprintf("Creating issue workflow %q in Multica failed: %s. Workflow names must be unique, and every status and handler must exist.", plan.Name.ValueString(), err),
+		)
 		return
 	}
 
@@ -324,13 +344,17 @@ func (r *issueWorkflowResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to read issue workflow",
-			fmt.Sprintf("Reading issue workflow %q from Multica failed: %s. Check that the token can access the workspace.", id, err))
+		resp.Diagnostics.AddError(
+			"Unable to read issue workflow",
+			fmt.Sprintf("Reading issue workflow %q from Multica failed: %s. Check that the token can access the workspace.", id, err),
+		)
 		return
 	}
 	if workflow.IsDefault {
-		resp.Diagnostics.AddError("Default workflow cannot be managed",
-			fmt.Sprintf("The issue workflow %q is the workspace's Default workflow, which this resource does not manage. Read it with the multica_issue_workflow data source instead.", id))
+		resp.Diagnostics.AddError(
+			"Default workflow cannot be managed",
+			fmt.Sprintf("The issue workflow %q is the workspace's Default workflow, which this resource does not manage. Read it with the multica_issue_workflow data source instead.", id),
+		)
 		return
 	}
 
@@ -364,8 +388,10 @@ func (r *issueWorkflowResource) Update(ctx context.Context, req resource.UpdateR
 	id := client.IssueWorkflowID(state.ID.ValueString())
 	workflow, err := r.client.IssueWorkflows.Update(ctx, id, request)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to update issue workflow",
-			fmt.Sprintf("Updating issue workflow %q in Multica failed: %s.", id, err))
+		resp.Diagnostics.AddError(
+			"Unable to update issue workflow",
+			fmt.Sprintf("Updating issue workflow %q in Multica failed: %s.", id, err),
+		)
 		return
 	}
 
@@ -388,8 +414,10 @@ func (r *issueWorkflowResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to delete issue workflow",
-			fmt.Sprintf("Deleting issue workflow %q in Multica failed: %s. Switch the projects using it to another workflow, then apply again.", state.Name.ValueString(), err))
+		resp.Diagnostics.AddError(
+			"Unable to delete issue workflow",
+			fmt.Sprintf("Deleting issue workflow %q in Multica failed: %s. Switch the projects using it to another workflow, then apply again.", id, err),
+		)
 	}
 }
 
@@ -403,8 +431,11 @@ func (r *issueWorkflowResource) ImportState(ctx context.Context, req resource.Im
 func validateIssueWorkflowSteps(ctx context.Context, steps []issueWorkflowStepModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	if len(steps) > issueWorkflowMaxSteps {
-		diags.AddAttributeError(path.Root("steps"), "Too many workflow steps",
-			fmt.Sprintf("The workflow lists %d statuses. Multica allows at most %d.", len(steps), issueWorkflowMaxSteps))
+		diags.AddAttributeError(
+			path.Root("steps"),
+			"Too many workflow steps",
+			fmt.Sprintf("The workflow lists %d statuses. Multica allows at most %d.", len(steps), issueWorkflowMaxSteps),
+		)
 	}
 
 	var keys []string
@@ -426,16 +457,22 @@ func validateIssueWorkflowSteps(ctx context.Context, steps []issueWorkflowStepMo
 
 	for i, key := range keys {
 		if slices.Index(keys, key) != i {
-			diags.AddAttributeError(path.Root("steps").AtListIndex(i).AtName("status_key"), "Repeated workflow status",
-				fmt.Sprintf("The status %q is listed more than once. List each status once.", key))
+			diags.AddAttributeError(
+				path.Root("steps").AtListIndex(i).AtName("status_key"),
+				"Repeated workflow status",
+				fmt.Sprintf("The status %q is listed more than once. List each status once.", key),
+			)
 			return diags
 		}
 	}
 	arranged := arrangeIssueWorkflowKeys(keys)
 	if !slices.Equal(keys, arranged) {
-		diags.AddAttributeError(path.Root("steps"), "Workflow steps not in Multica's order",
+		diags.AddAttributeError(
+			path.Root("steps"),
+			"Workflow steps not in Multica's order",
 			fmt.Sprintf("Multica would store these steps as %q, not %q: every workflow lists todo, done and cancelled, "+
-				"and backlog, todo, blocked, done and cancelled take fixed places. Write the steps in the stored order, so the plan matches what Multica holds.", arranged, keys))
+				"and backlog, todo, blocked, done and cancelled take fixed places. Write the steps in the stored order, so the plan matches what Multica holds.", arranged, keys),
+		)
 	}
 	return diags
 }
@@ -447,8 +484,11 @@ func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWork
 	statusKey := step.StatusKey.ValueString()
 
 	if isKnown(step.StatusKey) && (statusKey == "" || hasSurroundingSpace(statusKey)) {
-		diags.AddAttributeError(at.AtName("status_key"), "Invalid workflow status key",
-			fmt.Sprintf("The status key %q is empty or starts or ends with whitespace. Use the key of a status, such as \"todo\" or multica_issue_status.key.", statusKey))
+		diags.AddAttributeError(
+			at.AtName("status_key"),
+			"Invalid workflow status key",
+			fmt.Sprintf("The status key %q is empty or starts or ends with whitespace. Use the key of a status, such as \"todo\" or multica_issue_status.key.", statusKey),
+		)
 	}
 
 	handsOff := !step.Handler.IsNull()
@@ -461,22 +501,34 @@ func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWork
 		diags.Append(validateIssueWorkflowHandler(at.AtName("handler"), handler)...)
 	}
 	if handsOff && isKnown(step.StatusKey) && slices.Contains(issueWorkflowNoHandoff, statusKey) {
-		diags.AddAttributeError(at.AtName("handler"), "Status takes no handler",
-			fmt.Sprintf("Entering %q never hands an issue off. Remove the handler from this step.", statusKey))
+		diags.AddAttributeError(
+			at.AtName("handler"),
+			"Status takes no handler",
+			fmt.Sprintf("Entering %q never hands an issue off. Remove the handler from this step.", statusKey),
+		)
 	}
 
 	if isKnown(step.Instructions) {
 		instructions := step.Instructions.ValueString()
 		switch {
 		case !handsOff:
-			diags.AddAttributeError(at.AtName("instructions"), "Instructions need a handler",
-				"Multica drops the instructions of a step without a handler. Set a handler, or remove the instructions.")
+			diags.AddAttributeError(
+				at.AtName("instructions"),
+				"Instructions need a handler",
+				"Multica drops the instructions of a step without a handler. Set a handler, or remove the instructions.",
+			)
 		case instructions == "" || hasSurroundingSpace(instructions):
-			diags.AddAttributeError(at.AtName("instructions"), "Invalid workflow instructions",
-				"The instructions are empty or start or end with whitespace, which Multica removes. Remove the whitespace, for example with trimspace(), or leave instructions unset.")
+			diags.AddAttributeError(
+				at.AtName("instructions"),
+				"Invalid workflow instructions",
+				"The instructions are empty or start or end with whitespace, which Multica removes. Remove the whitespace, for example with trimspace(), or leave instructions unset.",
+			)
 		case utf8.RuneCountInString(instructions) > issueWorkflowMaxInstructionsRunes:
-			diags.AddAttributeError(at.AtName("instructions"), "Invalid workflow instructions",
-				fmt.Sprintf("The instructions are longer than %d characters. Shorten them.", issueWorkflowMaxInstructionsRunes))
+			diags.AddAttributeError(
+				at.AtName("instructions"),
+				"Invalid workflow instructions",
+				fmt.Sprintf("The instructions are %d characters long. Multica accepts at most %d.", utf8.RuneCountInString(instructions), issueWorkflowMaxInstructionsRunes),
+			)
 		}
 	}
 
@@ -497,8 +549,11 @@ func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWork
 		}
 		key := reference.value.ValueString()
 		if key == statusKey || !slices.Contains(keys, key) {
-			diags.AddAttributeError(at.AtName(reference.name), "Invalid workflow status reference",
-				fmt.Sprintf("%q is not another status of this workflow. Name the key of another step, or leave %s unset.", key, reference.name))
+			diags.AddAttributeError(
+				at.AtName(reference.name),
+				"Invalid workflow status reference",
+				fmt.Sprintf("%q is not another status of this workflow. Name the key of another step, or leave %s unset.", key, reference.name),
+			)
 		}
 	}
 	return diags
@@ -515,14 +570,23 @@ func validateIssueWorkflowHandler(at path.Path, handler issueWorkflowHandlerMode
 	namesSomeone := handlerType != string(client.IssueWorkflowHandlerProjectLead)
 	switch {
 	case namesSomeone && handler.ID.IsNull():
-		diags.AddAttributeError(at.AtName("id"), "Missing workflow handler ID",
-			fmt.Sprintf("A %s handler needs the id of the %s.", handlerType, handlerType))
+		diags.AddAttributeError(
+			at.AtName("id"),
+			"Missing workflow handler ID",
+			fmt.Sprintf("A %s handler needs the id of the %s.", handlerType, handlerType),
+		)
 	case namesSomeone && isKnown(handler.ID) && handler.ID.ValueString() == "":
-		diags.AddAttributeError(at.AtName("id"), "Missing workflow handler ID",
-			fmt.Sprintf("The id is empty. Set the id of the %s.", handlerType))
+		diags.AddAttributeError(
+			at.AtName("id"),
+			"Missing workflow handler ID",
+			fmt.Sprintf("The id is empty. Set the id of the %s.", handlerType),
+		)
 	case !namesSomeone && !handler.ID.IsNull():
-		diags.AddAttributeError(at.AtName("id"), "Unexpected workflow handler ID",
-			"A project_lead handler is the lead of the issue's project and takes no id. Remove the id.")
+		diags.AddAttributeError(
+			at.AtName("id"),
+			"Unexpected workflow handler ID",
+			"A project_lead handler is the lead of the issue's project and takes no id. Remove the id.",
+		)
 	}
 	return diags
 }

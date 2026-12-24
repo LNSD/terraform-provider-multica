@@ -325,13 +325,19 @@ func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	if workflowID := config.WorkflowID.ValueString(); workflowID != "" {
 		workflow, err := r.client.IssueWorkflows.Get(ctx, client.IssueWorkflowID(workflowID))
 		if err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("workflow_id"), "Unable to read issue workflow",
-				fmt.Sprintf("Reading issue workflow %q from Multica failed: %s.", workflowID, err))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("workflow_id"),
+				"Unable to read issue workflow",
+				fmt.Sprintf("Reading issue workflow %q from Multica failed: %s.", workflowID, err),
+			)
 			return
 		}
 		if workflow.IsDefault {
-			resp.Diagnostics.AddAttributeError(path.Root("workflow_id"), "Default workflow named by its ID",
-				"Multica stores a project on the Default workflow as having no workflow, so its ID would never read back. Use workflow_id = \"\" for the Default workflow.")
+			resp.Diagnostics.AddAttributeError(
+				path.Root("workflow_id"),
+				"Default workflow named by its ID",
+				"Multica stores a project on the Default workflow as having no workflow, so its ID would never read back. Use workflow_id = \"\" for the Default workflow.",
+			)
 			return
 		}
 	}
@@ -348,8 +354,11 @@ func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	id := client.ProjectID(state.ID.ValueString())
 	mappingPlan, err := r.client.Projects.PlanSetWorkflow(ctx, id, request)
 	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("workflow_id"), "Workflow switch refused",
-			fmt.Sprintf("Checking the workflow switch of project %q with Multica failed: %s.", id, err))
+		resp.Diagnostics.AddAttributeError(
+			path.Root("workflow_id"),
+			"Workflow switch refused",
+			fmt.Sprintf("Checking the workflow switch of project %q with Multica failed: %s.", id, err),
+		)
 		return
 	}
 	resp.Diagnostics.Append(checkStatusMapping(ctx, path.Root("workflow_status_mapping"), config.WorkflowStatusMapping, mappingPlan)...)
@@ -597,8 +606,11 @@ func (r *projectResource) checkLeadAgentSupported(ctx context.Context, req resou
 	// has none.
 	unsetOnCreate := req.State.Raw.IsNull() && config.LeadAgentID.IsNull()
 	if unsetOnCreate || (isKnown(plan.LeadAgentID) && plan.LeadAgentID.ValueString() == "") {
-		resp.Diagnostics.AddAttributeError(path.Root("checkin_enabled"), "Check-in needs a Lead Agent",
-			"The Lead Agent does the check-in, and the project has none. Set lead_agent_id, or remove checkin_enabled.")
+		resp.Diagnostics.AddAttributeError(
+			path.Root("checkin_enabled"),
+			"Check-in needs a Lead Agent",
+			"The Lead Agent does the check-in, and the project has none. Set lead_agent_id, or remove checkin_enabled.",
+		)
 	}
 }
 

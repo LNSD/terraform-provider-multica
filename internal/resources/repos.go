@@ -108,18 +108,27 @@ func (r *reposResource) ValidateConfig(ctx context.Context, req resource.Validat
 		if isKnown(repo.URL) {
 			repoURL := repo.URL.ValueString()
 			if hasSurroundingSpace(repoURL) {
-				resp.Diagnostics.AddAttributeError(urlPath, "Invalid repository URL",
-					fmt.Sprintf("The URL %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", repoURL))
+				resp.Diagnostics.AddAttributeError(
+					urlPath,
+					"Invalid repository URL",
+					surroundingSpaceDetail(fmt.Sprintf("URL %q", repoURL)),
+				)
 			}
 			if seenURLs[repoURL] {
-				resp.Diagnostics.AddAttributeError(urlPath, "Duplicate repository URL",
-					fmt.Sprintf("The URL %q is listed more than once. Multica keeps only the first entry, so list each repository once.", repoURL))
+				resp.Diagnostics.AddAttributeError(
+					urlPath,
+					"Duplicate repository URL",
+					fmt.Sprintf("The URL %q is listed more than once. Multica keeps only the first entry, so list each repository once.", repoURL),
+				)
 			}
 			seenURLs[repoURL] = true
 		}
 		if isKnown(repo.Description) && hasSurroundingSpace(repo.Description.ValueString()) {
-			resp.Diagnostics.AddAttributeError(path.Root("repos").AtListIndex(i).AtName("description"), "Invalid repository description",
-				"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.")
+			resp.Diagnostics.AddAttributeError(
+				path.Root("repos").AtListIndex(i).AtName("description"),
+				"Invalid repository description",
+				surroundingSpaceDetail("description"),
+			)
 		}
 	}
 }
@@ -171,8 +180,10 @@ func (r *reposResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 	if !found {
-		resp.Diagnostics.AddError("Workspace not found",
-			fmt.Sprintf("Workspace %q was not found in Multica. Check the provider's workspace setting.", r.client.WorkspaceID()))
+		resp.Diagnostics.AddError(
+			"Workspace not found",
+			fmt.Sprintf("Workspace %q was not found in Multica. Check the provider's workspace setting.", r.client.WorkspaceID()),
+		)
 		return
 	}
 	planned := toClientRepos(plan.Repos)
@@ -251,8 +262,10 @@ func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 	if !found {
-		resp.Diagnostics.AddError("Workspace not found",
-			fmt.Sprintf("Workspace %q was not found in Multica. Check the provider's workspace setting.", r.client.WorkspaceID()))
+		resp.Diagnostics.AddError(
+			"Workspace not found",
+			fmt.Sprintf("Workspace %q was not found in Multica. Check the provider's workspace setting.", r.client.WorkspaceID()),
+		)
 		return
 	}
 	current := map[string]string{}

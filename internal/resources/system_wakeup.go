@@ -140,14 +140,14 @@ func (r *systemWakeupResource) ValidateConfig(ctx context.Context, req resource.
 		resp.Diagnostics.AddAttributeError(
 			path.Root("instruction"),
 			"Invalid system wakeup instruction",
-			"The instruction starts or ends with whitespace, which Multica removes. Remove it, for example with chomp() around a heredoc.",
+			surroundingSpaceDetail("instruction")+heredocHint,
 		)
 	}
 	if len(instruction) > client.MaxSystemWakeupInstruction {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("instruction"),
-			"System wakeup instruction too long",
-			fmt.Sprintf("The instruction is %d bytes; Multica accepts at most %d.", len(instruction), client.MaxSystemWakeupInstruction),
+			"Invalid system wakeup instruction",
+			fmt.Sprintf("The instruction is %d bytes long. Multica accepts at most %d.", len(instruction), client.MaxSystemWakeupInstruction),
 		)
 	}
 }

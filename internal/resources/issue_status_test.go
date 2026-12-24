@@ -47,7 +47,7 @@ func TestIssueStatusValidateConfig_WithNameOverLimit_ReturnsAttributeError(t *te
 	diags := runValidateConfig(t, &issueStatusResource{}, &config)
 
 	//* Then
-	expectAttributeError(t, diags, "name", "The name is 65 characters long. Use 1 to 64 characters.")
+	expectAttributeError(t, diags, "name", "The name is 65 characters long. Multica accepts 1 to 64.")
 }
 
 func TestIssueStatusValidateConfig_WithDescriptionAtLimit_ReturnsNoDiagnostics(t *testing.T) {
@@ -79,5 +79,5 @@ func TestIssueStatusValidateConfig_WithDescriptionOverLimit_ReturnsAttributeErro
 	diags := runValidateConfig(t, &issueStatusResource{}, &config)
 
 	//* Then
-	expectAttributeError(t, diags, "description", "The description is longer than 256 characters. Shorten it.")
+	expectAttributeError(t, diags, "description", "The description is 257 characters long. Multica accepts at most 256.")
 }
