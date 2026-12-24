@@ -90,6 +90,9 @@ func (s *SystemWakeupsService) Get(ctx context.Context, rule string) (*SystemWak
 //
 //upstream:handler UpdateWorkspaceSystemWakeup
 func (s *SystemWakeupsService) Update(ctx context.Context, rule string, update SystemWakeupUpdate) (*SystemWakeup, error) {
+	// The rule is stored in the workspace's settings document.
+	unlock := s.client.Workspaces.LockSettings()
+	defer unlock()
 	var rules []SystemWakeup
 	if err := s.client.do(ctx, http.MethodPut, "/api/system-wakeups/"+url.PathEscape(rule), update, &rules); err != nil {
 		return nil, fmt.Errorf("update system wakeup %q: %w", rule, err)
