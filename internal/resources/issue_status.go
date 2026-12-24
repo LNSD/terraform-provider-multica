@@ -30,6 +30,13 @@ var (
 	}
 )
 
+// The limits Multica puts on an issue status, in characters. Upstream: literals
+// in server/internal/handler/issue_status.go.
+const (
+	issueStatusNameMaxLength        = 64
+	issueStatusDescriptionMaxLength = 256
+)
+
 // issueStatusDefaultColor is the color the Multica web app preselects for a
 // new status. The server requires one.
 const issueStatusDefaultColor = "#3b82f6"
@@ -145,20 +152,20 @@ func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.V
 				"Invalid issue status name",
 				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
 			)
-		} else if length := utf8.RuneCountInString(name); length < 1 || length > 64 {
+		} else if length := utf8.RuneCountInString(name); length < 1 || length > issueStatusNameMaxLength {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid issue status name",
-				fmt.Sprintf("The name is %d characters long. Use 1 to 64 characters.", length),
+				fmt.Sprintf("The name is %d characters long. Use 1 to %d characters.", length, issueStatusNameMaxLength),
 			)
 		}
 	}
 
-	if isKnown(config.Description) && utf8.RuneCountInString(config.Description.ValueString()) > 256 {
+	if isKnown(config.Description) && utf8.RuneCountInString(config.Description.ValueString()) > issueStatusDescriptionMaxLength {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("description"),
 			"Invalid issue status description",
-			"The description is longer than 256 characters. Shorten it.",
+			fmt.Sprintf("The description is longer than %d characters. Shorten it.", issueStatusDescriptionMaxLength),
 		)
 	}
 

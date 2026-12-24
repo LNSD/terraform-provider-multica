@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -17,6 +18,10 @@ import (
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
+
+// labelNameMaxLength is the longest label name the server accepts, in
+// characters. Upstream: maxLabelNameLen.
+const labelNameMaxLength = 32
 
 var (
 	_ resource.ResourceWithConfigure      = &labelResource{}
@@ -103,12 +108,22 @@ func (r *labelResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 
-	if isKnown(config.Name) && hasSurroundingSpace(config.Name.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("name"),
-			"Invalid label name",
-			fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", config.Name.ValueString()),
-		)
+	if isKnown(config.Name) {
+		name := config.Name.ValueString()
+		if length := utf8.RuneCountInString(name); length < 1 || length > labelNameMaxLength {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid label name",
+				fmt.Sprintf("The name is %d characters long. Multica accepts 1 to %d.", length, labelNameMaxLength),
+			)
+		}
+		if hasSurroundingSpace(name) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid label name",
+				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+			)
+		}
 	}
 	if isKnown(config.Description) && hasSurroundingSpace(config.Description.ValueString()) {
 		resp.Diagnostics.AddAttributeError(

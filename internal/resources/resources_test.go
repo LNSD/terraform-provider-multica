@@ -89,6 +89,40 @@ func runCreate(t *testing.T, r resource.Resource, planned, config any) resource.
 	return resp
 }
 
+// runValidateConfig calls r.ValidateConfig on config, a model of r, and
+// returns its diagnostics.
+func runValidateConfig(t *testing.T, r resource.ResourceWithValidateConfig, config any) diag.Diagnostics {
+	t.Helper()
+	ctx := t.Context()
+	var schemaResp resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+	state := tfsdk.State{Schema: schemaResp.Schema}
+	if diags := state.Set(ctx, config); diags.HasError() {
+		t.Fatalf("building the configuration: %v", diags)
+	}
+	req := resource.ValidateConfigRequest{Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: state.Raw}}
+
+	var resp resource.ValidateConfigResponse
+	r.ValidateConfig(ctx, req, &resp)
+	return resp.Diagnostics
+}
+
+// expectAttributeError fails t unless diags is exactly one error, on the
+// attribute name, with the given detail.
+func expectAttributeError(t *testing.T, diags diag.Diagnostics, name, detail string) {
+	t.Helper()
+	if len(diags) != 1 || diags.ErrorsCount() != 1 {
+		t.Fatalf("diagnostics = %v, want one error", diags)
+	}
+	withPath, ok := diags[0].(diag.DiagnosticWithPath)
+	if !ok || !withPath.Path().Equal(path.Root(name)) {
+		t.Errorf("error = %v, want an attribute error on %s", diags[0], name)
+	}
+	if got := diags[0].Detail(); got != detail {
+		t.Errorf("error detail = %q, want %q", got, detail)
+	}
+}
+
 // stateString returns the string attribute name of state.
 func stateString(t *testing.T, state tfsdk.State, name string) string {
 	t.Helper()

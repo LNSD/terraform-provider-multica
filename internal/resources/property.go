@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -18,6 +19,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+)
+
+// The limits Multica puts on a property, in characters. Upstream:
+// maxPropertyNameLen, maxPropertyDescriptionLen.
+const (
+	propertyNameMaxLength        = 32
+	propertyDescriptionMaxLength = 500
 )
 
 // propertyTypes are the value types the server accepts. Upstream:
@@ -157,19 +165,39 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 		return
 	}
 
-	if isKnown(config.Name) && hasSurroundingSpace(config.Name.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("name"),
-			"Invalid property name",
-			fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", config.Name.ValueString()),
-		)
+	if isKnown(config.Name) {
+		name := config.Name.ValueString()
+		if length := utf8.RuneCountInString(name); length < 1 || length > propertyNameMaxLength {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid property name",
+				fmt.Sprintf("The name is %d characters long. Multica accepts 1 to %d.", length, propertyNameMaxLength),
+			)
+		}
+		if hasSurroundingSpace(name) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid property name",
+				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+			)
+		}
 	}
-	if isKnown(config.Description) && hasSurroundingSpace(config.Description.ValueString()) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("description"),
-			"Invalid property description",
-			"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.",
-		)
+	if isKnown(config.Description) {
+		description := config.Description.ValueString()
+		if length := utf8.RuneCountInString(description); length > propertyDescriptionMaxLength {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("description"),
+				"Invalid property description",
+				fmt.Sprintf("The description is %d characters long. Multica accepts at most %d; set \"\" for none.", length, propertyDescriptionMaxLength),
+			)
+		}
+		if hasSurroundingSpace(description) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("description"),
+				"Invalid property description",
+				"The description starts or ends with whitespace, which Multica removes. Remove it from the configuration.",
+			)
+		}
 	}
 
 	if isKnown(config.Icon) && hasSurroundingSpace(config.Icon.ValueString()) {
