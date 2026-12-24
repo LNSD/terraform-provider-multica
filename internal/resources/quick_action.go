@@ -190,11 +190,11 @@ func (r *quickActionResource) Create(ctx context.Context, req resource.CreateReq
 	// An unset description or visibility is sent as "": Multica creates the
 	// action with no description, and public.
 	request := client.CreateQuickActionRequest{
-		Name:         config.Name.ValueString(),
+		Name:         plan.Name.ValueString(),
 		Description:  config.Description.ValueString(),
-		AssigneeType: client.QuickActionAssigneeType(config.AssigneeType.ValueString()),
-		AssigneeID:   config.AssigneeID.ValueString(),
-		Prompt:       config.Prompt.ValueString(),
+		AssigneeType: client.QuickActionAssigneeType(plan.AssigneeType.ValueString()),
+		AssigneeID:   plan.AssigneeID.ValueString(),
+		Prompt:       plan.Prompt.ValueString(),
 		Visibility:   client.QuickActionVisibility(config.Visibility.ValueString()),
 	}
 	action, err := r.client.QuickActions.Create(ctx, request)
@@ -269,11 +269,11 @@ func (r *quickActionResource) Update(ctx context.Context, req resource.UpdateReq
 	// An attribute unset in the configuration is nil, so Multica keeps it.
 	// A configured "" description is sent, and clears it.
 	request := client.UpdateQuickActionRequest{
-		Name:         config.Name.ValueStringPointer(),
+		Name:         plan.Name.ValueStringPointer(),
 		Description:  config.Description.ValueStringPointer(),
-		AssigneeType: (*client.QuickActionAssigneeType)(config.AssigneeType.ValueStringPointer()),
-		AssigneeID:   config.AssigneeID.ValueStringPointer(),
-		Prompt:       config.Prompt.ValueStringPointer(),
+		AssigneeType: (*client.QuickActionAssigneeType)(plan.AssigneeType.ValueStringPointer()),
+		AssigneeID:   plan.AssigneeID.ValueStringPointer(),
+		Prompt:       plan.Prompt.ValueStringPointer(),
 		Visibility:   (*client.QuickActionVisibility)(config.Visibility.ValueStringPointer()),
 		Status:       (*client.QuickActionStatus)(config.Status.ValueStringPointer()),
 	}

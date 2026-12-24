@@ -22,6 +22,7 @@ type agentFixture struct {
 	name       string
 	visibility string
 	envValue   string
+	maxTasks   int
 	// avatarURL is left out of the config when empty.
 	avatarURL string
 }
@@ -41,7 +42,7 @@ resource "multica_agent" "test" {
   custom_args  = ["--verbose"]
   visibility   = %q
 
-  max_concurrent_tasks = 2
+  max_concurrent_tasks = %d
 
   custom_env = {
     TEST_VALUE = %q
@@ -49,7 +50,7 @@ resource "multica_agent" "test" {
 
   mcp_config = jsonencode({ mcpServers = {} })
 }
-`, f.name, avatarLine, f.runtimeID, f.visibility, f.envValue)
+`, f.name, avatarLine, f.runtimeID, f.visibility, f.maxTasks, f.envValue)
 }
 
 func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
@@ -66,6 +67,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				name:       name,
 				visibility: "private",
 				envValue:   "one",
+				maxTasks:   2,
 			}),
 			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
@@ -75,6 +77,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				name:       name + "-renamed",
 				visibility: "workspace",
 				envValue:   "two",
+				maxTasks:   3,
 				avatarURL:  "https://example.com/two.png",
 			}),
 			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
@@ -105,6 +108,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 				name:       name + "-renamed",
 				visibility: "workspace",
 				envValue:   "two",
+				maxTasks:   3,
 			}),
 			ConfigStateChecks: []statecheck.StateCheck{avatarRemoved.Record()},
 		},
@@ -130,6 +134,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	updated.Check(t,
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("max_concurrent_tasks"), knownvalue.Int64Exact(3)),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("custom_env").AtMapKey("TEST_VALUE"), knownvalue.StringExact("two")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/two.png")),
 	)

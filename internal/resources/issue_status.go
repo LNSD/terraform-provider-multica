@@ -179,21 +179,22 @@ func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.V
 }
 
 func (r *issueStatusResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan issueStatusModel
+	var plan, config issueStatusModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	request := client.CreateIssueStatusRequest{
 		Name:        plan.Name.ValueString(),
-		Description: plan.Description.ValueString(),
+		Description: config.Description.ValueString(),
 		Category:    client.IssueStatusCategory(plan.Category.ValueString()),
 		Color:       issueStatusDefaultColor,
-		Icon:        client.IssueStatusIcon(plan.Icon.ValueString()),
+		Icon:        client.IssueStatusIcon(config.Icon.ValueString()),
 	}
-	if isKnown(plan.Color) {
-		request.Color = plan.Color.ValueString()
+	if !config.Color.IsNull() {
+		request.Color = config.Color.ValueString()
 	}
 	status, err := r.client.IssueStatuses.Create(ctx, request)
 	if err != nil {

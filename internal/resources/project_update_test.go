@@ -10,7 +10,7 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
-func TestProjectUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndVisibility(t *testing.T) {
+func TestProjectUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitle(t *testing.T) {
 	//* Given
 	server := multicatest.Start(t)
 	server.AnswerJSON("PUT /api/projects/p1", http.StatusOK, client.Project{ID: "p1", Title: "new"})
@@ -56,8 +56,7 @@ func TestProjectUpdate_RenameWithOptionalAttributesUnset_SendsOnlyTitleAndVisibi
 	runUpdate(t, &projectResource{client: c}, &prior, &planned, &config)
 
 	//* Then
-	// visibility is always sent: the planned value, kept from state.
-	expectWrite(t, server, http.MethodPut, "/api/projects/p1", "title", "visibility")
+	expectWrite(t, server, http.MethodPut, "/api/projects/p1", "title")
 }
 
 func TestProjectUpdate_MemberReadFails_StateHoldsWrittenTitle(t *testing.T) {
@@ -141,5 +140,5 @@ func TestProjectUpdate_RenameWithLeadAgentAndCheckinUnchanged_DoesNotSendThem(t 
 	//* Then
 	// Sent unchanged, they would fail the rename for a token whose user does
 	// not own the project's chat.
-	expectWrite(t, server, http.MethodPut, "/api/projects/p1", "title", "visibility")
+	expectWrite(t, server, http.MethodPut, "/api/projects/p1", "title")
 }
