@@ -2,6 +2,7 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -24,13 +25,15 @@ import (
 var (
 	autopilotAssigneeTypes  = []string{string(client.AutopilotAssigneeAgent), string(client.AutopilotAssigneeSquad)}
 	autopilotStatuses       = []string{string(client.AutopilotActive), string(client.AutopilotPaused)}
-	autopilotExecutionModes = []string{string(client.AutopilotCreateIssue), string(client.AutopilotRunOnly)}
+	autopilotExecutionModes = []string{string(client.AutopilotCreateIssue), string(client.AutopilotRunOnly), string(client.AutopilotChatTurn)}
 )
 
 var (
-	_ resource.ResourceWithConfigure   = &autopilotResource{}
-	_ resource.ResourceWithImportState = &autopilotResource{}
-	_ resource.ResourceWithIdentity    = &autopilotResource{}
+	_ resource.ResourceWithConfigure      = &autopilotResource{}
+	_ resource.ResourceWithImportState    = &autopilotResource{}
+	_ resource.ResourceWithIdentity       = &autopilotResource{}
+	_ resource.ResourceWithValidateConfig = &autopilotResource{}
+	_ resource.ResourceWithModifyPlan     = &autopilotResource{}
 )
 
 // NewAutopilotResource returns the multica_autopilot resource.
@@ -86,7 +89,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"project_id": schema.StringAttribute{
-				Description: "UUID of the project the autopilot's issues are filed in." +
+				Description: "UUID of the project the autopilot's issues are filed in, or whose chat `chat_turn` posts in." +
 					" Left unset, Terraform does not manage it, so a project set in Multica is kept; `\"\"` removes it.",
 				Optional:      true,
 				Computed:      true,
@@ -111,8 +114,10 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"execution_mode": schema.StringAttribute{
 				Validators: []validator.String{stringvalidator.OneOf(autopilotExecutionModes...)},
-				Description: "`create_issue` (each run files an issue) or `run_only`." +
-					" Left unset, Terraform does not manage it, so a mode set in Multica is kept; a new autopilot is `create_issue`.",
+				Description: "`create_issue` (each run files an issue), `run_only`, or `chat_turn` (each run posts a turn in the project's chat for its Lead Agent)." +
+					" Left unset, Terraform does not manage it, so a mode set in Multica is kept; a new autopilot is `create_issue`." +
+					" `chat_turn` needs `project_id`, naming a project with a Lead Agent, and only the owner of that project's chat may set it: the user whose token set the project's first `lead_agent_id`. Multica answers anyone else with a 403." +
+					" `chat_turn` requires " + multicaV1Requirement + ".",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -134,6 +139,37 @@ func (r *autopilotResource) IdentitySchema(_ context.Context, _ resource.Identit
 
 func (r *autopilotResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
+}
+
+func (r *autopilotResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config autopilotModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// Null and "" both name no project.
+	if isChatTurn(config.ExecutionMode) && !config.ProjectID.IsUnknown() && config.ProjectID.ValueString() == "" {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("project_id"),
+			"Autopilot chat turn needs a project",
+			`An autopilot with execution_mode = "chat_turn" posts in a project's chat. Set project_id, or use another execution_mode.`,
+		)
+	}
+}
+
+// ModifyPlan rejects chat_turn on a server that cannot do it.
+func (r *autopilotResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// A null plan is a destroy.
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var executionMode types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("execution_mode"), &executionMode)...)
+	if !isChatTurn(executionMode) {
+		return
+	}
+	setting := multicaV1Setting{path.Root("execution_mode"), `execution_mode = "chat_turn"`}
+	checkMulticaV1Supported(ctx, r.client, []multicaV1Setting{setting}, &resp.Diagnostics)
 }
 
 func (r *autopilotResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -256,6 +292,11 @@ func (r *autopilotResource) Update(ctx context.Context, req resource.UpdateReque
 		ExecutionMode:      (*client.AutopilotExecutionMode)(config.ExecutionMode.ValueStringPointer()),
 		IssueTitleTemplate: config.IssueTitleTemplate.ValueStringPointer(),
 	}
+	// The server keeps the previous project's chat, and refuses it on
+	// another project. The plan also holds a chat_turn set in Multica.
+	if isChatTurn(plan.ExecutionMode) {
+		request.TargetChatSessionID = json.RawMessage("null")
+	}
 	id := client.AutopilotID(state.ID.ValueString())
 	autopilot, err := r.client.Autopilots.Update(ctx, id, request)
 	if err != nil {
@@ -298,6 +339,11 @@ func (r *autopilotResource) Delete(ctx context.Context, req resource.DeleteReque
 
 func (r *autopilotResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
+}
+
+// isChatTurn reports whether executionMode is chat_turn.
+func isChatTurn(executionMode types.String) bool {
+	return executionMode.ValueString() == string(client.AutopilotChatTurn)
 }
 
 // applyAutopilot copies what the server returned into model.

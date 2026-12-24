@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -25,6 +26,9 @@ const (
 	AutopilotCreateIssue AutopilotExecutionMode = "create_issue"
 	// AutopilotRunOnly runs the assignee without filing an issue.
 	AutopilotRunOnly AutopilotExecutionMode = "run_only"
+	// AutopilotChatTurn posts a turn in the chat of the autopilot's project,
+	// for its Lead Agent. Added in ProjectLeadAgentSince.
+	AutopilotChatTurn AutopilotExecutionMode = "chat_turn"
 )
 
 // AutopilotStatus is whether an autopilot fires.
@@ -104,6 +108,14 @@ type UpdateAutopilotRequest struct {
 	Status             *AutopilotStatus        `json:"status,omitempty"`
 	ExecutionMode      *AutopilotExecutionMode `json:"execution_mode,omitempty"`
 	IssueTitleTemplate *string                 `json:"issue_title_template,omitempty"`
+	// TargetChatSessionID is the chat an AutopilotChatTurn autopilot posts
+	// in, as raw JSON. Omitted, the server keeps the current chat and refuses
+	// it when ProjectID names another project; null makes it take the
+	// project's chat. It is a field of its own rather than a bool that
+	// MarshalJSON turns into null, so the contract test checks its name.
+	//
+	//upstream:since v0.17.1
+	TargetChatSessionID json.RawMessage `json:"target_chat_session_id,omitempty"`
 }
 
 // AutopilotsService is the /api/autopilots endpoints. Reach it as

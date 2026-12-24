@@ -11,6 +11,11 @@ import (
 	"strings"
 )
 
+// FeatureMulticaV1 is the key in Workspace.FeatureFlags of the flag that
+// gates a project's Lead Agent and check-in, and AutopilotChatTurn. It is off
+// by default.
+const FeatureMulticaV1 = "multica_v1"
+
 // Workspace is a Multica workspace.
 //
 // Only the fields the provider needs are decoded.
@@ -39,6 +44,11 @@ type Workspace struct {
 	// image in private storage the server returns a signed URL; see
 	// IsServedAvatarURLFor.
 	AvatarURL *string `json:"avatar_url"`
+	// FeatureFlags says which gated features the server has on for the
+	// workspace, by key, such as FeatureMulticaV1.
+	//
+	//upstream:since v0.17.1
+	FeatureFlags map[string]bool `json:"feature_flags"`
 }
 
 // WorkspaceRepo is one repository registered with a workspace.

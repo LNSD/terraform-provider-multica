@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -137,4 +138,50 @@ resource "multica_autopilot" "archived" {
 	//* Then
 	listed.Check(t, expectFinds("multica_autopilot", idOf(&keptID), idOf(&archivedID))...)
 	// No destroy assertion: the API archives an autopilot and never deletes it.
+}
+
+func TestAccAutopilot_ChatTurnMovedToAnotherProject_ConvergesWithConfig(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	requireLeadAgentSupport(t)
+	title := testName("autopilot-chat-turn")
+	config := func(project string) string {
+		return fmt.Sprintf(`
+resource "multica_project" "one" {
+  title         = "%[1]s-one"
+  lead_agent_id = multica_agent.test.id
+}
+
+resource "multica_project" "two" {
+  title         = "%[1]s-two"
+  lead_agent_id = multica_agent.test.id
+}
+`, title) + autopilotConfig(runtimeID, title, `
+  execution_mode = "chat_turn"
+  project_id     = multica_project.`+project+`.id
+`)
+	}
+	created := multicatest.NewState("created")
+	moved := multicatest.NewState("moved")
+	steps := []resource.TestStep{
+		{Config: config("one"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
+		{Config: config("two"), ConfigStateChecks: []statecheck.StateCheck{moved.Record()}},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// No destroy assertion: the API archives an autopilot and never deletes it.
+	created.Check(t,
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("execution_mode"), knownvalue.StringExact("chat_turn")),
+		statecheck.CompareValuePairs("multica_autopilot.test", tfjsonpath.New("project_id"), "multica_project.one", tfjsonpath.New("id"), compare.ValuesSame()),
+	)
+	moved.Check(t,
+		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("execution_mode"), knownvalue.StringExact("chat_turn")),
+		statecheck.CompareValuePairs("multica_autopilot.test", tfjsonpath.New("project_id"), "multica_project.two", tfjsonpath.New("id"), compare.ValuesSame()),
+	)
 }

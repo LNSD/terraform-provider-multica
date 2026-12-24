@@ -6,8 +6,10 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -250,4 +252,183 @@ resource "multica_project" "test" {
 	//* Then
 	// No destroy assertion: the plan fails, so the test creates nothing.
 	failed.Match(t, regexp.MustCompile(`Project members need a private project`))
+}
+
+// leadAgentConfig declares two agents, lead1 and lead2, and a project with
+// the given lines.
+func leadAgentConfig(runtimeID, title, lines string) string {
+	return fmt.Sprintf(`
+resource "multica_agent" "lead1" {
+  name       = "%[2]s-lead1"
+  runtime_id = %[1]q
+}
+
+resource "multica_agent" "lead2" {
+  name       = "%[2]s-lead2"
+  runtime_id = %[1]q
+}
+
+resource "multica_project" "test" {
+  title = %[2]q
+  %[3]s
+}
+`, runtimeID, title, lines)
+}
+
+func TestAccProject_LeadAgentSetChangedRemoved_ConvergesWithConfig(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	requireLeadAgentSupport(t)
+	title := testName("project-lead-agent")
+	created := multicatest.NewState("created")
+	changed := multicatest.NewState("changed")
+	paused := multicatest.NewState("paused")
+	resumed := multicatest.NewState("resumed")
+	removed := multicatest.NewState("removed")
+	steps := []resource.TestStep{
+		{
+			Config: leadAgentConfig(runtimeID, title, `
+  lead_agent_id            = multica_agent.lead1.id
+  checkin_enabled          = true
+  checkin_interval_seconds = 3600`),
+			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
+		},
+		{ResourceName: "multica_project.test", ImportState: true, ImportStateVerify: true},
+		{
+			Config: leadAgentConfig(runtimeID, title, `
+  lead_agent_id            = multica_agent.lead2.id
+  checkin_enabled          = true
+  checkin_interval_seconds = 3600`),
+			ConfigStateChecks: []statecheck.StateCheck{changed.Record()},
+		},
+		{
+			Config: leadAgentConfig(runtimeID, title, `
+  lead_agent_id            = multica_agent.lead2.id
+  checkin_enabled          = false
+  checkin_interval_seconds = 3600`),
+			ConfigStateChecks: []statecheck.StateCheck{paused.Record()},
+		},
+		{
+			Config: leadAgentConfig(runtimeID, title, `
+  lead_agent_id            = multica_agent.lead2.id
+  checkin_enabled          = true
+  checkin_interval_seconds = 1800`),
+			ConfigStateChecks: []statecheck.StateCheck{resumed.Record()},
+		},
+		{
+			// Removing the Lead Agent turns the unmanaged check-in off.
+			Config:            leadAgentConfig(runtimeID, title, `lead_agent_id = ""`),
+			ConfigStateChecks: []statecheck.StateCheck{removed.Record()},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	created.Check(t,
+		statecheck.CompareValuePairs("multica_project.test", tfjsonpath.New("lead_agent_id"), "multica_agent.lead1", tfjsonpath.New("id"), compare.ValuesSame()),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(true)),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_interval_seconds"), knownvalue.Int64Exact(3600)),
+	)
+	changed.Check(t,
+		statecheck.CompareValuePairs("multica_project.test", tfjsonpath.New("lead_agent_id"), "multica_agent.lead2", tfjsonpath.New("id"), compare.ValuesSame()),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(true)),
+	)
+	paused.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(false)))
+	resumed.Check(t,
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(true)),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_interval_seconds"), knownvalue.Int64Exact(1800)),
+	)
+	removed.Check(t,
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("lead_agent_id"), knownvalue.StringExact("")),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(false)),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_interval_seconds"), knownvalue.Int64Exact(1800)),
+	)
+	assertDestroyed(t, removed, "multica_project", getProject)
+}
+
+func TestAccProject_LeadAgentSetInMultica_KeptWhenUnset(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	requireLeadAgentSupport(t)
+	title := testName("project-lead-agent-unset")
+	var projectID, agentID string
+	refreshing := multicatest.NewPlan("refreshing")
+	kept := multicatest.NewState("kept")
+	config := leadAgentConfig(runtimeID, title, "")
+	steps := []resource.TestStep{
+		{
+			Config: config,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("id"), captureString{into: &projectID}),
+				statecheck.ExpectKnownValue("multica_agent.lead1", tfjsonpath.New("id"), captureString{into: &agentID}),
+			},
+		},
+		{
+			PreConfig: func() {
+				enabled, interval, lead := true, int64(1800), client.AgentID(agentID)
+				_, err := requireAcceptanceClient(t).Projects.Update(t.Context(), client.ProjectID(projectID),
+					client.UpdateProjectRequest{LeadAgentID: &lead, CheckinEnabled: &enabled, CheckinIntervalSeconds: &interval})
+				if err != nil {
+					t.Fatalf("setting the Lead Agent in Multica: %v", err)
+				}
+			},
+			Config:            config,
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{refreshing.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{kept.Record()},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	refreshing.Check(t, plancheck.ExpectEmptyPlan())
+	kept.Check(t,
+		statecheck.CompareValuePairs("multica_project.test", tfjsonpath.New("lead_agent_id"), "multica_agent.lead1", tfjsonpath.New("id"), compare.ValuesSame()),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(true)),
+		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_interval_seconds"), knownvalue.Int64Exact(1800)),
+	)
+	assertDestroyed(t, kept, "multica_project", getProject)
+}
+
+// TestAccProject_LeadAgentOnMinimumServer_FailsPlan runs only against a
+// server older than lead_agent_id (the acceptance job's minimum-server run,
+// which selects it by MinimumServer in the name): setting it fails the plan,
+// and leaving it unset applies with no drift.
+func TestAccProject_LeadAgentOnMinimumServer_FailsPlan(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	if acceptanceRun() && serverHasLeadAgent(t) {
+		t.Skip("the server has lead_agent_id")
+	}
+	title := testName("project-old")
+	var failed multicatest.Errors
+	unset := multicatest.NewState("unset")
+	steps := []resource.TestStep{
+		{Config: leadAgentConfig(runtimeID, title, `lead_agent_id = multica_agent.lead1.id`)},
+		{
+			Config:            leadAgentConfig(runtimeID, title, ""),
+			ConfigStateChecks: []statecheck.StateCheck{unset.Record()},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
+		Steps:                    steps,
+	})
+
+	//* Then
+	failed.Match(t, regexp.MustCompile(`lead_agent_id needs Multica v0\.17\.1 or later`))
+	unset.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Null()))
+	assertDestroyed(t, unset, "multica_project", getProject)
 }

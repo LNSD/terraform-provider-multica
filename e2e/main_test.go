@@ -163,6 +163,8 @@ func startServer(ctx context.Context) (string, func(), error) {
 			"JWT_SECRET":                    "e2e-only-secret-not-used-anywhere-else",
 			"APP_ENV":                       "test",
 			"MULTICA_DEV_VERIFICATION_CODE": verificationCode,
+			// Lets the server store a project's Lead Agent and check-in.
+			"FF_MULTICA_V1": "true",
 		}),
 		testcontainers.WithWaitStrategy(
 			wait.ForHTTP("/healthz").WithPort("8080/tcp").WithStartupTimeout(2*time.Minute),

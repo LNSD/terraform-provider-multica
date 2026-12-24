@@ -80,6 +80,26 @@ func requireAcceptanceClient(t *testing.T) *client.Client {
 	return multicaClient
 }
 
+// requireLeadAgentSupport skips an acceptance test on a server older than a
+// project's Lead Agent.
+func requireLeadAgentSupport(t *testing.T) {
+	t.Helper()
+	if acceptanceRun() && !serverHasLeadAgent(t) {
+		t.Skipf("the server is older than Multica %s", client.ProjectLeadAgentSince.Original())
+	}
+}
+
+// serverHasLeadAgent reports whether the acceptance server has a project's
+// Lead Agent.
+func serverHasLeadAgent(t *testing.T) bool {
+	t.Helper()
+	multicaClient := requireAcceptanceClient(t)
+	if err := multicaClient.LoadServerVersion(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return multicaClient.Supports(client.ProjectLeadAgentSince)
+}
+
 // importID returns an ImportStateIdFunc that joins, with "/", the given
 // attributes of the resource at address, as a composite import ID.
 func importID(address string, attributes ...string) resource.ImportStateIdFunc {
