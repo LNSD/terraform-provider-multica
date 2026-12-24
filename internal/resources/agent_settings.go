@@ -30,27 +30,31 @@ import (
 // (maxAgentConversationStarters, maxAgentConversationStarterLabel and
 // maxAgentConversationStarterLength upstream).
 const (
-	maxConversationStarters           = 3
-	maxConversationStarterLabelLength = 80
-	maxConversationStarterPromptLen   = 4000
+	maxConversationStarters            = 3
+	conversationStarterLabelMaxLength  = 80
+	conversationStarterPromptMaxLength = 4000
 )
 
 // runtimeConfigTokenMask is what the server returns in place of
 // runtime_config.gateway.token (runtimeConfigGatewayTokenMask upstream).
 const runtimeConfigTokenMask = "***"
 
-// conversationStarterAttrTypes is the object type of a conversation_starters
-// element.
-var conversationStarterAttrTypes = map[string]attr.Type{
-	"label":  types.StringType,
-	"prompt": types.StringType,
-}
+// toolDetailsVisibilities are the values the server accepts for
+// tool_details_visibility.
+var toolDetailsVisibilities = []string{string(client.ToolDetailsEveryone), string(client.ToolDetailsRestricted)}
 
 // conversationStarterModel maps a conversation_starters element.
 type conversationStarterModel struct {
 	Label  types.String `tfsdk:"label"`
 	Prompt types.String `tfsdk:"prompt"`
 }
+
+// conversationStarterType is the object type of a conversation_starters
+// element.
+var conversationStarterType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"label":  types.StringType,
+	"prompt": types.StringType,
+}}
 
 // agentSettingsAttributes returns the schema of the agent settings.
 func agentSettingsAttributes() map[string]schema.Attribute {
@@ -63,11 +67,11 @@ func agentSettingsAttributes() map[string]schema.Attribute {
 			NestedObject: schema.NestedAttributeObject{
 				Attributes: map[string]schema.Attribute{
 					"label": schema.StringAttribute{
-						Description: fmt.Sprintf("Short text on the suggestion chip, at most %d characters.", maxConversationStarterLabelLength),
+						Description: fmt.Sprintf("Short text on the suggestion chip, at most %d characters.", conversationStarterLabelMaxLength),
 						Required:    true,
 					},
 					"prompt": schema.StringAttribute{
-						Description: fmt.Sprintf("Message sent when the suggestion is picked, at most %d characters.", maxConversationStarterPromptLen),
+						Description: fmt.Sprintf("Message sent when the suggestion is picked, at most %d characters.", conversationStarterPromptMaxLength),
 						Required:    true,
 					},
 				},
@@ -82,7 +86,7 @@ func agentSettingsAttributes() map[string]schema.Attribute {
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 		"tool_details_visibility": schema.StringAttribute{
-			Validators: []validator.String{stringvalidator.OneOf(string(client.ToolDetailsEveryone), string(client.ToolDetailsRestricted))},
+			Validators: []validator.String{stringvalidator.OneOf(toolDetailsVisibilities...)},
 			Description: fmt.Sprintf("Who may read the inputs and outputs of the agent's tool calls: `%s` or `%s`. "+
 				"Left unset, Terraform does not manage it, so a change made in Multica is kept. Only a person may change it, so applying it with an agent's task token fails. "+
 				"Requires Multica %s or later.", client.ToolDetailsEveryone, client.ToolDetailsRestricted, client.ToolDetailsVisibilitySince.Original()),
@@ -126,8 +130,8 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 		}
 		for i, starter := range starters {
 			at := path.Root("conversation_starters").AtListIndex(i)
-			diags.Append(validateStarterText(starter.Label, at, "label", maxConversationStarterLabelLength)...)
-			diags.Append(validateStarterText(starter.Prompt, at, "prompt", maxConversationStarterPromptLen)...)
+			validateStarterText(starter.Label, at, "label", conversationStarterLabelMaxLength, diags)
+			validateStarterText(starter.Prompt, at, "prompt", conversationStarterPromptMaxLength, diags)
 		}
 	}
 
@@ -158,10 +162,9 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 // the conversation starter at starter when the server would refuse it (empty
 // or too long) or trim it. The details name the attribute because OpenTofu
 // does not show the path of a nested one.
-func validateStarterText(value types.String, starter path.Path, attribute string, maxLength int) diag.Diagnostics {
-	var diags diag.Diagnostics
+func validateStarterText(value types.String, starter path.Path, attribute string, maxLength int, diags *diag.Diagnostics) {
 	if !isKnown(value) {
-		return diags
+		return
 	}
 	at := starter.AtName(attribute)
 	text := value.ValueString()
@@ -192,7 +195,6 @@ func validateStarterText(value types.String, starter path.Path, attribute string
 			lengthLimitDetail(attribute, length, maxLength),
 		)
 	}
-	return diags
 }
 
 // checkToolDetailsVisibilitySupported rejects tool_details_visibility on a
@@ -271,12 +273,12 @@ func applyAgentSettings(ctx context.Context, model *agentModel, agent *client.Ag
 
 	starters := []attr.Value{}
 	for _, starter := range agent.ConversationStarters {
-		starters = append(starters, types.ObjectValueMust(conversationStarterAttrTypes, map[string]attr.Value{
+		starters = append(starters, types.ObjectValueMust(conversationStarterType.AttrTypes, map[string]attr.Value{
 			"label":  types.StringValue(starter.Label),
 			"prompt": types.StringValue(starter.Prompt),
 		}))
 	}
-	startersValue, listDiags := types.ListValue(types.ObjectType{AttrTypes: conversationStarterAttrTypes}, starters)
+	startersValue, listDiags := types.ListValue(conversationStarterType, starters)
 	diags.Append(listDiags...)
 	model.ConversationStarters = startersValue
 

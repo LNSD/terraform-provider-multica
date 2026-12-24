@@ -20,17 +20,21 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
+// issuePrefixPattern is what Multica accepts as an issue prefix once it has
+// upper-cased it. Lower case is rejected here, so the state matches the
+// configuration.
+var issuePrefixPattern = regexp.MustCompile(`^[A-Z0-9]{1,10}$`)
+
+// agentGitIdentityModes are the values the server accepts for
+// agent_git_identity_mode.
+var agentGitIdentityModes = []string{string(client.AgentGitIdentityModeBot), string(client.AgentGitIdentityModeHost)}
+
 var (
 	_ resource.ResourceWithConfigure      = &workspaceSettingsResource{}
 	_ resource.ResourceWithImportState    = &workspaceSettingsResource{}
 	_ resource.ResourceWithIdentity       = &workspaceSettingsResource{}
 	_ resource.ResourceWithValidateConfig = &workspaceSettingsResource{}
 )
-
-// issuePrefixPattern is what Multica accepts as an issue prefix once it has
-// upper-cased it. Lower case is rejected here, so the state matches the
-// configuration.
-var issuePrefixPattern = regexp.MustCompile(`^[A-Z0-9]{1,10}$`)
 
 // NewWorkspaceSettingsResource returns the multica_workspace_settings
 // resource.
@@ -61,17 +65,6 @@ type workspaceSettingsModel struct {
 	CoAuthoredByEnabled      types.Bool   `tfsdk:"co_authored_by_enabled"`
 	PRMergeStatus            types.String `tfsdk:"pr_merge_status"`
 	AgentGitIdentityMode     types.String `tfsdk:"agent_git_identity_mode"`
-}
-
-// settingFlags pairs each boolean attribute with its settings key. The map
-// lets the update and the read loop over the flags without naming each one.
-func (m *workspaceSettingsModel) settingFlags() map[client.SettingFlag]*types.Bool {
-	return map[client.SettingFlag]*types.Bool{
-		client.SettingGitHubEnabled:            &m.GitHubEnabled,
-		client.SettingGitHubPRSidebarEnabled:   &m.GitHubPRSidebarEnabled,
-		client.SettingGitHubAutoLinkPRsEnabled: &m.GitHubAutoLinkPRsEnabled,
-		client.SettingCoAuthoredByEnabled:      &m.CoAuthoredByEnabled,
-	}
 }
 
 func (r *workspaceSettingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -143,7 +136,7 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
-				Validators:    []validator.String{stringvalidator.OneOf(string(client.AgentGitIdentityModeBot), string(client.AgentGitIdentityModeHost))},
+				Validators:    []validator.String{stringvalidator.OneOf(agentGitIdentityModes...)},
 			},
 		},
 	}
@@ -217,7 +210,8 @@ func (r *workspaceSettingsResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
-	state := workspaceSettingsToModel(workspace)
+	var state workspaceSettingsModel
+	applyWorkspaceSettings(&state, workspace)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
@@ -229,7 +223,7 @@ func (r *workspaceSettingsResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the settings")...)
+	checkStateWorkspace(r.client, state.ID, "the settings", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -247,7 +241,7 @@ func (r *workspaceSettingsResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	state = workspaceSettingsToModel(workspace)
+	applyWorkspaceSettings(&state, workspace)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
@@ -260,7 +254,7 @@ func (r *workspaceSettingsResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the settings")...)
+	checkStateWorkspace(r.client, state.ID, "the settings", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -270,7 +264,7 @@ func (r *workspaceSettingsResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	state = workspaceSettingsToModel(workspace)
+	applyWorkspaceSettings(&state, workspace)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: state.ID})...)
 }
@@ -328,6 +322,17 @@ func (r *workspaceSettingsResource) apply(ctx context.Context, config workspaceS
 	return workspace, diags
 }
 
+// settingFlags pairs each boolean attribute with its settings key. The map
+// lets the update and the read loop over the flags without naming each one.
+func (m *workspaceSettingsModel) settingFlags() map[client.SettingFlag]*types.Bool {
+	return map[client.SettingFlag]*types.Bool{
+		client.SettingGitHubEnabled:            &m.GitHubEnabled,
+		client.SettingGitHubPRSidebarEnabled:   &m.GitHubPRSidebarEnabled,
+		client.SettingGitHubAutoLinkPRsEnabled: &m.GitHubAutoLinkPRsEnabled,
+		client.SettingCoAuthoredByEnabled:      &m.CoAuthoredByEnabled,
+	}
+}
+
 // workspaceUpdateFor returns the write that makes current match the
 // attributes config sets, or nil when it already does. The settings document
 // is current's, with only the configured keys that differ changed.
@@ -381,22 +386,18 @@ func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace
 	return &update
 }
 
-// workspaceSettingsToModel builds the state from the workspace the server
-// returned. An unset description or context reads as empty, and a switch
-// reads as Multica's default when its key is absent.
-func workspaceSettingsToModel(workspace *client.Workspace) workspaceSettingsModel {
-	model := workspaceSettingsModel{
-		ID:            types.StringValue(string(workspace.ID)),
-		Name:          types.StringValue(workspace.Name),
-		Description:   types.StringValue(stringOrEmpty(workspace.Description)),
-		Context:       types.StringValue(stringOrEmpty(workspace.Context)),
-		IssuePrefix:   types.StringValue(workspace.IssuePrefix),
-		PRMergeStatus: types.StringValue(workspace.Settings.PRMergeStatus()),
-
-		AgentGitIdentityMode: types.StringValue(string(workspace.Settings.AgentGitIdentityMode())),
-	}
+// applyWorkspaceSettings copies what the server returned into model. An unset
+// description or context reads as empty, and a switch reads as Multica's
+// default when its key is absent.
+func applyWorkspaceSettings(model *workspaceSettingsModel, workspace *client.Workspace) {
+	model.ID = types.StringValue(string(workspace.ID))
+	model.Name = types.StringValue(workspace.Name)
+	model.Description = types.StringValue(stringOrEmpty(workspace.Description))
+	model.Context = types.StringValue(stringOrEmpty(workspace.Context))
+	model.IssuePrefix = types.StringValue(workspace.IssuePrefix)
 	for key, value := range model.settingFlags() {
 		*value = types.BoolValue(workspace.Settings.Flag(key))
 	}
-	return model
+	model.PRMergeStatus = types.StringValue(workspace.Settings.PRMergeStatus())
+	model.AgentGitIdentityMode = types.StringValue(string(workspace.Settings.AgentGitIdentityMode()))
 }

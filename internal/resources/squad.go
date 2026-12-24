@@ -74,12 +74,12 @@ type squadMemberModel struct {
 	Role types.String `tfsdk:"role"`
 }
 
-// squadMemberAttrTypes is the object type of a members element.
-var squadMemberAttrTypes = map[string]attr.Type{
+// squadMemberType is the object type of a members element.
+var squadMemberType = types.ObjectType{AttrTypes: map[string]attr.Type{
 	"type": types.StringType,
 	"id":   types.StringType,
 	"role": types.StringType,
-}
+}}
 
 func (r *squadResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_squad"
@@ -182,7 +182,7 @@ func (r *squadResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 
-	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
+	validateAvatarURL(config.AvatarURL, &resp.Diagnostics)
 
 	if !isKnown(config.Members) {
 		return
@@ -218,49 +218,6 @@ func (r *squadResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 	planMembersOnLeaderChange(ctx, req, resp)
 }
 
-// checkHandoffModeSupported rejects a handoff_mode the server is too old
-// for. Unset, it is not sent, and an older server hands off through the
-// leader anyway.
-func (r *squadResource) checkHandoffModeSupported(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	// A nil client is an unconfigured provider.
-	if r.client == nil || r.client.Supports(client.SquadHandoffModeSince) {
-		return
-	}
-	var handoffMode types.String
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("handoff_mode"), &handoffMode)...)
-	if handoffMode.IsNull() {
-		return
-	}
-	resp.Diagnostics.AddAttributeError(
-		path.Root("handoff_mode"),
-		"Attribute needs a newer Multica server",
-		fmt.Sprintf("handoff_mode needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
-			client.SquadHandoffModeSince.Original(), r.client.ServerVersion()),
-	)
-}
-
-// planMembersOnLeaderChange plans members as unknown when they are unset and
-// the leader changes: the server keeps the previous leader as a member and
-// the new one leaves members, so the value from the state would not survive
-// the apply.
-func planMembersOnLeaderChange(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() {
-		return
-	}
-	var config, plan, state squadModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if !config.Members.IsNull() || plan.LeaderID.Equal(state.LeaderID) {
-		return
-	}
-	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("members"),
-		types.SetUnknown(types.ObjectType{AttrTypes: squadMemberAttrTypes}))...)
-}
-
 func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan, config squadModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -289,7 +246,7 @@ func (r *squadResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// written is what the server holds; plan keeps the members to add.
 	applySquad(&plan, squad)
 	written := plan
-	written.Members = types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, []attr.Value{})
+	written.Members = types.SetValueMust(squadMemberType, []attr.Value{})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
 	if resp.Diagnostics.HasError() {
@@ -469,6 +426,49 @@ func (r *squadResource) ImportState(ctx context.Context, req resource.ImportStat
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
+// checkHandoffModeSupported rejects a handoff_mode the server is too old
+// for. Unset, it is not sent, and an older server hands off through the
+// leader anyway.
+func (r *squadResource) checkHandoffModeSupported(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// A nil client is an unconfigured provider.
+	if r.client == nil || r.client.Supports(client.SquadHandoffModeSince) {
+		return
+	}
+	var handoffMode types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("handoff_mode"), &handoffMode)...)
+	if handoffMode.IsNull() {
+		return
+	}
+	resp.Diagnostics.AddAttributeError(
+		path.Root("handoff_mode"),
+		"Attribute needs a newer Multica server",
+		fmt.Sprintf("handoff_mode needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
+			client.SquadHandoffModeSince.Original(), r.client.ServerVersion()),
+	)
+}
+
+// planMembersOnLeaderChange plans members as unknown when they are unset and
+// the leader changes: the server keeps the previous leader as a member and
+// the new one leaves members, so the value from the state would not survive
+// the apply.
+func planMembersOnLeaderChange(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() {
+		return
+	}
+	var config, plan, state squadModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !config.Members.IsNull() || plan.LeaderID.Equal(state.LeaderID) {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("members"),
+		types.SetUnknown(squadMemberType))...)
+}
+
 // handoffModePointer is the handoff mode value holds, nil when it is null.
 func handoffModePointer(value types.String) *client.SquadHandoffMode {
 	if value.IsNull() {
@@ -572,7 +572,7 @@ func applySquad(model *squadModel, squad *client.Squad) {
 // before syncMembers is still current.
 func (r *squadResource) readMembers(ctx context.Context, squad *client.Squad) (types.Set, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
+	memberType := squadMemberType
 
 	serverMembers, err := r.client.Squads.ListMembers(ctx, squad.ID)
 	if err != nil {

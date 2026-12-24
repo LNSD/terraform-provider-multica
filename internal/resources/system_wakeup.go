@@ -20,6 +20,9 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
+// systemWakeupRules are the wakeup rules the server has.
+var systemWakeupRules = []string{client.SystemWakeupRuleChildDone}
+
 var (
 	_ resource.ResourceWithConfigure      = &systemWakeupResource{}
 	_ resource.ResourceWithImportState    = &systemWakeupResource{}
@@ -77,7 +80,7 @@ func (r *systemWakeupResource) Schema(_ context.Context, _ resource.SchemaReques
 				Description:   "Key of the rule. `child_done` is the only rule. Changing it replaces the resource.",
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{stringvalidator.OneOf(client.SystemWakeupRuleChildDone)},
+				Validators:    []validator.String{stringvalidator.OneOf(systemWakeupRules...)},
 			},
 			"enabled": schema.BoolAttribute{
 				Description:   "Whether the rule wakes anyone. Left unset, Terraform does not manage it, so a change made in Multica is kept. Defaults to `true` in Multica.",
@@ -182,7 +185,8 @@ func (r *systemWakeupResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	state := systemWakeupToModel(r.client.WorkspaceID(), rule)
+	state := systemWakeupModel{WorkspaceID: types.StringValue(string(r.client.WorkspaceID()))}
+	applySystemWakeup(&state, rule)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, systemWakeupIdentityOf(state))...)
 }
@@ -194,7 +198,7 @@ func (r *systemWakeupResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.WorkspaceID, "a rule")...)
+	checkStateWorkspace(r.client, state.WorkspaceID, "a rule", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -212,7 +216,7 @@ func (r *systemWakeupResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	state = systemWakeupToModel(r.client.WorkspaceID(), current)
+	applySystemWakeup(&state, current)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, systemWakeupIdentityOf(state))...)
 }
@@ -225,7 +229,7 @@ func (r *systemWakeupResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.WorkspaceID, "a rule")...)
+	checkStateWorkspace(r.client, state.WorkspaceID, "a rule", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -235,7 +239,7 @@ func (r *systemWakeupResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	state = systemWakeupToModel(r.client.WorkspaceID(), rule)
+	applySystemWakeup(&state, rule)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, systemWakeupIdentityOf(state))...)
 }
@@ -257,26 +261,7 @@ func (r *systemWakeupResource) Delete(ctx context.Context, req resource.DeleteRe
 }
 
 func (r *systemWakeupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	var identity systemWakeupIdentity
-	if req.ID != "" {
-		workspaceID, rule, ok := strings.Cut(req.ID, "/")
-		if !ok || workspaceID == "" || rule == "" {
-			resp.Diagnostics.AddError(
-				"Invalid import ID",
-				fmt.Sprintf("The import ID %q is not <workspace_id>/<rule>.", req.ID),
-			)
-			return
-		}
-		identity = systemWakeupIdentity{WorkspaceID: types.StringValue(workspaceID), Rule: types.StringValue(rule)}
-	} else {
-		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("workspace_id"), identity.WorkspaceID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("rule"), identity.Rule)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
+	importComposite(ctx, strings.SplitN(req.ID, "/", 2), req, resp, "workspace_id", "rule")
 }
 
 // apply reads the rule, writes the configured attributes that differ from
@@ -326,16 +311,14 @@ func systemWakeupUpdateFor(config systemWakeupModel, current *client.SystemWakeu
 	return &update
 }
 
-// systemWakeupToModel builds the state from the rule the server returned.
-func systemWakeupToModel(workspaceID client.WorkspaceID, rule *client.SystemWakeup) systemWakeupModel {
-	return systemWakeupModel{
-		WorkspaceID:        types.StringValue(string(workspaceID)),
-		Rule:               types.StringValue(rule.Rule),
-		Enabled:            types.BoolValue(rule.Enabled),
-		Instruction:        types.StringValue(rule.Instruction),
-		BuiltinInstruction: types.StringValue(rule.BuiltinInstruction),
-		Customized:         types.Int64Value(rule.Customized),
-	}
+// applySystemWakeup copies what the server returned into model. The rule does
+// not carry its workspace, so workspace_id is left to the caller.
+func applySystemWakeup(model *systemWakeupModel, rule *client.SystemWakeup) {
+	model.Rule = types.StringValue(rule.Rule)
+	model.Enabled = types.BoolValue(rule.Enabled)
+	model.Instruction = types.StringValue(rule.Instruction)
+	model.BuiltinInstruction = types.StringValue(rule.BuiltinInstruction)
+	model.Customized = types.Int64Value(rule.Customized)
 }
 
 // systemWakeupIdentityOf returns the identity of the rule model names.

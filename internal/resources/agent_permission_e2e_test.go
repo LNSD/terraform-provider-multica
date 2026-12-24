@@ -54,6 +54,8 @@ const (
 	memberPermission    = `
   permission_mode    = "public_to"
   invocation_targets = [{ type = "member", id = data.multica_workspace_member.owner.user_id }]`
+	// The server does not check that the team exists.
+	teamPermission = `invocation_targets = [{ type = "team", id = "11111111-1111-4111-8111-111111111111" }]`
 )
 
 func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
@@ -67,6 +69,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 	private := multicatest.NewState("private")
 	workspace := multicatest.NewState("workspace")
 	member := multicatest.NewState("member")
+	team := multicatest.NewState("team")
 	privateAgain := multicatest.NewState("private again")
 	steps := []resource.TestStep{
 		{Config: config(privatePermission), ConfigStateChecks: []statecheck.StateCheck{private.Record()}},
@@ -75,6 +78,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
 		{Config: config(memberPermission), ConfigStateChecks: []statecheck.StateCheck{member.Record()}},
 		{ResourceName: "multica_agent.test", ImportState: true, ImportStateVerify: true},
+		{Config: config(teamPermission), ConfigStateChecks: []statecheck.StateCheck{team.Record()}},
 		{Config: config(privatePermission), ConfigStateChecks: []statecheck.StateCheck{privateAgain.Record()}},
 	}
 
@@ -103,6 +107,11 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("member")),
 		statecheck.CompareValuePairs("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), "data.multica_workspace_member.owner", tfjsonpath.New("user_id"), compare.ValuesSame()),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
+	)
+	team.Check(t,
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.ListSizeExact(1)),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("type"), knownvalue.StringExact("team")),
+		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets").AtSliceIndex(0).AtMapKey("id"), knownvalue.StringExact("11111111-1111-4111-8111-111111111111")),
 	)
 	privateAgain.Check(t,
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),

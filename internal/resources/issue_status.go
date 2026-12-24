@@ -18,6 +18,17 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
+// The limits Multica puts on an issue status, in characters. Upstream: literals
+// in server/internal/handler/issue_status.go.
+const (
+	issueStatusNameMaxLength        = 64
+	issueStatusDescriptionMaxLength = 256
+)
+
+// issueStatusDefaultColor is the color the Multica web app preselects for a
+// new status. The server requires one.
+const issueStatusDefaultColor = "#3b82f6"
+
 // The values the server accepts for an issue status's category and icon.
 var (
 	issueStatusCategories = []string{
@@ -29,17 +40,6 @@ var (
 		string(client.IssueStatusIconThreeQuarters), string(client.IssueStatusIconCheck), string(client.IssueStatusIconSlash), string(client.IssueStatusIconCross),
 	}
 )
-
-// The limits Multica puts on an issue status, in characters. Upstream: literals
-// in server/internal/handler/issue_status.go.
-const (
-	issueStatusNameMaxLength        = 64
-	issueStatusDescriptionMaxLength = 256
-)
-
-// issueStatusDefaultColor is the color the Multica web app preselects for a
-// new status. The server requires one.
-const issueStatusDefaultColor = "#3b82f6"
 
 var (
 	_ resource.ResourceWithConfigure      = &issueStatusResource{}

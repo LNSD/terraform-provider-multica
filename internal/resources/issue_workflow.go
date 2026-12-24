@@ -26,11 +26,11 @@ import (
 // Limits of a workflow. Upstream: the Max* constants and DefaultName in
 // server/internal/issueworkflow.
 const (
-	issueWorkflowMaxSteps             = 50
-	issueWorkflowMaxNameRunes         = 64
-	issueWorkflowMaxDescriptionRunes  = 256
-	issueWorkflowMaxInstructionsRunes = 8000
-	issueWorkflowDefaultName          = "Default"
+	issueWorkflowMaxSteps              = 50
+	issueWorkflowNameMaxLength         = 64
+	issueWorkflowDescriptionMaxLength  = 256
+	issueWorkflowInstructionsMaxLength = 8000
+	issueWorkflowDefaultName           = "Default"
 )
 
 // The statuses Multica puts in fixed places around a workflow's own steps,
@@ -222,11 +222,11 @@ func (r *issueWorkflowResource) ValidateConfig(ctx context.Context, req resource
 				"Invalid issue workflow name",
 				surroundingSpaceDetail(fmt.Sprintf("name %q", name)),
 			)
-		case length < 1 || length > issueWorkflowMaxNameRunes:
+		case length < 1 || length > issueWorkflowNameMaxLength:
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid issue workflow name",
-				lengthRangeDetail("name", length, issueWorkflowMaxNameRunes),
+				lengthRangeDetail("name", length, issueWorkflowNameMaxLength),
 			)
 		case strings.EqualFold(name, issueWorkflowDefaultName):
 			resp.Diagnostics.AddAttributeError(
@@ -245,11 +245,11 @@ func (r *issueWorkflowResource) ValidateConfig(ctx context.Context, req resource
 				"Invalid issue workflow description",
 				surroundingSpaceDetail("description"),
 			)
-		} else if length := utf8.RuneCountInString(description); length > issueWorkflowMaxDescriptionRunes {
+		} else if length := utf8.RuneCountInString(description); length > issueWorkflowDescriptionMaxLength {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("description"),
 				"Invalid issue workflow description",
-				lengthLimitDetail("description", length, issueWorkflowMaxDescriptionRunes),
+				lengthLimitDetail("description", length, issueWorkflowDescriptionMaxLength),
 			)
 		}
 	}
@@ -262,15 +262,16 @@ func (r *issueWorkflowResource) ValidateConfig(ctx context.Context, req resource
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(validateIssueWorkflowSteps(ctx, steps)...)
+	validateIssueWorkflowSteps(ctx, steps, &resp.Diagnostics)
 }
 
 // ModifyPlan checks a change of steps against the server's dry run, so a
 // change that would move issues the configuration has not mapped fails the
 // plan rather than the apply. It runs only when every step value is known.
 func (r *issueWorkflowResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	// A new workflow has no projects, so its steps move no issue.
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+	// A new workflow has no projects, so its steps move no issue. A nil
+	// client is an unconfigured provider.
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || r.client == nil {
 		return
 	}
 	var plan, state issueWorkflowModel
@@ -300,7 +301,7 @@ func (r *issueWorkflowResource) ModifyPlan(ctx context.Context, req resource.Mod
 		)
 		return
 	}
-	resp.Diagnostics.Append(checkStatusMapping(ctx, path.Root("status_mapping"), plan.StatusMapping, mappingPlan)...)
+	checkStatusMapping(ctx, path.Root("status_mapping"), plan.StatusMapping, mappingPlan, &resp.Diagnostics)
 }
 
 func (r *issueWorkflowResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -428,8 +429,8 @@ func (r *issueWorkflowResource) ImportState(ctx context.Context, req resource.Im
 // validateIssueWorkflowSteps rejects a step list Multica would refuse or
 // rewrite. Each step is checked on its own first; the order of the list only
 // once every key is known.
-func validateIssueWorkflowSteps(ctx context.Context, steps []issueWorkflowStepModel) diag.Diagnostics {
-	var diags diag.Diagnostics
+func validateIssueWorkflowSteps(ctx context.Context, steps []issueWorkflowStepModel, diags *diag.Diagnostics) {
+	errorsBefore := diags.ErrorsCount()
 	if len(steps) > issueWorkflowMaxSteps {
 		diags.AddAttributeError(
 			path.Root("steps"),
@@ -449,10 +450,10 @@ func validateIssueWorkflowSteps(ctx context.Context, steps []issueWorkflowStepMo
 	}
 
 	for i, step := range steps {
-		diags.Append(validateIssueWorkflowStep(ctx, path.Root("steps").AtListIndex(i), step, keys, allKeysKnown)...)
+		validateIssueWorkflowStep(ctx, path.Root("steps").AtListIndex(i), step, keys, allKeysKnown, diags)
 	}
-	if !allKeysKnown || diags.HasError() {
-		return diags
+	if !allKeysKnown || diags.ErrorsCount() > errorsBefore {
+		return
 	}
 
 	for i, key := range keys {
@@ -462,7 +463,7 @@ func validateIssueWorkflowSteps(ctx context.Context, steps []issueWorkflowStepMo
 				"Repeated workflow status",
 				fmt.Sprintf("The status %q is listed more than once. List each status once.", key),
 			)
-			return diags
+			return
 		}
 	}
 	arranged := arrangeIssueWorkflowKeys(keys)
@@ -474,13 +475,12 @@ func validateIssueWorkflowSteps(ctx context.Context, steps []issueWorkflowStepMo
 				"and backlog, todo, blocked, done and cancelled take fixed places. Write the steps in the stored order, so the plan matches what Multica holds.", arranged, keys),
 		)
 	}
-	return diags
 }
 
 // validateIssueWorkflowStep checks one step. keys are the known status keys
 // of the whole list; allKeysKnown says whether they are all of them.
-func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWorkflowStepModel, keys []string, allKeysKnown bool) diag.Diagnostics {
-	var diags diag.Diagnostics
+func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWorkflowStepModel, keys []string, allKeysKnown bool, diags *diag.Diagnostics) {
+	errorsBefore := diags.ErrorsCount()
 	statusKey := step.StatusKey.ValueString()
 
 	if isKnown(step.StatusKey) && (statusKey == "" || hasSurroundingSpace(statusKey)) {
@@ -495,10 +495,10 @@ func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWork
 	if isKnown(step.Handler) {
 		var handler issueWorkflowHandlerModel
 		diags.Append(step.Handler.As(ctx, &handler, basetypes.ObjectAsOptions{})...)
-		if diags.HasError() {
-			return diags
+		if diags.ErrorsCount() > errorsBefore {
+			return
 		}
-		diags.Append(validateIssueWorkflowHandler(at.AtName("handler"), handler)...)
+		validateIssueWorkflowHandler(at.AtName("handler"), handler, diags)
 	}
 	if handsOff && isKnown(step.StatusKey) && slices.Contains(issueWorkflowNoHandoff, statusKey) {
 		diags.AddAttributeError(
@@ -523,18 +523,18 @@ func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWork
 				"Invalid workflow instructions",
 				"The instructions are empty or start or end with whitespace, which Multica removes. Remove the whitespace, for example with trimspace(), or leave instructions unset.",
 			)
-		case utf8.RuneCountInString(instructions) > issueWorkflowMaxInstructionsRunes:
+		case utf8.RuneCountInString(instructions) > issueWorkflowInstructionsMaxLength:
 			diags.AddAttributeError(
 				at.AtName("instructions"),
 				"Invalid workflow instructions",
-				fmt.Sprintf("The instructions are %d characters long. Multica accepts at most %d.", utf8.RuneCountInString(instructions), issueWorkflowMaxInstructionsRunes),
+				fmt.Sprintf("The instructions are %d characters long. Multica accepts at most %d.", utf8.RuneCountInString(instructions), issueWorkflowInstructionsMaxLength),
 			)
 		}
 	}
 
 	// A reference can only be checked against the whole list.
 	if !allKeysKnown || !isKnown(step.StatusKey) {
-		return diags
+		return
 	}
 	references := []struct {
 		name  string
@@ -556,15 +556,13 @@ func validateIssueWorkflowStep(ctx context.Context, at path.Path, step issueWork
 			)
 		}
 	}
-	return diags
 }
 
 // validateIssueWorkflowHandler checks a handler's type and that id is set
 // exactly for the types that name someone.
-func validateIssueWorkflowHandler(at path.Path, handler issueWorkflowHandlerModel) diag.Diagnostics {
-	var diags diag.Diagnostics
+func validateIssueWorkflowHandler(at path.Path, handler issueWorkflowHandlerModel, diags *diag.Diagnostics) {
 	if !isKnown(handler.Type) {
-		return diags
+		return
 	}
 	handlerType := handler.Type.ValueString()
 	namesSomeone := handlerType != string(client.IssueWorkflowHandlerProjectLead)
@@ -588,7 +586,6 @@ func validateIssueWorkflowHandler(at path.Path, handler issueWorkflowHandlerMode
 			"A project_lead handler is the lead of the issue's project and takes no id. Remove the id.",
 		)
 	}
-	return diags
 }
 
 // arrangeIssueWorkflowKeys returns keys in the order Multica stores them:

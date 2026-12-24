@@ -156,6 +156,21 @@ func TestWorkspaceSettingsApply_WithWriteRefused_LetsRuleUpdateProceed(t *testin
 	}
 }
 
+func TestWorkspaceSettingsUpdate_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/workspaces/w", http.StatusOK, client.Workspace{ID: "w"})
+	object := &workspaceSettingsResource{client: newClient(t, server.URL)}
+	prior := workspaceSettingsModel{ID: types.StringValue("ws-a"), Name: types.StringValue("Old")}
+	planned := workspaceSettingsModel{ID: types.StringValue("ws-a"), Name: types.StringValue("New")}
+
+	//* When
+	resp := runUpdate(t, object, &prior, &planned, &planned)
+
+	//* Then
+	expectOtherWorkspaceRefused(t, server, resp)
+}
+
 func TestWorkspaceSettingsModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
 	//* Given
 	object := NewWorkspaceSettingsResource()

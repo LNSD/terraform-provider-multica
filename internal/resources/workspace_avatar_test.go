@@ -96,6 +96,20 @@ func TestWorkspaceAvatarDelete_WithStateOfAnotherWorkspace_WritesNothing(t *test
 	}
 }
 
+func TestWorkspaceAvatarUpdate_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	object := &workspaceAvatarResource{client: newClient(t, server.URL)}
+	prior := workspaceAvatarModel{ID: types.StringValue("ws-a"), AvatarURL: types.StringValue("https://example.com/a.png")}
+	planned := workspaceAvatarModel{ID: types.StringValue("ws-a"), AvatarURL: types.StringValue("https://example.com/b.png")}
+
+	//* When
+	resp := runUpdate(t, object, &prior, &planned, &planned)
+
+	//* Then
+	expectOtherWorkspaceRefused(t, server, resp)
+}
+
 func TestWorkspaceAvatarModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
 	//* Given
 	object := NewWorkspaceAvatarResource()

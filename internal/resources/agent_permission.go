@@ -42,6 +42,14 @@ const (
 	targetTypeTeam      = string(client.InvocationTargetTeam)
 )
 
+// The values the visibility and permission_mode attributes and the type of an
+// invocation target take.
+var (
+	agentVisibilities     = []string{visibilityPrivate, visibilityWorkspace}
+	permissionModes       = []string{permissionModePrivate, permissionModePublicTo}
+	invocationTargetTypes = []string{targetTypeWorkspace, targetTypeMember, targetTypeTeam}
+)
+
 // invocationTargetModel maps one invocation_targets element.
 type invocationTargetModel struct {
 	Type types.String `tfsdk:"type"`

@@ -235,7 +235,7 @@ func (r *propertyResource) ValidateConfig(ctx context.Context, req resource.Vali
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(validatePropertyOptions(options)...)
+	validatePropertyOptions(options, &resp.Diagnostics)
 }
 
 // ModifyPlan gives each planned option the id of the option with the same
@@ -423,8 +423,7 @@ func (r *propertyResource) ImportState(ctx context.Context, req resource.ImportS
 // validatePropertyOptions reports what Multica would refuse in an options
 // list: none at all, a name with surrounding whitespace, a name used twice
 // regardless of case, or a color that is not lower-case hex.
-func validatePropertyOptions(options []propertyOptionModel) diag.Diagnostics {
-	var diags diag.Diagnostics
+func validatePropertyOptions(options []propertyOptionModel, diags *diag.Diagnostics) {
 	if len(options) == 0 {
 		diags.AddAttributeError(
 			path.Root("options"),
@@ -461,7 +460,6 @@ func validatePropertyOptions(options []propertyOptionModel) diag.Diagnostics {
 			)
 		}
 	}
-	return diags
 }
 
 // plannedPropertyConfig is the config to send for plan: nil when the plan

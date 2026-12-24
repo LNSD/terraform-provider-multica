@@ -28,15 +28,15 @@ const (
 	workspaceMemberJoined = "member"
 )
 
+// workspaceMemberRevokes is what Multica does when someone leaves the
+// workspace or becomes a guest, as the docs and plan warnings say it.
+const workspaceMemberRevokes = "Multica disables the runtimes they own, archives the agents on those runtimes and cancels those agents' running tasks"
+
 // workspaceMemberMaxGuestProjects is how many projects Multica accepts for
 // a guest in one request. Upstream: maxGuestProjects in handler/guest.go.
 const workspaceMemberMaxGuestProjects = 100
 
 var workspaceMemberRoles = []string{string(client.RoleOwner), string(client.RoleAdmin), string(client.RoleMember), string(client.RoleGuest)}
-
-// workspaceMemberRevokes is what Multica does when someone leaves the
-// workspace or becomes a guest, as the docs and plan warnings say it.
-const workspaceMemberRevokes = "Multica disables the runtimes they own, archives the agents on those runtimes and cancels those agents' running tasks"
 
 var (
 	_ resource.ResourceWithConfigure      = &workspaceMemberResource{}
@@ -276,36 +276,6 @@ func (r *workspaceMemberResource) ModifyPlan(ctx context.Context, req resource.M
 	}
 }
 
-// checkDestroy fails the plan of a destroy that would remove the token's own
-// user, and warns of what removing any other member does.
-func (r *workspaceMemberResource) checkDestroy(ctx context.Context, state workspaceMemberModel, diags *diag.Diagnostics) {
-	if state.Status.ValueString() != workspaceMemberJoined {
-		return
-	}
-	currentUser, err := r.client.Users.GetCurrentID(ctx)
-	if err != nil {
-		diags.AddError(
-			"Unable to read the token's user",
-			fmt.Sprintf("Checking that the destroy does not remove the token's own user failed: %s.", err),
-		)
-		return
-	}
-	if string(currentUser) == state.UserID.ValueString() {
-		diags.AddError(
-			"Cannot remove the token's own user",
-			fmt.Sprintf("%q is the user of the provider's token, and removing them would lock the provider out of the workspace. "+
-				"Stop managing it with a removed block and lifecycle { destroy = false }, or leave the workspace in Multica.", state.Email.ValueString()),
-		)
-		return
-	}
-	if !state.DeletionProtection.ValueBool() {
-		diags.AddWarning(
-			"Removing a workspace member",
-			fmt.Sprintf("Destroying removes %q from the workspace, and %s. Inviting them again does not restore these.", state.Email.ValueString(), workspaceMemberRevokes),
-		)
-	}
-}
-
 func (r *workspaceMemberResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan workspaceMemberModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -396,6 +366,75 @@ func (r *workspaceMemberResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, workspaceMemberIdentity{Email: written.Email})...)
 }
 
+func (r *workspaceMemberResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state workspaceMemberModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	email := state.Email.ValueString()
+
+	// Revoking an invitation is undone by inviting again, so
+	// deletion_protection guards only a member.
+	if state.Status.ValueString() == workspaceMemberInvited {
+		err := r.client.WorkspaceMembers.RevokeInvitation(ctx, client.InvitationID(state.InvitationID.ValueString()))
+		if err != nil && !client.IsNotFound(err) {
+			resp.Diagnostics.AddError(
+				"Unable to revoke invitation",
+				fmt.Sprintf("Revoking the invitation of %q failed: %s.", email, err),
+			)
+		}
+		return
+	}
+
+	checkDeletionProtection(state.DeletionProtection, "workspace member", email, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	err := r.client.WorkspaceMembers.Remove(ctx, client.MembershipID(state.MemberID.ValueString()))
+	if err != nil && !client.IsNotFound(err) {
+		resp.Diagnostics.AddError(
+			"Unable to remove workspace member",
+			fmt.Sprintf("Removing %q from the workspace failed: %s. Multica keeps at least one owner, and only an owner can remove an owner.", email, err),
+		)
+	}
+}
+
+func (r *workspaceMemberResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("email"), path.Root("email"), req, resp)
+}
+
+// checkDestroy fails the plan of a destroy that would remove the token's own
+// user, and warns of what removing any other member does.
+func (r *workspaceMemberResource) checkDestroy(ctx context.Context, state workspaceMemberModel, diags *diag.Diagnostics) {
+	// A nil client is an unconfigured provider.
+	if r.client == nil || state.Status.ValueString() != workspaceMemberJoined {
+		return
+	}
+	currentUser, err := r.client.Users.GetCurrentID(ctx)
+	if err != nil {
+		diags.AddError(
+			"Unable to read the token's user",
+			fmt.Sprintf("Checking that the destroy does not remove the token's own user failed: %s.", err),
+		)
+		return
+	}
+	if string(currentUser) == state.UserID.ValueString() {
+		diags.AddError(
+			"Cannot remove the token's own user",
+			fmt.Sprintf("%q is the user of the provider's token, and removing them would lock the provider out of the workspace. "+
+				"Stop managing it with a removed block and lifecycle { destroy = false }, or leave the workspace in Multica.", state.Email.ValueString()),
+		)
+		return
+	}
+	if !state.DeletionProtection.ValueBool() {
+		diags.AddWarning(
+			"Removing a workspace member",
+			fmt.Sprintf("Destroying removes %q from the workspace, and %s. Inviting them again does not restore these.", state.Email.ValueString(), workspaceMemberRevokes),
+		)
+	}
+}
+
 // updateMember sends the one call a change of role or projects needs, and
 // returns the member Multica answers with, or nil when neither changed.
 // A guest's projects go with the role when the member becomes a guest.
@@ -433,44 +472,6 @@ func (r *workspaceMemberResource) updateMember(ctx context.Context, plan, state 
 		return member, diags
 	}
 	return nil, diags
-}
-
-func (r *workspaceMemberResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state workspaceMemberModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	email := state.Email.ValueString()
-
-	// Revoking an invitation is undone by inviting again, so
-	// deletion_protection guards only a member.
-	if state.Status.ValueString() == workspaceMemberInvited {
-		err := r.client.WorkspaceMembers.RevokeInvitation(ctx, client.InvitationID(state.InvitationID.ValueString()))
-		if err != nil && !client.IsNotFound(err) {
-			resp.Diagnostics.AddError(
-				"Unable to revoke invitation",
-				fmt.Sprintf("Revoking the invitation of %q failed: %s.", email, err),
-			)
-		}
-		return
-	}
-
-	checkDeletionProtection(state.DeletionProtection, "workspace member", email, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	err := r.client.WorkspaceMembers.Remove(ctx, client.MembershipID(state.MemberID.ValueString()))
-	if err != nil && !client.IsNotFound(err) {
-		resp.Diagnostics.AddError(
-			"Unable to remove workspace member",
-			fmt.Sprintf("Removing %q from the workspace failed: %s. Multica keeps at least one owner, and only an owner can remove an owner.", email, err),
-		)
-	}
-}
-
-func (r *workspaceMemberResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("email"), path.Root("email"), req, resp)
 }
 
 // findWorkspaceMember returns the member with email, or else the pending

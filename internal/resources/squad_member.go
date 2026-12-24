@@ -3,7 +3,6 @@ package resources
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -300,31 +299,8 @@ func (r *squadMemberResource) Delete(ctx context.Context, req resource.DeleteReq
 // ImportState takes either the identity or the ID
 // <squad_id>/<member_type>/<member_id>.
 func (r *squadMemberResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	var identity squadMemberIdentity
-	if req.ID != "" {
-		parts := strings.Split(req.ID, "/")
-		if len(parts) != 3 || slices.Contains(parts, "") {
-			resp.Diagnostics.AddError(
-				"Invalid import ID",
-				fmt.Sprintf("The import ID %q is not <squad_id>/<member_type>/<member_id>.", req.ID),
-			)
-			return
-		}
-		identity = squadMemberIdentity{
-			SquadID:    types.StringValue(parts[0]),
-			MemberType: types.StringValue(parts[1]),
-			MemberID:   types.StringValue(parts[2]),
-		}
-	} else {
-		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("squad_id"), identity.SquadID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("member_type"), identity.MemberType)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("member_id"), identity.MemberID)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
+	// Split, not SplitN: a fourth part is an error, not part of member_id.
+	importComposite(ctx, strings.Split(req.ID, "/"), req, resp, "squad_id", "member_type", "member_id")
 }
 
 // findMember returns the member named by member in squad squadID, or nil when

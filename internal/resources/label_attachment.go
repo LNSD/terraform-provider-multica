@@ -257,25 +257,7 @@ func (r *labelAttachmentResource) Delete(ctx context.Context, req resource.Delet
 
 // ImportState takes either the identity or the ID <owner_id>/<label_id>.
 func (r *labelAttachmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	ownerID, labelID := types.StringNull(), types.StringNull()
-	if req.ID != "" {
-		owner, label, ok := strings.Cut(req.ID, "/")
-		if !ok || owner == "" || label == "" {
-			resp.Diagnostics.AddError(
-				"Invalid import ID",
-				fmt.Sprintf("The import ID %q is not <%s>/<label_id>.", req.ID, r.ownerAttribute()),
-			)
-			return
-		}
-		ownerID, labelID = types.StringValue(owner), types.StringValue(label)
-	} else {
-		resp.Diagnostics.Append(req.Identity.GetAttribute(ctx, path.Root(r.ownerAttribute()), &ownerID)...)
-		resp.Diagnostics.Append(req.Identity.GetAttribute(ctx, path.Root("label_id"), &labelID)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	r.setState(ctx, &resp.State, resp.Identity, ownerID, labelID, &resp.Diagnostics)
+	importComposite(ctx, strings.SplitN(req.ID, "/", 2), req, resp, r.ownerAttribute(), "label_id")
 }
 
 // kind is "agent" or "skill", the kind of object the label is attached to.

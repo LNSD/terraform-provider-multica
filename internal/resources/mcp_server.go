@@ -129,6 +129,7 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 	if !config.ConfigWO.IsNull() {
 		entryPath, entryValue = path.Root("config_wo"), config.ConfigWO
 	}
+	// Not checkJSONObject: an empty object is refused too.
 	if isKnown(entryValue) {
 		var entry map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(entryValue.ValueString()), &entry); err != nil || len(entry) == 0 {

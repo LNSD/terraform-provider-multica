@@ -316,10 +316,7 @@ func applyRuntimeProfile(ctx context.Context, model *runtimeProfileModel, profil
 	model.CommandName = types.StringValue(profile.CommandName)
 	model.DaemonID = daemonIDValue(profile.DaemonID)
 	// Multica sends null for a description never set, and "" once cleared.
-	model.Description = types.StringValue("")
-	if profile.Description != nil {
-		model.Description = types.StringValue(*profile.Description)
-	}
+	model.Description = types.StringValue(stringOrEmpty(profile.Description))
 	model.FixedArgs = fixedArgs
 	model.Enabled = types.BoolValue(profile.Enabled)
 	model.ProtocolFamily = types.StringValue(profile.ProtocolFamily)

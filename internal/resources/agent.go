@@ -69,9 +69,9 @@ type agentModel struct {
 	CustomEnv          types.Map    `tfsdk:"custom_env"`
 	CustomEnvWO        types.Map    `tfsdk:"custom_env_wo"`
 	CustomEnvWOVersion types.Int64  `tfsdk:"custom_env_wo_version"`
-	McpConfig          types.String `tfsdk:"mcp_config"`
-	McpConfigWO        types.String `tfsdk:"mcp_config_wo"`
-	McpConfigWOVersion types.Int64  `tfsdk:"mcp_config_wo_version"`
+	MCPConfig          types.String `tfsdk:"mcp_config"`
+	MCPConfigWO        types.String `tfsdk:"mcp_config_wo"`
+	MCPConfigWOVersion types.Int64  `tfsdk:"mcp_config_wo_version"`
 	Visibility         types.String `tfsdk:"visibility"`
 	PermissionMode     types.String `tfsdk:"permission_mode"`
 	InvocationTargets  types.Set    `tfsdk:"invocation_targets"`
@@ -192,7 +192,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"mcp_config_wo_version": writeOnlyVersionAttribute("mcp_config_wo"),
 			"visibility": schema.StringAttribute{
-				Validators: []validator.String{stringvalidator.OneOf(visibilityPrivate, visibilityWorkspace)},
+				Validators: []validator.String{stringvalidator.OneOf(agentVisibilities...)},
 				Description: "Who may invoke the agent: `private` (only its owner) or `workspace` (every workspace member). " +
 					"Deprecated: use `permission_mode` and `invocation_targets`, which can also name single members and teams. " +
 					"Setting it replaces any allow-list on the server, and the plan shows that change. " +
@@ -205,7 +205,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"permission_mode": schema.StringAttribute{
-				Validators: []validator.String{stringvalidator.OneOf(permissionModePrivate, permissionModePublicTo)},
+				Validators: []validator.String{stringvalidator.OneOf(permissionModes...)},
 				Description: "Who may invoke the agent: `private` (only its owner) or `public_to` (the members and teams in `invocation_targets`). " +
 					"Left unset, it follows the other permission settings: with no `invocation_targets` or `visibility` the mode on the server is not managed, `invocation_targets` implies `public_to`, and `visibility` sets the mode that matches it. " +
 					"Only the agent's owner may change it; applying a change as anyone else fails.",
@@ -227,7 +227,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 						"type": schema.StringAttribute{
 							Description: "Who the target covers: `workspace` (every workspace member), `member` (one member) or `team` (every member of one team).",
 							Required:    true,
-							Validators:  []validator.String{stringvalidator.OneOf(targetTypeWorkspace, targetTypeMember, targetTypeTeam)},
+							Validators:  []validator.String{stringvalidator.OneOf(invocationTargetTypes...)},
 						},
 						"id": schema.StringAttribute{
 							Description: "For `member`, the member's user UUID (`user_id` of the `multica_workspace_member` data source); for `team`, the team UUID. Not set for `workspace`.",
@@ -312,15 +312,15 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		}
 	}
 
-	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
+	validateAvatarURL(config.AvatarURL, &resp.Diagnostics)
 
 	validateWriteOnly(config.CustomEnv, config.CustomEnvWO, config.CustomEnvWOVersion, "custom_env", &resp.Diagnostics)
-	validateWriteOnly(config.McpConfig, config.McpConfigWO, config.McpConfigWOVersion, "mcp_config", &resp.Diagnostics)
+	validateWriteOnly(config.MCPConfig, config.MCPConfigWO, config.MCPConfigWOVersion, "mcp_config", &resp.Diagnostics)
 
 	// The value is a secret, so the diagnostic does not quote it.
-	mcpConfigPath, mcpConfig := path.Root("mcp_config"), config.McpConfig
-	if !config.McpConfigWO.IsNull() {
-		mcpConfigPath, mcpConfig = path.Root("mcp_config_wo"), config.McpConfigWO
+	mcpConfigPath, mcpConfig := path.Root("mcp_config"), config.MCPConfig
+	if !config.MCPConfigWO.IsNull() {
+		mcpConfigPath, mcpConfig = path.Root("mcp_config_wo"), config.MCPConfigWO
 	}
 	if isKnown(mcpConfig) && !json.Valid([]byte(mcpConfig.ValueString())) {
 		resp.Diagnostics.AddAttributeError(
@@ -361,16 +361,16 @@ func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 	// answers. It is null when the write-only document is set, which keeps
 	// it out of state.
 	switch {
-	case !config.McpConfig.IsNull():
-	case !config.McpConfigWO.IsNull():
-		plan.McpConfig = types.StringNull()
+	case !config.MCPConfig.IsNull():
+	case !config.MCPConfigWO.IsNull():
+		plan.MCPConfig = types.StringNull()
 	case !req.State.Raw.IsNull():
 		// After the write-only document, state holds null, not the server's
 		// document: leave it unknown so the update response fills it.
 		var woVersion types.Int64
 		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("mcp_config_wo_version"), &woVersion)...)
 		if woVersion.IsNull() {
-			resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("mcp_config"), &plan.McpConfig)...)
+			resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("mcp_config"), &plan.MCPConfig)...)
 		}
 	}
 	// Left unset, model keeps what state holds, unless the runtime changes:
@@ -544,8 +544,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 	// Left unset, mcp_config is not sent and the server keeps its document.
 	// The write-only document is sent again only when its version changes.
-	sendMcpConfig := !config.McpConfig.IsNull() || !plan.McpConfigWOVersion.Equal(state.McpConfigWOVersion)
-	if value := mcpConfigToSend(config); sendMcpConfig && !value.IsNull() {
+	sendMCPConfig := !config.MCPConfig.IsNull() || !plan.MCPConfigWOVersion.Equal(state.MCPConfigWOVersion)
+	if value := mcpConfigToSend(config); sendMCPConfig && !value.IsNull() {
 		mcpConfig := json.RawMessage(value.ValueString())
 		request.McpConfig = &mcpConfig
 	}
@@ -611,11 +611,11 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	// same or redacts them; every other attribute comes from the response.
 	written.AvatarURL = plan.AvatarURL
 	written.CustomArgs = plan.CustomArgs
-	written.McpConfig = plan.McpConfig
+	written.MCPConfig = plan.MCPConfig
 	written.RuntimeConfig = plan.RuntimeConfig
-	// McpConfigWOVersion must be set before applyAgent: it is what keeps the
+	// MCPConfigWOVersion must be set before applyAgent: it is what keeps the
 	// server's mcp_config, secret included, out of state.
-	written.McpConfigWOVersion = plan.McpConfigWOVersion
+	written.MCPConfigWOVersion = plan.MCPConfigWOVersion
 	resp.Diagnostics.Append(applyAgent(ctx, &written, agent)...)
 	if request.Permission != nil {
 		checkPermissionApplied(plan, written, id, &resp.Diagnostics)
@@ -781,12 +781,12 @@ func applyAgent(ctx context.Context, model *agentModel, agent *client.Agent) dia
 	}
 
 	// The version is set exactly when mcp_config_wo is (validateWriteOnly).
-	if !agent.McpConfigRedacted && model.McpConfigWOVersion.IsNull() {
-		model.McpConfig = mcpConfigValue(model.McpConfig, agent.McpConfig)
+	if !agent.McpConfigRedacted && model.MCPConfigWOVersion.IsNull() {
+		model.MCPConfig = mcpConfigValue(model.MCPConfig, agent.McpConfig)
 	}
 	// Unset mcp_config is unknown on create; state never holds unknown.
-	if model.McpConfig.IsUnknown() {
-		model.McpConfig = types.StringNull()
+	if model.MCPConfig.IsUnknown() {
+		model.MCPConfig = types.StringNull()
 	}
 
 	return diags
@@ -804,10 +804,10 @@ func customEnvToSend(plan, config agentModel) types.Map {
 // mcpConfigToSend is the MCP configuration to send: mcp_config or the
 // write-only mcp_config_wo, as config sets them. Null means none is sent.
 func mcpConfigToSend(config agentModel) types.String {
-	if config.McpConfig.IsNull() {
-		return config.McpConfigWO
+	if config.MCPConfig.IsNull() {
+		return config.MCPConfigWO
 	}
-	return config.McpConfig
+	return config.MCPConfig
 }
 
 // mcpConfigValue returns the mcp_config attribute for the JSON the server
