@@ -392,7 +392,7 @@ func (s *ProjectsService) PlanSetWorkflow(ctx context.Context, id ProjectID, req
 		Plan StatusMappingPlan `json:"plan"`
 	}
 	if err := s.client.do(ctx, http.MethodPost, projectPath(id)+"/workflow", body, &response); err != nil {
-		return nil, fmt.Errorf("check workflow switch of project %q: %w", id, err)
+		return nil, fmt.Errorf("plan workflow switch of project %q: %w", id, err)
 	}
 	return &response.Plan, nil
 }

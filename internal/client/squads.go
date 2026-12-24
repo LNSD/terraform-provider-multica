@@ -236,7 +236,7 @@ func (s *SquadsService) RemoveMember(ctx context.Context, id SquadID, member Squ
 //upstream:handler UpdateSquadMemberRole
 func (s *SquadsService) UpdateMemberRole(ctx context.Context, id SquadID, member SquadMember) error {
 	if err := s.client.do(ctx, http.MethodPatch, squadPath(id)+"/members/role", member, nil); err != nil {
-		return fmt.Errorf("set role of %s %q in squad %q: %w", member.MemberType, member.MemberID, id, err)
+		return fmt.Errorf("update role of %s %q in squad %q: %w", member.MemberType, member.MemberID, id, err)
 	}
 	return nil
 }

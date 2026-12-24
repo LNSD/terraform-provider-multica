@@ -53,6 +53,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `CreateDocFolderRequest` (doc_folders.go) | type | [`CreateDocFolderRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L943) |
 | `DocFolder` (doc_folders.go) | type | [`DocFolderResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L57) |
 | `DocFoldersService.Create` (doc_folders.go) | handler | [`CreateDocFolder`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L957) |
+| `DocFoldersService.Get` (doc_folders.go) | handler | [`ListDocTree`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L341) |
 | `DocFoldersService.List` (doc_folders.go) | handler | [`ListDocTree`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L341) |
 | `DocFoldersService.Move` (doc_folders.go) | handler | [`MoveDocFolder`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L1134) |
 | `DocFoldersService.Update` (doc_folders.go) | handler | [`UpdateDocFolder`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L1040) |
@@ -80,6 +81,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `IssueStatus` (issue_statuses.go) | type | [`IssueStatusResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_status.go#L30) |
 | `IssueStatusesService.Archive` (issue_statuses.go) | handler | [`ArchiveIssueStatus`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_status.go#L510) |
 | `IssueStatusesService.Create` (issue_statuses.go) | handler | [`CreateIssueStatus`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_status.go#L144) |
+| `IssueStatusesService.GetActive` (issue_statuses.go) | handler | [`ListIssueStatuses`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_status.go#L103) |
 | `IssueStatusesService.List` (issue_statuses.go) | handler | [`ListIssueStatuses`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_status.go#L103) |
 | `IssueStatusesService.Update` (issue_statuses.go) | handler | [`UpdateIssueStatus`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_status.go#L312) |
 | `UpdateIssueStatusRequest` (issue_statuses.go) | type | [`UpdateIssueStatusRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_status.go#L92) |
@@ -179,6 +181,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `QuickAction` (quick_actions.go) | type | [`QuickActionResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/quick_action.go#L90) |
 | `QuickActionsService.Create` (quick_actions.go) | handler | [`CreateQuickAction`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/quick_action.go#L531) |
 | `QuickActionsService.Delete` (quick_actions.go) | handler | [`DeleteQuickAction`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/quick_action.go#L732) |
+| `QuickActionsService.Get` (quick_actions.go) | handler | [`ListQuickActions`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/quick_action.go#L497) |
 | `QuickActionsService.List` (quick_actions.go) | handler | [`ListQuickActions`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/quick_action.go#L497) |
 | `QuickActionsService.Update` (quick_actions.go) | handler | [`UpdateQuickAction`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/quick_action.go#L608) |
 | `UpdateQuickActionRequest` (quick_actions.go) | type | [`UpdateQuickActionRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/quick_action.go#L129) |
@@ -218,6 +221,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `SquadsService.Update` (squads.go) | handler | [`UpdateSquad`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/squad.go#L418) |
 | `SquadsService.UpdateMemberRole` (squads.go) | handler | [`UpdateSquadMemberRole`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/squad.go#L1129) |
 | `SystemWakeup` (system_wakeups.go) | type | [`workspaceSystemWakeupResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_system_wakeup.go#L255) |
+| `SystemWakeupsService.Get` (system_wakeups.go) | handler | [`ListWorkspaceSystemWakeups`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_system_wakeup.go#L283) |
 | `SystemWakeupsService.List` (system_wakeups.go) | handler | [`ListWorkspaceSystemWakeups`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_system_wakeup.go#L283) |
 | `SystemWakeupsService.Update` (system_wakeups.go) | handler | [`UpdateWorkspaceSystemWakeup`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_system_wakeup.go#L298) |
 | `Invitation` (workspace_members.go) | type | [`InvitationResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/invitation.go#L25) |

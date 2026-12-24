@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 // MCPServer is an MCP server in the workspace library, as the server returns
@@ -110,9 +109,9 @@ func (s *MCPServersService) Get(ctx context.Context, id MCPServerID) (*MCPServer
 	if err != nil {
 		return nil, fmt.Errorf("get MCP server %q: %w", id, err)
 	}
-	server, err := findMCPServer(servers, id, s.libraryPath())
-	if err != nil {
-		return nil, fmt.Errorf("get MCP server %q: %w", id, err)
+	server := findInList(servers, func(server MCPServer) bool { return sameID(server.ID, id) })
+	if server == nil {
+		return nil, fmt.Errorf("get MCP server %q: %w", id, notFoundInList(s.libraryPath(), "MCP server not found"))
 	}
 	return server, nil
 }
@@ -171,13 +170,13 @@ func (s *MCPServersService) GetAssignmentEnabled(ctx context.Context, agentID Ag
 	var servers []agentMCPServer
 	path := agentMCPServersPath(agentID)
 	if err := s.client.do(ctx, http.MethodGet, path, nil, &servers); err != nil {
-		return false, fmt.Errorf("list MCP servers of agent %q: %w", agentID, err)
+		return false, fmt.Errorf("get assignment of MCP server %q to agent %q: %w", id, agentID, err)
 	}
-	enabled, found := assignmentEnabled(servers, id)
-	if !found {
-		return false, notFoundInList(path, "MCP server not found")
+	server := findInList(servers, func(server agentMCPServer) bool { return sameID(server.ID, id) })
+	if server == nil {
+		return false, fmt.Errorf("get assignment of MCP server %q to agent %q: %w", id, agentID, notFoundInList(path, "MCP server not found"))
 	}
-	return enabled, nil
+	return server.Enabled, nil
 }
 
 // ListAssigned returns the IDs of the library servers assigned to an agent,
@@ -211,11 +210,11 @@ func (s *MCPServersService) Assign(ctx context.Context, agentID AgentID, id MCPS
 	if err := s.client.do(ctx, http.MethodPost, path, addAgentMCPServer{ServerID: id}, &servers); err != nil {
 		return false, fmt.Errorf("assign MCP server %q to agent %q: %w", id, agentID, err)
 	}
-	enabled, found := assignmentEnabled(servers, id)
-	if !found {
+	server := findInList(servers, func(server agentMCPServer) bool { return sameID(server.ID, id) })
+	if server == nil {
 		return false, fmt.Errorf("assign MCP server %q to agent %q: POST %s answered without the server", id, agentID, path)
 	}
-	return enabled, nil
+	return server.Enabled, nil
 }
 
 // SetEnabled turns an assignment on or off without removing it. A server not
@@ -244,27 +243,4 @@ func (s *MCPServersService) Unassign(ctx context.Context, agentID AgentID, id MC
 		return fmt.Errorf("unassign MCP server %q from agent %q: %w", id, agentID, err)
 	}
 	return nil
-}
-
-// findMCPServer returns the server with id from a list read at path, or a
-// 404 APIError when the list does not hold it.
-func findMCPServer(servers []MCPServer, id MCPServerID, path string) (*MCPServer, error) {
-	for i := range servers {
-		if strings.EqualFold(string(servers[i].ID), string(id)) {
-			return &servers[i], nil
-		}
-	}
-	return nil, notFoundInList(path, "MCP server not found")
-}
-
-// assignmentEnabled returns the toggle of server id in an agent's list, and
-// whether the list holds it. The server accepts an upper-case UUID and
-// returns lower case, so IDs match ignoring case.
-func assignmentEnabled(servers []agentMCPServer, id MCPServerID) (enabled, found bool) {
-	for _, server := range servers {
-		if strings.EqualFold(string(server.ID), string(id)) {
-			return server.Enabled, true
-		}
-	}
-	return false, false
 }
