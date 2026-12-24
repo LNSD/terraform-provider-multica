@@ -144,19 +144,11 @@ func (r *skillResource) ValidateConfig(ctx context.Context, req resource.Validat
 		return
 	}
 	for filePath := range config.Files.Elements() {
-		_, err := client.NewSkillFilePath(filePath)
-		switch {
-		case errors.Is(err, client.ErrReservedSkillFilePath):
+		if _, err := client.NewSkillFilePath(filePath); err != nil {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("files"),
 				"Invalid skill file path",
-				fmt.Sprintf("The file %q is reserved for the skill's main content, and Multica drops it. Put its text in the content attribute instead.", filePath),
-			)
-		case err != nil:
-			resp.Diagnostics.AddAttributeError(
-				path.Root("files"),
-				"Invalid skill file path",
-				fmt.Sprintf("The file %q is not a clean relative path inside the skill directory. Write it like \"scripts/run.sh\": no leading \"/\", no \"..\", \".\" or doubled \"/\", and \"/\" instead of \"\\\".", filePath),
+				skillFilePathDetail(filePath, err),
 			)
 		}
 	}
@@ -361,28 +353,31 @@ func plannedSkillFileRequests(ctx context.Context, plan skillModel) ([]client.Sk
 	if diags.HasError() {
 		return nil, diags
 	}
-	requests, err := skillFiles(files)
-	if err != nil {
-		diags.AddAttributeError(path.Root("files"), "Invalid skill file path", fmt.Sprintf("%s.", err))
+	requests := []client.SkillFileRequest{}
+	for filePath, content := range files {
+		// ValidateConfig has already checked every path, so an error here
+		// means a path was unknown then and turned out invalid.
+		checkedPath, err := client.NewSkillFilePath(filePath)
+		if err != nil {
+			diags.AddAttributeError(
+				path.Root("files"),
+				"Invalid skill file path",
+				skillFilePathDetail(filePath, err),
+			)
+			return nil, diags
+		}
+		requests = append(requests, client.SkillFileRequest{Path: checkedPath, Content: content})
 	}
 	return requests, diags
 }
 
-// skillFiles turns the files attribute into the request's file list. It is
-// never nil.
-//
-// ValidateConfig has already checked every path, so an error here means a
-// path was unknown at validation time and turned out invalid.
-func skillFiles(files map[string]string) ([]client.SkillFileRequest, error) {
-	result := []client.SkillFileRequest{}
-	for filePath, content := range files {
-		checkedPath, err := client.NewSkillFilePath(filePath)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, client.SkillFileRequest{Path: checkedPath, Content: content})
+// skillFilePathDetail is the detail of the error on a path
+// client.NewSkillFilePath refused with err.
+func skillFilePathDetail(filePath string, err error) string {
+	if errors.Is(err, client.ErrReservedSkillFilePath) {
+		return fmt.Sprintf("The file %q is reserved for the skill's main content, and Multica drops it. Put its text in the content attribute instead.", filePath)
 	}
-	return result, nil
+	return fmt.Sprintf("The file %q is not a clean relative path inside the skill directory. Write it like \"scripts/run.sh\": no leading \"/\", no \"..\", \".\" or doubled \"/\", and \"/\" instead of \"\\\".", filePath)
 }
 
 // plannedSkillFiles returns the supporting files to send: the files

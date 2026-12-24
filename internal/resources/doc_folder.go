@@ -99,14 +99,14 @@ func (r *docFolderResource) ValidateConfig(ctx context.Context, req resource.Val
 		resp.Diagnostics.AddAttributeError(
 			path.Root("title"),
 			"Invalid folder title",
-			fmt.Sprintf("The title %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", title),
+			surroundingSpaceDetail(fmt.Sprintf("title %q", title)),
 		)
 	}
 	if length := utf8.RuneCountInString(title); length < 1 || length > docFolderTitleMaxLength {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("title"),
 			"Invalid folder title",
-			fmt.Sprintf("The title is %d characters long. Multica accepts 1 to %d.", length, docFolderTitleMaxLength),
+			lengthRangeDetail("title", length, docFolderTitleMaxLength),
 		)
 	}
 }

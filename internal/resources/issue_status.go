@@ -150,22 +150,22 @@ func (r *issueStatusResource) ValidateConfig(ctx context.Context, req resource.V
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid issue status name",
-				fmt.Sprintf("The name %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", name),
+				surroundingSpaceDetail(fmt.Sprintf("name %q", name)),
 			)
 		} else if length := utf8.RuneCountInString(name); length < 1 || length > issueStatusNameMaxLength {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("name"),
 				"Invalid issue status name",
-				fmt.Sprintf("The name is %d characters long. Use 1 to %d characters.", length, issueStatusNameMaxLength),
+				lengthRangeDetail("name", length, issueStatusNameMaxLength),
 			)
 		}
 	}
 
-	if isKnown(config.Description) && utf8.RuneCountInString(config.Description.ValueString()) > issueStatusDescriptionMaxLength {
+	if length := utf8.RuneCountInString(config.Description.ValueString()); isKnown(config.Description) && length > issueStatusDescriptionMaxLength {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("description"),
 			"Invalid issue status description",
-			fmt.Sprintf("The description is longer than %d characters. Shorten it.", issueStatusDescriptionMaxLength),
+			lengthLimitDetail("description", length, issueStatusDescriptionMaxLength),
 		)
 	}
 
@@ -294,8 +294,8 @@ func (r *issueStatusResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 	if err != nil {
 		resp.Diagnostics.AddError(
-			"Unable to archive issue status",
-			fmt.Sprintf("Archiving issue status %q (%s) in Multica failed: %s. Move its issues to another status, or remove it from its workflows, then apply again.", state.Name.ValueString(), state.Key.ValueString(), err),
+			"Unable to delete issue status",
+			fmt.Sprintf("Archiving issue status %q in Multica failed: %s. Move its issues to another status, or remove it from its workflows, then apply again.", id, err),
 		)
 	}
 }

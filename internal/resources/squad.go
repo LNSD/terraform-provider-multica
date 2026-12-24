@@ -499,7 +499,10 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 
 	serverMembers, err := r.client.Squads.ListMembers(ctx, id)
 	if err != nil {
-		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", id, err))
+		diags.AddError(
+			"Unable to read squad members",
+			fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", id, err),
+		)
 		return diags
 	}
 	leaderID := plan.LeaderID.ValueString()
@@ -513,7 +516,10 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 			continue
 		}
 		if err := r.client.Squads.RemoveMember(ctx, id, key); err != nil {
-			diags.AddError("Unable to remove squad member", err.Error()+".")
+			diags.AddError(
+				"Unable to remove squad member",
+				fmt.Sprintf("Removing %s %q from squad %q in Multica failed: %s.", key.MemberType, key.MemberID, id, err),
+			)
 			return diags
 		}
 	}
@@ -521,13 +527,21 @@ func (r *squadResource) syncMembers(ctx context.Context, id client.SquadID, plan
 		member := client.SquadMember{SquadMemberKey: key, Role: role}
 		currentRole, exists := current[key]
 		if !exists {
-			err = r.client.Squads.AddMember(ctx, id, member)
+			if err := r.client.Squads.AddMember(ctx, id, member); err != nil {
+				diags.AddError(
+					"Unable to add squad member",
+					fmt.Sprintf("Adding %s %q to squad %q in Multica failed: %s.", key.MemberType, key.MemberID, id, err),
+				)
+				return diags
+			}
 		} else if currentRole != role {
-			err = r.client.Squads.UpdateMemberRole(ctx, id, member)
-		}
-		if err != nil {
-			diags.AddError("Unable to set squad member", err.Error()+".")
-			return diags
+			if err := r.client.Squads.UpdateMemberRole(ctx, id, member); err != nil {
+				diags.AddError(
+					"Unable to set squad member role",
+					fmt.Sprintf("Setting the role of %s %q in squad %q failed: %s.", key.MemberType, key.MemberID, id, err),
+				)
+				return diags
+			}
 		}
 	}
 	return diags
@@ -563,7 +577,10 @@ func (r *squadResource) readMembers(ctx context.Context, squad *client.Squad) (t
 
 	serverMembers, err := r.client.Squads.ListMembers(ctx, squad.ID)
 	if err != nil {
-		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squad.ID, err))
+		diags.AddError(
+			"Unable to read squad members",
+			fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squad.ID, err),
+		)
 		return types.SetNull(memberType), diags
 	}
 

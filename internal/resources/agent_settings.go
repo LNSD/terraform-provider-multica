@@ -118,13 +118,16 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 		var starters []conversationStarterModel
 		diags.Append(config.ConversationStarters.ElementsAs(ctx, &starters, false)...)
 		if len(starters) > maxConversationStarters {
-			diags.AddAttributeError(path.Root("conversation_starters"), "Too many conversation starters",
-				fmt.Sprintf("Multica accepts at most %d conversation starters, but the configuration sets %d.", maxConversationStarters, len(starters)))
+			diags.AddAttributeError(
+				path.Root("conversation_starters"),
+				"Too many conversation starters",
+				fmt.Sprintf("Multica accepts at most %d conversation starters, but the configuration sets %d.", maxConversationStarters, len(starters)),
+			)
 		}
 		for i, starter := range starters {
 			at := path.Root("conversation_starters").AtListIndex(i)
-			validateStarterText(starter.Label, at.AtName("label"), maxConversationStarterLabelLength, diags)
-			validateStarterText(starter.Prompt, at.AtName("prompt"), maxConversationStarterPromptLen, diags)
+			diags.Append(validateStarterText(starter.Label, at, "label", maxConversationStarterLabelLength)...)
+			diags.Append(validateStarterText(starter.Prompt, at, "prompt", maxConversationStarterPromptLen)...)
 		}
 	}
 
@@ -138,8 +141,11 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 			// as a change on every plan.
 			value := slug.ValueString()
 			if value == "" || value != strings.ToLower(strings.TrimSpace(value)) {
-				diags.AddAttributeError(path.Root("composio_toolkit_allowlist"), "Invalid Composio toolkit slug",
-					fmt.Sprintf("The toolkit slug %q is not a non-empty lower-case slug without surrounding spaces.", value))
+				diags.AddAttributeError(
+					path.Root("composio_toolkit_allowlist"),
+					"Invalid Composio toolkit slug",
+					fmt.Sprintf("The toolkit slug %q is not a non-empty lower-case slug without surrounding spaces.", value),
+				)
 			}
 		}
 	}
@@ -148,23 +154,45 @@ func validateAgentSettings(ctx context.Context, config agentModel, diags *diag.D
 	checkJSONObject(config.RuntimeConfig, "runtime_config", diags)
 }
 
-// validateStarterText rejects a starter label or prompt the server would
-// refuse (empty or too long) or trim.
-func validateStarterText(value types.String, at path.Path, maxLength int, diags *diag.Diagnostics) {
+// validateStarterText rejects the label or prompt, named by attribute, of
+// the conversation starter at starter when the server would refuse it (empty
+// or too long) or trim it. The details name the attribute because OpenTofu
+// does not show the path of a nested one.
+func validateStarterText(value types.String, starter path.Path, attribute string, maxLength int) diag.Diagnostics {
+	var diags diag.Diagnostics
 	if !isKnown(value) {
-		return
+		return diags
 	}
+	at := starter.AtName(attribute)
 	text := value.ValueString()
+	length := utf8.RuneCountInString(text)
 	switch {
 	case strings.TrimSpace(text) == "":
-		diags.AddAttributeError(at, "Empty conversation starter", "A conversation starter needs a label and a prompt that are not blank.")
-	case text != strings.TrimSpace(text):
-		diags.AddAttributeError(at, "Conversation starter has surrounding spaces",
-			"Multica removes spaces and line breaks around a conversation starter's label and prompt, so the value would change on every plan. Remove them, for example with trimspace.")
-	case utf8.RuneCountInString(text) > maxLength:
-		diags.AddAttributeError(at, "Conversation starter too long",
-			fmt.Sprintf("Multica accepts at most %d characters here, but the value has %d.", maxLength, utf8.RuneCountInString(text)))
+		diags.AddAttributeError(
+			at,
+			"Empty conversation starter",
+			"A conversation starter needs a label and a prompt that are not blank.",
+		)
+	case hasSurroundingSpace(text) && attribute == "label":
+		diags.AddAttributeError(
+			at,
+			"Invalid conversation starter",
+			surroundingSpaceDetail(fmt.Sprintf("label %q", text)),
+		)
+	case hasSurroundingSpace(text):
+		diags.AddAttributeError(
+			at,
+			"Invalid conversation starter",
+			surroundingSpaceDetail(attribute)+heredocHint,
+		)
+	case length > maxLength:
+		diags.AddAttributeError(
+			at,
+			"Invalid conversation starter",
+			lengthLimitDetail(attribute, length, maxLength),
+		)
 	}
+	return diags
 }
 
 // checkToolDetailsVisibilitySupported rejects tool_details_visibility on a
@@ -174,9 +202,12 @@ func checkToolDetailsVisibilitySupported(c *client.Client, config agentModel, di
 	if c == nil || config.ToolDetailsVisibility.IsNull() || c.Supports(client.ToolDetailsVisibilitySince) {
 		return
 	}
-	diags.AddAttributeError(path.Root("tool_details_visibility"), "Attribute needs a newer Multica server",
+	diags.AddAttributeError(
+		path.Root("tool_details_visibility"),
+		"Attribute needs a newer Multica server",
 		fmt.Sprintf("tool_details_visibility needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
-			client.ToolDetailsVisibilitySince.Original(), c.ServerVersion()))
+			client.ToolDetailsVisibilitySince.Original(), c.ServerVersion()),
+	)
 }
 
 // conversationStartersToSend converts configured starters for a request.
@@ -321,10 +352,13 @@ func checkComposioAllowlistApplied(config, result agentModel, id client.AgentID,
 	if config.ComposioToolkitAllowlist.IsNull() || config.ComposioToolkitAllowlist.Equal(result.ComposioToolkitAllowlist) {
 		return
 	}
-	diags.AddAttributeError(path.Root("composio_toolkit_allowlist"), "Composio toolkit allow-list not changed",
+	diags.AddAttributeError(
+		path.Root("composio_toolkit_allowlist"),
+		"Composio toolkit allow-list not changed",
 		fmt.Sprintf("Multica did not change the Composio toolkit allow-list of agent %q. The server ignores the change unless it comes from the agent's owner "+
 			"and its Composio integration (feature flag composio_mcp_apps) is on. "+
-			"Apply as the owner, or remove composio_toolkit_allowlist from the configuration to leave the list as it is.", id))
+			"Apply as the owner, or remove composio_toolkit_allowlist from the configuration to leave the list as it is.", id),
+	)
 }
 
 // setToolDetailsVisibilityAfterCreate applies a configured
@@ -339,8 +373,10 @@ func (r *agentResource) setToolDetailsVisibilityAfterCreate(ctx context.Context,
 	id := client.AgentID(model.ID.ValueString())
 	agent, err := r.client.Agents.Update(ctx, id, client.UpdateAgentRequest{ToolDetailsVisibility: (*client.ToolDetailsVisibility)(config.ToolDetailsVisibility.ValueStringPointer())})
 	if err != nil {
-		diags.AddError("Unable to set agent tool details visibility",
-			fmt.Sprintf("Setting tool_details_visibility of the new agent %q failed: %s. Only a person may change it, not an agent's task token.", id, err))
+		diags.AddError(
+			"Unable to set agent tool details visibility",
+			fmt.Sprintf("Setting tool_details_visibility of the new agent %q failed: %s. Only a person may change it, not an agent's task token.", id, err),
+		)
 		return diags
 	}
 	diags.Append(applyAgent(ctx, model, agent)...)

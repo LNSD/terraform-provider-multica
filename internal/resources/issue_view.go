@@ -177,13 +177,19 @@ func (r *issueViewResource) ValidateConfig(ctx context.Context, req resource.Val
 
 	if isKnown(config.Name) {
 		if length := utf8.RuneCountInString(config.Name.ValueString()); length < 1 || length > issueViewNameMaxLength {
-			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid view name",
-				fmt.Sprintf("The name is %d characters long. Multica accepts 1 to %d.", length, issueViewNameMaxLength))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid view name",
+				lengthRangeDetail("name", length, issueViewNameMaxLength),
+			)
 		}
 	}
 	if isKnown(config.DefinitionVersion) && config.DefinitionVersion.ValueInt64() < 1 {
-		resp.Diagnostics.AddAttributeError(path.Root("definition_version"), "Invalid definition_version",
-			fmt.Sprintf("definition_version is %d. Multica numbers formats from 1.", config.DefinitionVersion.ValueInt64()))
+		resp.Diagnostics.AddAttributeError(
+			path.Root("definition_version"),
+			"Invalid definition_version",
+			fmt.Sprintf("definition_version is %d. Multica numbers formats from 1.", config.DefinitionVersion.ValueInt64()),
+		)
 	}
 	checkJSONObject(config.Query.StringValue, "query", &resp.Diagnostics)
 	checkJSONObject(config.Display.StringValue, "display", &resp.Diagnostics)
@@ -195,12 +201,18 @@ func (r *issueViewResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 	isProject := config.ScopeType.ValueString() == string(client.IssueViewScopeProject)
 	if isProject && config.ScopeID.IsNull() {
-		resp.Diagnostics.AddAttributeError(path.Root("scope_id"), "Missing scope_id",
-			"A view with scope_type = \"project\" needs scope_id, the UUID of the project.")
+		resp.Diagnostics.AddAttributeError(
+			path.Root("scope_id"),
+			"Missing scope_id",
+			"A view with scope_type = \"project\" needs scope_id, the UUID of the project.",
+		)
 	}
 	if !isProject && !config.ScopeID.IsNull() {
-		resp.Diagnostics.AddAttributeError(path.Root("scope_id"), "Unused scope_id",
-			fmt.Sprintf("scope_id names a project, which only a view with scope_type = \"project\" has. Remove it, or set scope_type to project (it is %q).", config.ScopeType.ValueString()))
+		resp.Diagnostics.AddAttributeError(
+			path.Root("scope_id"),
+			"Unused scope_id",
+			fmt.Sprintf("scope_id names a project, which only a view with scope_type = \"project\" has. Remove it, or set scope_type to project (it is %q).", config.ScopeType.ValueString()),
+		)
 	}
 }
 

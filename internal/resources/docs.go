@@ -114,14 +114,14 @@ func (r *docResource) ValidateConfig(ctx context.Context, req resource.ValidateC
 		resp.Diagnostics.AddAttributeError(
 			path.Root("title"),
 			"Invalid doc title",
-			fmt.Sprintf("The title %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", title),
+			surroundingSpaceDetail(fmt.Sprintf("title %q", title)),
 		)
 	}
 	if length := utf8.RuneCountInString(title); length > docTitleMaxLength {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("title"),
 			"Invalid doc title",
-			fmt.Sprintf("The title is %d characters long. Multica accepts at most %d.", length, docTitleMaxLength),
+			lengthLimitDetail("title", length, docTitleMaxLength),
 		)
 	}
 }

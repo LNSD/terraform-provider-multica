@@ -155,23 +155,35 @@ func (r *quickActionResource) ValidateConfig(ctx context.Context, req resource.V
 	if isKnown(config.Name) {
 		name := config.Name.ValueString()
 		if length := utf8.RuneCountInString(name); length < 1 || length > quickActionNameMaxLength {
-			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid quick action name",
-				fmt.Sprintf("The name is %d characters long. Multica accepts 1 to %d.", length, quickActionNameMaxLength))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid quick action name",
+				lengthRangeDetail("name", length, quickActionNameMaxLength),
+			)
 		}
 		if hasSurroundingSpace(name) {
-			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid quick action name",
-				"The name starts or ends with whitespace, which Multica removes. Remove the whitespace.")
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"Invalid quick action name",
+				surroundingSpaceDetail(fmt.Sprintf("name %q", name)),
+			)
 		}
 	}
 	if isKnown(config.Description) {
 		description := config.Description.ValueString()
 		if length := utf8.RuneCountInString(description); length > quickActionDescriptionMaxLength {
-			resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid quick action description",
-				fmt.Sprintf("The description is %d characters long. Multica accepts at most %d; set \"\" for none.", length, quickActionDescriptionMaxLength))
+			resp.Diagnostics.AddAttributeError(
+				path.Root("description"),
+				"Invalid quick action description",
+				lengthLimitDetail("description", length, quickActionDescriptionMaxLength),
+			)
 		}
 		if hasSurroundingSpace(description) {
-			resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid quick action description",
-				"The description starts or ends with whitespace, which Multica removes. Remove the whitespace.")
+			resp.Diagnostics.AddAttributeError(
+				path.Root("description"),
+				"Invalid quick action description",
+				surroundingSpaceDetail("description"),
+			)
 		}
 	}
 	if isKnown(config.Prompt) {
@@ -320,16 +332,25 @@ func (r *quickActionResource) ImportState(ctx context.Context, req resource.Impo
 func checkQuickActionPrompt(prompt string, diags *diag.Diagnostics) {
 	trimmed := strings.TrimSpace(prompt)
 	if length := utf8.RuneCountInString(trimmed); length < 1 || length > quickActionPromptMaxLength {
-		diags.AddAttributeError(path.Root("prompt"), "Invalid quick action prompt",
-			fmt.Sprintf("Without its surrounding whitespace the prompt is %d characters long. Multica accepts 1 to %d.", length, quickActionPromptMaxLength))
+		diags.AddAttributeError(
+			path.Root("prompt"),
+			"Invalid quick action prompt",
+			fmt.Sprintf("Without its surrounding whitespace the prompt is %d characters long. Multica accepts 1 to %d.", length, quickActionPromptMaxLength),
+		)
 	}
 	if token := quickActionTemplatePattern.FindString(trimmed); token != "" {
-		diags.AddAttributeError(path.Root("prompt"), "Template variable in quick action prompt",
-			fmt.Sprintf("The prompt holds %s. Multica posts the prompt as is and refuses template variables; the agent already reads the issue.", token))
+		diags.AddAttributeError(
+			path.Root("prompt"),
+			"Template variable in quick action prompt",
+			fmt.Sprintf("The prompt holds %s. Multica posts the prompt as is and refuses template variables; the agent already reads the issue.", token),
+		)
 	}
 	if quickActionMentionPattern.MatchString(trimmed) {
-		diags.AddAttributeError(path.Root("prompt"), "Mention in quick action prompt",
-			"The prompt mentions an agent, squad or member. Multica refuses it, since every run would call or notify them besides the assignee; a link to an issue is fine.")
+		diags.AddAttributeError(
+			path.Root("prompt"),
+			"Mention in quick action prompt",
+			"The prompt mentions an agent, squad or member. Multica refuses it, since every run would call or notify them besides the assignee; a link to an issue is fine.",
+		)
 	}
 }
 

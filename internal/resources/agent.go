@@ -694,7 +694,7 @@ func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	}
 	if err != nil {
 		resp.Diagnostics.AddError(
-			"Unable to archive agent",
+			"Unable to delete agent",
 			fmt.Sprintf("Archiving agent %q in Multica failed: %s. Only the agent's owner or a workspace admin may archive it.", id, err),
 		)
 	}

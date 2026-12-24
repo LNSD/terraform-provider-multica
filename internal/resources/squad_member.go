@@ -150,14 +150,20 @@ func (r *squadMemberResource) ModifyPlan(ctx context.Context, req resource.Modif
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("squad_id"), "Unable to read squad",
-			fmt.Sprintf("Reading squad %q from Multica failed: %s.", plan.SquadID.ValueString(), err))
+		resp.Diagnostics.AddAttributeError(
+			path.Root("squad_id"),
+			"Unable to read squad",
+			fmt.Sprintf("Reading squad %q from Multica failed: %s.", plan.SquadID.ValueString(), err),
+		)
 		return
 	}
 	if string(squad.LeaderID) == plan.MemberID.ValueString() {
-		resp.Diagnostics.AddAttributeError(path.Root("member_id"), "Squad leader declared as a member",
+		resp.Diagnostics.AddAttributeError(
+			path.Root("member_id"),
+			"Squad leader declared as a member",
 			fmt.Sprintf("Agent %q leads squad %q and is always a member of it. Set it in multica_squad.leader_id only.",
-				plan.MemberID.ValueString(), squad.Name))
+				plan.MemberID.ValueString(), squad.Name),
+		)
 	}
 }
 
@@ -330,7 +336,10 @@ func (r *squadMemberResource) findMember(ctx context.Context, squadID client.Squ
 		return nil, diags
 	}
 	if err != nil {
-		diags.AddError("Unable to read squad", fmt.Sprintf("Reading squad %q from Multica failed: %s.", squadID, err))
+		diags.AddError(
+			"Unable to read squad",
+			fmt.Sprintf("Reading squad %q from Multica failed: %s.", squadID, err),
+		)
 		return nil, diags
 	}
 	// An archived squad can still be read, but reads as deleted
@@ -340,7 +349,10 @@ func (r *squadMemberResource) findMember(ctx context.Context, squadID client.Squ
 	}
 	members, err := r.client.Squads.ListMembers(ctx, squadID)
 	if err != nil {
-		diags.AddError("Unable to read squad members", fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squadID, err))
+		diags.AddError(
+			"Unable to read squad members",
+			fmt.Sprintf("Listing the members of squad %q from Multica failed: %s.", squadID, err),
+		)
 		return nil, diags
 	}
 	for _, candidate := range members {
@@ -361,8 +373,10 @@ func (r *squadMemberResource) readBack(ctx context.Context, model squadMemberRes
 		return model, diags
 	}
 	if found == nil {
-		diags.AddError("Squad member not found",
-			fmt.Sprintf("The %s %q is not a member of squad %q after the write.", member.MemberType, member.MemberID, squadID))
+		diags.AddError(
+			"Squad member not found",
+			fmt.Sprintf("The %s %q is not a member of squad %q after the write.", member.MemberType, member.MemberID, squadID),
+		)
 		return model, diags
 	}
 	model.Role = types.StringValue(found.Role)

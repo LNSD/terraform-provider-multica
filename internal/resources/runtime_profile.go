@@ -264,7 +264,7 @@ func (r *runtimeProfileResource) Delete(ctx context.Context, req resource.Delete
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to delete runtime profile",
-			fmt.Sprintf("Deleting runtime profile %q (%s) in Multica failed: %s.", state.DisplayName.ValueString(), id, err),
+			fmt.Sprintf("Deleting runtime profile %q in Multica failed: %s.", id, err),
 		)
 	}
 }
@@ -301,7 +301,7 @@ func validateRuntimeProfileStrings(model runtimeProfileModel, diags *diag.Diagno
 			diags.AddAttributeError(
 				path.Root(field.attribute),
 				"Invalid runtime profile "+field.attribute,
-				fmt.Sprintf("The %s %q starts or ends with whitespace, which Multica removes. Remove it from the configuration.", field.attribute, value),
+				surroundingSpaceDetail(fmt.Sprintf("%s %q", field.attribute, value)),
 			)
 		}
 	}

@@ -262,8 +262,11 @@ func validateSigningSecret(value types.String, diags *diag.Diagnostics) {
 		return
 	}
 	if len(strings.TrimSpace(value.ValueString())) < minSigningSecretLength {
-		diags.AddAttributeError(path.Root("signing_secret_wo"), "Signing secret too short",
-			fmt.Sprintf("The signing secret must be at least %d characters, not counting leading and trailing spaces.", minSigningSecretLength))
+		diags.AddAttributeError(
+			path.Root("signing_secret_wo"),
+			"Signing secret too short",
+			fmt.Sprintf("The signing secret must be at least %d characters, not counting leading and trailing spaces.", minSigningSecretLength),
+		)
 	}
 }
 
@@ -279,13 +282,19 @@ type namedValue struct {
 // label or time zone is allowed: it clears the value.
 func validateTriggerStrings(config autopilotTriggerModel, diags *diag.Diagnostics) {
 	if isKnown(config.CronExpression) && strings.TrimSpace(config.CronExpression.ValueString()) == "" {
-		diags.AddAttributeError(path.Root("cron_expression"), "Empty cron_expression",
-			"The cron_expression must not be empty.")
+		diags.AddAttributeError(
+			path.Root("cron_expression"),
+			"Empty cron_expression",
+			"The cron_expression must not be empty.",
+		)
 	}
 	if isKnown(config.Timezone) && config.Timezone.ValueString() != "" {
 		if _, err := time.LoadLocation(config.Timezone.ValueString()); err != nil {
-			diags.AddAttributeError(path.Root("timezone"), "Invalid time zone",
-				fmt.Sprintf("%q is not an IANA time zone, such as Europe/Madrid.", config.Timezone.ValueString()))
+			diags.AddAttributeError(
+				path.Root("timezone"),
+				"Invalid time zone",
+				fmt.Sprintf("%q is not an IANA time zone, such as Europe/Madrid.", config.Timezone.ValueString()),
+			)
 		}
 	}
 }
@@ -301,8 +310,11 @@ func validateTriggerKind(config autopilotTriggerModel, diags *diag.Diagnostics) 
 	switch client.AutopilotTriggerKind(config.Kind.ValueString()) {
 	case client.AutopilotTriggerSchedule:
 		if config.CronExpression.IsNull() {
-			diags.AddAttributeError(path.Root("cron_expression"), "Missing cron expression",
-				"A schedule trigger needs a cron_expression.")
+			diags.AddAttributeError(
+				path.Root("cron_expression"),
+				"Missing cron expression",
+				"A schedule trigger needs a cron_expression.",
+			)
 		}
 		notAllowed = []namedValue{
 			{"provider_name", config.ProviderName},
@@ -319,8 +331,11 @@ func validateTriggerKind(config autopilotTriggerModel, diags *diag.Diagnostics) 
 	}
 	for _, field := range notAllowed {
 		if !field.value.IsNull() {
-			diags.AddAttributeError(path.Root(field.attribute), fmt.Sprintf("Attribute not allowed on a %s trigger", config.Kind.ValueString()),
-				fmt.Sprintf("%s only applies to a %[2]s trigger. Remove it, or set kind = %[2]q.", field.attribute, other))
+			diags.AddAttributeError(
+				path.Root(field.attribute),
+				fmt.Sprintf("Attribute not allowed on a %s trigger", config.Kind.ValueString()),
+				fmt.Sprintf("%s only applies to a %[2]s trigger. Remove it, or set kind = %[2]q.", field.attribute, other),
+			)
 		}
 	}
 }
@@ -336,7 +351,11 @@ func validateEventFilters(ctx context.Context, value types.List, diags *diag.Dia
 	for i, filter := range filters {
 		at := path.Root("event_filters").AtListIndex(i)
 		if isKnown(filter.Event) && strings.TrimSpace(filter.Event.ValueString()) == "" {
-			diags.AddAttributeError(at.AtName("event"), "Empty event", "An event filter needs an event name.")
+			diags.AddAttributeError(
+				at.AtName("event"),
+				"Empty event",
+				"An event filter needs an event name.",
+			)
 		}
 		if !isKnown(filter.Actions) {
 			continue
@@ -344,12 +363,19 @@ func validateEventFilters(ctx context.Context, value types.List, diags *diag.Dia
 		var actions []types.String
 		diags.Append(filter.Actions.ElementsAs(ctx, &actions, false)...)
 		if len(actions) == 0 {
-			diags.AddAttributeError(at.AtName("actions"), "Empty actions",
-				"actions must not be empty. Leave it unset to accept every action.")
+			diags.AddAttributeError(
+				at.AtName("actions"),
+				"Empty actions",
+				"actions must not be empty. Leave it unset to accept every action.",
+			)
 		}
 		for j, action := range actions {
 			if isKnown(action) && strings.TrimSpace(action.ValueString()) == "" {
-				diags.AddAttributeError(at.AtName("actions").AtListIndex(j), "Empty action", "An action must not be empty.")
+				diags.AddAttributeError(
+					at.AtName("actions").AtListIndex(j),
+					"Empty action",
+					"An action must not be empty.",
+				)
 			}
 		}
 	}
