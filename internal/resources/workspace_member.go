@@ -282,7 +282,7 @@ func (r *workspaceMemberResource) checkDestroy(ctx context.Context, state worksp
 	if state.Status.ValueString() != workspaceMemberJoined {
 		return
 	}
-	currentUser, err := r.client.CurrentUserID(ctx)
+	currentUser, err := r.client.Users.GetCurrentID(ctx)
 	if err != nil {
 		diags.AddError(
 			"Unable to read the token's user",
@@ -313,7 +313,7 @@ func (r *workspaceMemberResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	request := client.InvitationRequest{
+	request := client.CreateInvitationRequest{
 		Email: plan.Email.ValueString(),
 		Role:  client.Role(plan.Role.ValueString()),
 	}
@@ -411,7 +411,8 @@ func (r *workspaceMemberResource) updateMember(ctx context.Context, plan, state 
 	email := state.Email.ValueString()
 	switch {
 	case !plan.Role.Equal(state.Role):
-		member, err := r.client.WorkspaceMembers.UpdateRole(ctx, id, client.Role(plan.Role.ValueString()), projectIDs)
+		request := client.UpdateMemberRoleRequest{Role: client.Role(plan.Role.ValueString()), ProjectIDs: projectIDs}
+		member, err := r.client.WorkspaceMembers.UpdateRole(ctx, id, request)
 		if err != nil {
 			diags.AddError(
 				"Unable to change workspace member role",

@@ -762,7 +762,7 @@ func (r *projectResource) readMembers(ctx context.Context, project *client.Proje
 // implicitMembers returns the members Multica keeps by itself: the token's
 // user and a member lead.
 func (r *projectResource) implicitMembers(ctx context.Context, project *client.Project) ([]client.MemberID, error) {
-	user, err := r.client.CurrentUserID(ctx)
+	user, err := r.client.Users.GetCurrentID(ctx)
 	if err != nil {
 		return nil, err
 	}

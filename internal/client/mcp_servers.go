@@ -24,15 +24,6 @@ type MCPServer struct {
 	Transport string `json:"transport"`
 }
 
-// agentMCPServer is one entry of an agent's list of assigned servers.
-//
-//upstream:type WorkspaceMcpServerResponse
-type agentMCPServer struct {
-	ID MCPServerID `json:"id"`
-	// Enabled is the assignment's toggle. The agent's list always sends it.
-	Enabled bool `json:"enabled"`
-}
-
 // MCPServerRequest is the body of POST and PUT on a library server. Config
 // is the object that sits under a name in `mcpServers`. On update an empty
 // Name or Config leaves that field unchanged.
@@ -43,18 +34,27 @@ type MCPServerRequest struct {
 	Config json.RawMessage `json:"config,omitempty"`
 }
 
-// addAgentMCPServer is the body of POST /api/agents/{id}/mcp-servers.
+// agentMCPServerJSON is one entry of an agent's list of assigned servers.
+//
+//upstream:type WorkspaceMcpServerResponse
+type agentMCPServerJSON struct {
+	ID MCPServerID `json:"id"`
+	// Enabled is the assignment's toggle. The agent's list always sends it.
+	Enabled bool `json:"enabled"`
+}
+
+// addAgentMCPServerJSON is the body of POST /api/agents/{id}/mcp-servers.
 //
 //upstream:type AddAgentMcpServerRequest
-type addAgentMCPServer struct {
+type addAgentMCPServerJSON struct {
 	ServerID MCPServerID `json:"server_id"`
 }
 
-// setAgentMCPServerEnabled is the body of PUT
+// setAgentMCPServerEnabledJSON is the body of PUT
 // /api/agents/{id}/mcp-servers/{serverId}/enabled.
 //
 //upstream:type SetAgentMcpServerEnabledRequest
-type setAgentMCPServerEnabled struct {
+type setAgentMCPServerEnabledJSON struct {
 	Enabled bool `json:"enabled"`
 }
 
@@ -67,12 +67,12 @@ type MCPServersService struct {
 	client *Client
 }
 
-func (s *MCPServersService) libraryPath() string {
-	return workspacePath(s.client.workspaceID) + "/mcp-servers"
+func mcpServersPath(workspaceID WorkspaceID) string {
+	return workspacePath(workspaceID) + "/mcp-servers"
 }
 
-func (s *MCPServersService) mcpServerPath(id MCPServerID) string {
-	return s.libraryPath() + "/" + url.PathEscape(string(id))
+func mcpServerPath(workspaceID WorkspaceID, id MCPServerID) string {
+	return mcpServersPath(workspaceID) + "/" + url.PathEscape(string(id))
 }
 
 func agentMCPServersPath(agentID AgentID) string {
@@ -92,7 +92,7 @@ func agentMCPServerPath(agentID AgentID, id MCPServerID) string {
 //upstream:handler ListWorkspaceMcpServers
 func (s *MCPServersService) List(ctx context.Context) ([]MCPServer, error) {
 	var servers []MCPServer
-	if err := s.client.do(ctx, http.MethodGet, s.libraryPath(), nil, &servers); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, mcpServersPath(s.client.workspaceID), nil, &servers); err != nil {
 		return nil, fmt.Errorf("list MCP servers: %w", err)
 	}
 	return servers, nil
@@ -111,7 +111,7 @@ func (s *MCPServersService) Get(ctx context.Context, id MCPServerID) (*MCPServer
 	}
 	server := findInList(servers, func(server MCPServer) bool { return sameID(server.ID, id) })
 	if server == nil {
-		return nil, fmt.Errorf("get MCP server %q: %w", id, notFoundInList(s.libraryPath(), "MCP server not found"))
+		return nil, fmt.Errorf("get MCP server %q: %w", id, notFoundInList(mcpServersPath(s.client.workspaceID), "MCP server not found"))
 	}
 	return server, nil
 }
@@ -124,7 +124,7 @@ func (s *MCPServersService) Get(ctx context.Context, id MCPServerID) (*MCPServer
 //upstream:handler CreateWorkspaceMcpServer
 func (s *MCPServersService) Create(ctx context.Context, request MCPServerRequest) (*MCPServer, error) {
 	var server MCPServer
-	if err := s.client.do(ctx, http.MethodPost, s.libraryPath(), request, &server); err != nil {
+	if err := s.client.do(ctx, http.MethodPost, mcpServersPath(s.client.workspaceID), request, &server); err != nil {
 		return nil, fmt.Errorf("create MCP server %q: %w", request.Name, err)
 	}
 	return &server, nil
@@ -138,7 +138,7 @@ func (s *MCPServersService) Create(ctx context.Context, request MCPServerRequest
 //upstream:handler UpdateWorkspaceMcpServer
 func (s *MCPServersService) Update(ctx context.Context, id MCPServerID, request MCPServerRequest) (*MCPServer, error) {
 	var server MCPServer
-	path := s.mcpServerPath(id)
+	path := mcpServerPath(s.client.workspaceID, id)
 	if err := s.client.do(ctx, http.MethodPut, path, request, &server); err != nil {
 		return nil, fmt.Errorf("update MCP server %q: %w", id, err)
 	}
@@ -152,7 +152,7 @@ func (s *MCPServersService) Update(ctx context.Context, id MCPServerID, request 
 //
 //upstream:handler DeleteWorkspaceMcpServer
 func (s *MCPServersService) Delete(ctx context.Context, id MCPServerID) error {
-	path := s.mcpServerPath(id)
+	path := mcpServerPath(s.client.workspaceID, id)
 	if err := s.client.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
 		return fmt.Errorf("delete MCP server %q: %w", id, err)
 	}
@@ -167,12 +167,12 @@ func (s *MCPServersService) Delete(ctx context.Context, id MCPServerID) error {
 //
 //upstream:handler ListAgentMcpServers
 func (s *MCPServersService) GetAssignmentEnabled(ctx context.Context, agentID AgentID, id MCPServerID) (bool, error) {
-	var servers []agentMCPServer
+	var servers []agentMCPServerJSON
 	path := agentMCPServersPath(agentID)
 	if err := s.client.do(ctx, http.MethodGet, path, nil, &servers); err != nil {
 		return false, fmt.Errorf("get assignment of MCP server %q to agent %q: %w", id, agentID, err)
 	}
-	server := findInList(servers, func(server agentMCPServer) bool { return sameID(server.ID, id) })
+	server := findInList(servers, func(server agentMCPServerJSON) bool { return sameID(server.ID, id) })
 	if server == nil {
 		return false, fmt.Errorf("get assignment of MCP server %q to agent %q: %w", id, agentID, notFoundInList(path, "MCP server not found"))
 	}
@@ -186,7 +186,7 @@ func (s *MCPServersService) GetAssignmentEnabled(ctx context.Context, agentID Ag
 //
 //upstream:handler ListAgentMcpServers
 func (s *MCPServersService) ListAssigned(ctx context.Context, agentID AgentID) ([]MCPServerID, error) {
-	var servers []agentMCPServer
+	var servers []agentMCPServerJSON
 	if err := s.client.do(ctx, http.MethodGet, agentMCPServersPath(agentID), nil, &servers); err != nil {
 		return nil, fmt.Errorf("list MCP servers of agent %q: %w", agentID, err)
 	}
@@ -205,12 +205,12 @@ func (s *MCPServersService) ListAssigned(ctx context.Context, agentID AgentID) (
 //
 //upstream:handler AddAgentMcpServer
 func (s *MCPServersService) Assign(ctx context.Context, agentID AgentID, id MCPServerID) (bool, error) {
-	var servers []agentMCPServer
+	var servers []agentMCPServerJSON
 	path := agentMCPServersPath(agentID)
-	if err := s.client.do(ctx, http.MethodPost, path, addAgentMCPServer{ServerID: id}, &servers); err != nil {
+	if err := s.client.do(ctx, http.MethodPost, path, addAgentMCPServerJSON{ServerID: id}, &servers); err != nil {
 		return false, fmt.Errorf("assign MCP server %q to agent %q: %w", id, agentID, err)
 	}
-	server := findInList(servers, func(server agentMCPServer) bool { return sameID(server.ID, id) })
+	server := findInList(servers, func(server agentMCPServerJSON) bool { return sameID(server.ID, id) })
 	if server == nil {
 		return false, fmt.Errorf("assign MCP server %q to agent %q: POST %s answered without the server", id, agentID, path)
 	}
@@ -225,7 +225,7 @@ func (s *MCPServersService) Assign(ctx context.Context, agentID AgentID, id MCPS
 //upstream:handler SetAgentMcpServerEnabled
 func (s *MCPServersService) SetEnabled(ctx context.Context, agentID AgentID, id MCPServerID, enabled bool) error {
 	path := agentMCPServerPath(agentID, id) + "/enabled"
-	if err := s.client.do(ctx, http.MethodPut, path, setAgentMCPServerEnabled{Enabled: enabled}, nil); err != nil {
+	if err := s.client.do(ctx, http.MethodPut, path, setAgentMCPServerEnabledJSON{Enabled: enabled}, nil); err != nil {
 		return fmt.Errorf("set MCP server %q of agent %q enabled: %w", id, agentID, err)
 	}
 	return nil

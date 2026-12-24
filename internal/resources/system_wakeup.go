@@ -310,8 +310,8 @@ func (r *systemWakeupResource) apply(ctx context.Context, config systemWakeupMod
 
 // systemWakeupUpdateFor returns the write that makes current match the
 // attributes config sets, or nil when it already does.
-func systemWakeupUpdateFor(config systemWakeupModel, current *client.SystemWakeup) *client.SystemWakeupUpdate {
-	var update client.SystemWakeupUpdate
+func systemWakeupUpdateFor(config systemWakeupModel, current *client.SystemWakeup) *client.UpdateSystemWakeupRequest {
+	var update client.UpdateSystemWakeupRequest
 	if isKnown(config.Enabled) && config.Enabled.ValueBool() != current.Enabled {
 		enabled := config.Enabled.ValueBool()
 		update.Enabled = &enabled

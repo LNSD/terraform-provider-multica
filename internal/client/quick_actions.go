@@ -106,12 +106,9 @@ func quickActionPath(id QuickActionID) string {
 	return "/api/quick-actions/" + url.PathEscape(string(id))
 }
 
-// quickActionsPath lists every action the token's user can see, archived ones included.
-const quickActionsPath = "/api/quick-actions?include_archived=true"
-
 // List returns every action the token's user can see, archived ones
 // included: the workspace's public actions and their own private ones.
-// There is no endpoint for one action; find it in the list.
+// The server has no endpoint that reads one action; Get finds it in this list.
 //
 // GET /api/quick-actions?include_archived=true
 //
@@ -120,7 +117,7 @@ func (s *QuickActionsService) List(ctx context.Context) ([]QuickAction, error) {
 	var response struct {
 		QuickActions []QuickAction `json:"quick_actions"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, quickActionsPath, nil, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, "/api/quick-actions?include_archived=true", nil, &response); err != nil {
 		return nil, fmt.Errorf("list quick actions: %w", err)
 	}
 	return response.QuickActions, nil
@@ -140,7 +137,7 @@ func (s *QuickActionsService) Get(ctx context.Context, id QuickActionID) (*Quick
 	}
 	action := findInList(actions, func(action QuickAction) bool { return sameID(action.ID, id) })
 	if action == nil {
-		return nil, fmt.Errorf("get quick action %q: %w", id, notFoundInList(quickActionsPath, "quick action not found"))
+		return nil, fmt.Errorf("get quick action %q: %w", id, notFoundInList("/api/quick-actions?include_archived=true", "quick action not found"))
 	}
 	return action, nil
 }

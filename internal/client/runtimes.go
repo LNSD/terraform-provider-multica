@@ -6,6 +6,37 @@ import (
 	"net/http"
 )
 
+// RuntimeMode is where a runtime runs.
+type RuntimeMode string
+
+const (
+	// RuntimeModeLocal runs on a machine with a Multica daemon.
+	RuntimeModeLocal RuntimeMode = "local"
+	// RuntimeModeCloud runs in the cloud.
+	RuntimeModeCloud RuntimeMode = "cloud"
+)
+
+// RuntimeStatus is whether a runtime is connected to Multica.
+type RuntimeStatus string
+
+const (
+	// RuntimeStatusOnline is connected.
+	RuntimeStatusOnline RuntimeStatus = "online"
+	// RuntimeStatusOffline is not connected.
+	RuntimeStatusOffline RuntimeStatus = "offline"
+)
+
+// RuntimeVisibility is who can see a runtime.
+type RuntimeVisibility string
+
+const (
+	// RuntimeVisibilityPrivate is seen by the owner and the members the
+	// runtime is shared with.
+	RuntimeVisibilityPrivate RuntimeVisibility = "private"
+	// RuntimeVisibilityPublic is seen by every workspace member.
+	RuntimeVisibilityPublic RuntimeVisibility = "public"
+)
+
 // Runtime is an agent runtime registered in the workspace: one agent CLI
 // (provider) on one machine, reported by a Multica daemon.
 //
@@ -25,18 +56,17 @@ type Runtime struct {
 	// CustomName is a display name a user set, or nil when the runtime
 	// still uses Name. See DisplayName.
 	CustomName *string `json:"custom_name"`
-	// RuntimeMode is where the runtime runs, for example "local" or "cloud".
-	RuntimeMode string `json:"runtime_mode"`
+	// RuntimeMode is where the runtime runs.
+	RuntimeMode RuntimeMode `json:"runtime_mode"`
 	// Provider is the agent CLI behind the runtime, for example "claude" or
 	// "codex".
 	Provider string `json:"provider"`
-	// Status is "online" or "offline". Read only.
-	Status string `json:"status"`
+	// Status is whether the runtime is connected. Read only.
+	Status RuntimeStatus `json:"status"`
 	// OwnerID is the UUID of the member who owns the runtime.
 	OwnerID *MemberID `json:"owner_id"`
-	// Visibility is "private" (the owner and the members in shared_with) or
-	// "public" (every workspace member).
-	Visibility string `json:"visibility"`
+	// Visibility is who can see the runtime.
+	Visibility RuntimeVisibility `json:"visibility"`
 }
 
 // DisplayName is the name Multica shows for the runtime: CustomName when a

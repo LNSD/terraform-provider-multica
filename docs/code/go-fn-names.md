@@ -1,6 +1,6 @@
 ---
 name: "go-fn-names"
-description: "Function names promise behaviour: is/has predicates, bare-noun accessors that cannot fail, a verb and ctx on every method that sends a request, New constructors and one constructor per variant. Load when naming a function or method, or adding a client method"
+description: "Function names promise behaviour: is/has predicates, bare-noun accessors that cannot fail, a verb and ctx on every method that sends a request, New constructors, one constructor per variant, and a path helper per endpoint path. Load when naming a function or method, or adding a client method or API path"
 type: "core"
 scope: "global"
 ---
@@ -60,12 +60,37 @@ func PrivateVisibility() Visibility
 func SharedVisibility(first TeamID, more ...TeamID) Visibility
 ```
 
+## 5. API Paths Come from Path Helpers
+
+In `internal/client`, the path of one object is a free function `<object>Path`, never a method of the
+service. It escapes the ID, so no caller can forget to.
+
+- A top-level collection is written as a literal where it is used, its query included.
+- A collection under another object is `<object>sPath`, taking the parent's ID, and the item's helper
+  builds on it. A workspace is a parent like any other: the service passes its client's workspace ID.
+- A fixed suffix (`/archive`, `/env`) is appended where the request is sent.
+
+```go
+// ❌ Bad — the item path is built inline, so each new caller must remember to escape
+path := s.basePath() + "/gadgets/" + url.PathEscape(string(id))
+```
+
+```go
+// ✅ Good — one function per path
+func gadgetsPath(widgetID WidgetID) string { return widgetPath(widgetID) + "/gadgets" }
+
+func gadgetPath(widgetID WidgetID, id GadgetID) string {
+	return gadgetsPath(widgetID) + "/" + url.PathEscape(string(id))
+}
+```
+
 ## Checklist
 
 - [ ] Every predicate starts with `is`/`has`, returns `bool`, does no I/O and changes nothing
 - [ ] Every accessor is a bare noun without `Get`, does no I/O and cannot fail
 - [ ] Every method that sends a request takes `ctx` and is named by a verb, without repeating its service's object
 - [ ] Constructors are `New`/`New<Type>`, `new<Object>Model` for a framework model, or one `<Variant><Type>` per variant of a closed set; they return an error when they validate
+- [ ] Every API path holding an ID comes from a free `<object>Path` or `<object>sPath` function; a top-level collection is a literal
 
 ## References
 

@@ -81,7 +81,7 @@ type IssueStatus struct {
 // value it does not know is returned unchanged.
 //
 // The mapping mirrors issuestatus.WireCategory upstream.
-func (s *IssueStatus) LifecycleCategory() IssueStatusCategory {
+func (s IssueStatus) LifecycleCategory() IssueStatusCategory {
 	switch s.Category {
 	case "backlog", "todo":
 		return IssueStatusUnstarted
@@ -129,9 +129,6 @@ func issueStatusPath(id IssueStatusID) string {
 	return "/api/issue-statuses/" + url.PathEscape(string(id))
 }
 
-// issueStatusesPath lists every status, archived ones included.
-const issueStatusesPath = "/api/issue-statuses?include_archived=true"
-
 // List returns the workspace's whole catalog, archived statuses included.
 // The server has no endpoint that reads one status.
 //
@@ -142,7 +139,7 @@ func (s *IssueStatusesService) List(ctx context.Context) ([]IssueStatus, error) 
 	var response struct {
 		Statuses []IssueStatus `json:"statuses"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, issueStatusesPath, nil, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, "/api/issue-statuses?include_archived=true", nil, &response); err != nil {
 		return nil, fmt.Errorf("list issue statuses: %w", err)
 	}
 	return response.Statuses, nil
@@ -163,7 +160,7 @@ func (s *IssueStatusesService) GetActive(ctx context.Context, id IssueStatusID) 
 	}
 	status := findInList(statuses, func(status IssueStatus) bool { return sameID(status.ID, id) && status.ArchivedAt == nil })
 	if status == nil {
-		return nil, fmt.Errorf("get active issue status %q: %w", id, notFoundInList(issueStatusesPath, "active issue status not found"))
+		return nil, fmt.Errorf("get active issue status %q: %w", id, notFoundInList("/api/issue-statuses?include_archived=true", "active issue status not found"))
 	}
 	return status, nil
 }

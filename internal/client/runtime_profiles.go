@@ -77,12 +77,12 @@ type RuntimeProfilesService struct {
 	client *Client
 }
 
-func (s *RuntimeProfilesService) basePath() string {
-	return workspacePath(s.client.workspaceID) + "/runtime-profiles"
+func runtimeProfilesPath(workspaceID WorkspaceID) string {
+	return workspacePath(workspaceID) + "/runtime-profiles"
 }
 
-func (s *RuntimeProfilesService) path(id RuntimeProfileID) string {
-	return s.basePath() + "/" + url.PathEscape(string(id))
+func runtimeProfilePath(workspaceID WorkspaceID, id RuntimeProfileID) string {
+	return runtimeProfilesPath(workspaceID) + "/" + url.PathEscape(string(id))
 }
 
 // List returns every runtime profile in the workspace.
@@ -94,7 +94,7 @@ func (s *RuntimeProfilesService) List(ctx context.Context) ([]RuntimeProfile, er
 	var response struct {
 		Profiles []RuntimeProfile `json:"runtime_profiles"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, s.basePath(), nil, &response); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, runtimeProfilesPath(s.client.workspaceID), nil, &response); err != nil {
 		return nil, fmt.Errorf("list runtime profiles: %w", err)
 	}
 	return response.Profiles, nil
@@ -108,7 +108,7 @@ func (s *RuntimeProfilesService) List(ctx context.Context) ([]RuntimeProfile, er
 //upstream:handler GetRuntimeProfile
 func (s *RuntimeProfilesService) Get(ctx context.Context, id RuntimeProfileID) (*RuntimeProfile, error) {
 	var profile RuntimeProfile
-	if err := s.client.do(ctx, http.MethodGet, s.path(id), nil, &profile); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, runtimeProfilePath(s.client.workspaceID, id), nil, &profile); err != nil {
 		return nil, fmt.Errorf("get runtime profile %q: %w", id, err)
 	}
 	return &profile, nil
@@ -123,7 +123,7 @@ func (s *RuntimeProfilesService) Get(ctx context.Context, id RuntimeProfileID) (
 //upstream:handler CreateRuntimeProfile
 func (s *RuntimeProfilesService) Create(ctx context.Context, request CreateRuntimeProfileRequest) (*RuntimeProfile, error) {
 	var profile RuntimeProfile
-	if err := s.client.do(ctx, http.MethodPost, s.basePath(), request, &profile); err != nil {
+	if err := s.client.do(ctx, http.MethodPost, runtimeProfilesPath(s.client.workspaceID), request, &profile); err != nil {
 		return nil, fmt.Errorf("create runtime profile %q: %w", request.DisplayName, err)
 	}
 	return &profile, nil
@@ -136,7 +136,7 @@ func (s *RuntimeProfilesService) Create(ctx context.Context, request CreateRunti
 //upstream:handler UpdateRuntimeProfile
 func (s *RuntimeProfilesService) Update(ctx context.Context, id RuntimeProfileID, request UpdateRuntimeProfileRequest) (*RuntimeProfile, error) {
 	var profile RuntimeProfile
-	if err := s.client.do(ctx, http.MethodPatch, s.path(id), request, &profile); err != nil {
+	if err := s.client.do(ctx, http.MethodPatch, runtimeProfilePath(s.client.workspaceID, id), request, &profile); err != nil {
 		return nil, fmt.Errorf("update runtime profile %q: %w", id, err)
 	}
 	return &profile, nil
@@ -150,7 +150,7 @@ func (s *RuntimeProfilesService) Update(ctx context.Context, id RuntimeProfileID
 //
 //upstream:handler DeleteRuntimeProfile
 func (s *RuntimeProfilesService) Delete(ctx context.Context, id RuntimeProfileID) error {
-	if err := s.client.do(ctx, http.MethodDelete, s.path(id), nil, nil); err != nil {
+	if err := s.client.do(ctx, http.MethodDelete, runtimeProfilePath(s.client.workspaceID, id), nil, nil); err != nil {
 		return fmt.Errorf("delete runtime profile %q: %w", id, err)
 	}
 	return nil

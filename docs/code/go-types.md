@@ -23,7 +23,7 @@ func (s *WidgetsService) Attach(ctx context.Context, widgetID, gadgetID string) 
 // ✅ Good — the swap is a build error
 type WidgetID string
 
-func (s *WidgetsService) Attach(ctx context.Context, id WidgetID, gadget GadgetID) error
+func (s *WidgetsService) Attach(ctx context.Context, widgetID WidgetID, id GadgetID) error
 ```
 
 ## 2. Fixed Value Sets Are Named String Types

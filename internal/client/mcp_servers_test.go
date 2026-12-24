@@ -65,7 +65,7 @@ func TestMCPServersGet_WhenListFails_ReturnsErrorNamingIt(t *testing.T) {
 func TestMCPServersGetAssignmentEnabled_WithAssignedID_ReturnsItsToggle(t *testing.T) {
 	//* Given
 	server := multicatest.Start(t)
-	server.AnswerJSON("GET /api/agents/a-1/mcp-servers", http.StatusOK, []agentMCPServer{{ID: "m-0"}, {ID: "m-1", Enabled: true}})
+	server.AnswerJSON("GET /api/agents/a-1/mcp-servers", http.StatusOK, []agentMCPServerJSON{{ID: "m-0"}, {ID: "m-1", Enabled: true}})
 	c := newClient(t, server.URL)
 
 	//* When
@@ -83,7 +83,7 @@ func TestMCPServersGetAssignmentEnabled_WithAssignedID_ReturnsItsToggle(t *testi
 func TestMCPServersGetAssignmentEnabled_WithUnassignedID_ReturnsNotFoundNamingIt(t *testing.T) {
 	//* Given
 	server := multicatest.Start(t)
-	server.AnswerJSON("GET /api/agents/a-1/mcp-servers", http.StatusOK, []agentMCPServer{{ID: "m-0"}})
+	server.AnswerJSON("GET /api/agents/a-1/mcp-servers", http.StatusOK, []agentMCPServerJSON{{ID: "m-0"}})
 	c := newClient(t, server.URL)
 
 	//* When
@@ -119,7 +119,7 @@ func TestMCPServersGetAssignmentEnabled_WhenListFails_ReturnsErrorNamingIt(t *te
 func TestMCPServersAssign_WithOtherServerListed_ReturnsItsToggle(t *testing.T) {
 	//* Given
 	server := multicatest.Start(t)
-	server.AnswerJSON("POST /api/agents/a-1/mcp-servers", http.StatusOK, []agentMCPServer{{ID: "m-0"}, {ID: "m-1", Enabled: true}})
+	server.AnswerJSON("POST /api/agents/a-1/mcp-servers", http.StatusOK, []agentMCPServerJSON{{ID: "m-0"}, {ID: "m-1", Enabled: true}})
 	c := newClient(t, server.URL)
 
 	//* When

@@ -143,7 +143,7 @@ func (r *workspaceSettingsResource) Schema(_ context.Context, _ resource.SchemaR
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: keepState,
-				Validators:    []validator.String{stringvalidator.OneOf(client.AgentGitIdentityModeBot, client.AgentGitIdentityModeHost)},
+				Validators:    []validator.String{stringvalidator.OneOf(string(client.AgentGitIdentityModeBot), string(client.AgentGitIdentityModeHost))},
 			},
 		},
 	}
@@ -331,8 +331,8 @@ func (r *workspaceSettingsResource) apply(ctx context.Context, config workspaceS
 // workspaceUpdateFor returns the write that makes current match the
 // attributes config sets, or nil when it already does. The settings document
 // is current's, with only the configured keys that differ changed.
-func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace) *client.WorkspaceUpdate {
-	var update client.WorkspaceUpdate
+func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace) *client.UpdateWorkspaceRequest {
+	var update client.UpdateWorkspaceRequest
 	changed := false
 	if isKnown(config.Name) && config.Name.ValueString() != current.Name {
 		name := config.Name.ValueString()
@@ -367,8 +367,8 @@ func workspaceUpdateFor(config workspaceSettingsModel, current *client.Workspace
 		settings = settings.WithPRMergeStatus(config.PRMergeStatus.ValueString())
 		settingsChanged = true
 	}
-	if isKnown(config.AgentGitIdentityMode) && config.AgentGitIdentityMode.ValueString() != current.Settings.AgentGitIdentityMode() {
-		settings = settings.WithAgentGitIdentityMode(config.AgentGitIdentityMode.ValueString())
+	if isKnown(config.AgentGitIdentityMode) && config.AgentGitIdentityMode.ValueString() != string(current.Settings.AgentGitIdentityMode()) {
+		settings = settings.WithAgentGitIdentityMode(client.AgentGitIdentityMode(config.AgentGitIdentityMode.ValueString()))
 		settingsChanged = true
 	}
 	if settingsChanged {
@@ -393,7 +393,7 @@ func workspaceSettingsToModel(workspace *client.Workspace) workspaceSettingsMode
 		IssuePrefix:   types.StringValue(workspace.IssuePrefix),
 		PRMergeStatus: types.StringValue(workspace.Settings.PRMergeStatus()),
 
-		AgentGitIdentityMode: types.StringValue(workspace.Settings.AgentGitIdentityMode()),
+		AgentGitIdentityMode: types.StringValue(string(workspace.Settings.AgentGitIdentityMode())),
 	}
 	for key, value := range model.settingFlags() {
 		*value = types.BoolValue(workspace.Settings.Flag(key))

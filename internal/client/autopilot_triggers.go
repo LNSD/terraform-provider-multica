@@ -34,7 +34,10 @@ const (
 //
 //upstream:type WebhookEventFilter
 type WebhookEventFilter struct {
-	Event   string   `json:"event"`
+	// Event is the event's name, as the provider sends it.
+	Event string `json:"event"`
+	// Actions are the event's actions that fire the trigger; empty accepts
+	// every action.
 	Actions []string `json:"actions,omitempty"`
 }
 
@@ -99,12 +102,12 @@ type UpdateAutopilotTriggerRequest struct {
 	EventFilters   *[]WebhookEventFilter `json:"event_filters,omitempty"`
 }
 
-// setSigningSecretRequest is the body of PUT
+// setSigningSecretJSON is the body of PUT
 // /api/autopilots/{id}/triggers/{triggerId}/signing-secret. An empty secret
 // clears it.
 //
 //upstream:type SetSigningSecretRequest
-type setSigningSecretRequest struct {
+type setSigningSecretJSON struct {
 	SigningSecret string `json:"signing_secret"`
 }
 
@@ -123,13 +126,13 @@ func autopilotTriggerPath(autopilotID AutopilotID, id AutopilotTriggerID) string
 //
 //upstream:handler GetAutopilot
 func (s *AutopilotsService) ListTriggers(ctx context.Context, autopilotID AutopilotID) ([]AutopilotTrigger, error) {
-	var detail struct {
+	var response struct {
 		Triggers []AutopilotTrigger `json:"triggers"`
 	}
-	if err := s.client.do(ctx, http.MethodGet, autopilotPath(autopilotID), nil, &detail); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, autopilotPath(autopilotID), nil, &response); err != nil {
 		return nil, fmt.Errorf("list triggers of autopilot %q: %w", autopilotID, err)
 	}
-	return detail.Triggers, nil
+	return response.Triggers, nil
 }
 
 // CreateTrigger adds an enabled trigger to an autopilot and returns it.
@@ -165,8 +168,8 @@ func (s *AutopilotsService) UpdateTrigger(ctx context.Context, autopilotID Autop
 //
 //upstream:handler SetAutopilotTriggerSigningSecret
 func (s *AutopilotsService) SetTriggerSigningSecret(ctx context.Context, autopilotID AutopilotID, id AutopilotTriggerID, secret string) error {
-	request := setSigningSecretRequest{SigningSecret: secret}
-	if err := s.client.do(ctx, http.MethodPut, autopilotTriggerPath(autopilotID, id)+"/signing-secret", request, nil); err != nil {
+	body := setSigningSecretJSON{SigningSecret: secret}
+	if err := s.client.do(ctx, http.MethodPut, autopilotTriggerPath(autopilotID, id)+"/signing-secret", body, nil); err != nil {
 		return fmt.Errorf("set signing secret of trigger %q of autopilot %q: %w", id, autopilotID, err)
 	}
 	return nil

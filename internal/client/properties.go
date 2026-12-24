@@ -8,8 +8,6 @@ import (
 )
 
 // PropertyType is the type of the values a property holds.
-//
-// Upstream: validPropertyTypes in server/internal/handler/property.go.
 type PropertyType string
 
 const (

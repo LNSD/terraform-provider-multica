@@ -69,13 +69,6 @@ type Autopilot struct {
 	IssueTitleTemplate *string `json:"issue_title_template"`
 }
 
-// autopilotDetail is the body of GET /api/autopilots/{id}, which wraps the
-// autopilot with its triggers and collaborators. Only the autopilot is
-// decoded.
-type autopilotDetail struct {
-	Autopilot Autopilot `json:"autopilot"`
-}
-
 // CreateAutopilotRequest is the body of POST /api/autopilots. Fields mean
 // the same as on Autopilot. The server creates the autopilot active.
 //
@@ -151,11 +144,15 @@ func (s *AutopilotsService) List(ctx context.Context) ([]Autopilot, error) {
 //
 //upstream:handler GetAutopilot
 func (s *AutopilotsService) Get(ctx context.Context, id AutopilotID) (*Autopilot, error) {
-	var detail autopilotDetail
-	if err := s.client.do(ctx, http.MethodGet, autopilotPath(id), nil, &detail); err != nil {
+	// The response also holds the triggers and collaborators, which are not
+	// decoded.
+	var response struct {
+		Autopilot Autopilot `json:"autopilot"`
+	}
+	if err := s.client.do(ctx, http.MethodGet, autopilotPath(id), nil, &response); err != nil {
 		return nil, fmt.Errorf("get autopilot %q: %w", id, err)
 	}
-	return &detail.Autopilot, nil
+	return &response.Autopilot, nil
 }
 
 // Create creates an active autopilot and returns it.

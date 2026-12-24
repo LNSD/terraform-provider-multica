@@ -54,7 +54,8 @@ func labelColor(value types.String) string { return value.ValueString() }
 
 A client file for an API object follows this order:
 
-1. Package constants, then named value types with their constants.
+1. Package constants, then the `<Field>Since` release variables, then named value types with their
+   constants.
 2. The response types, each followed by its methods and by the value types only it uses.
 3. Request types, the create request before the update request, and unexported wire bodies.
 4. The service type, then its path helper (`agentPath`).

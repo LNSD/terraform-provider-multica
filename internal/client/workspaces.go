@@ -16,6 +16,59 @@ import (
 // by default.
 const FeatureMulticaV1 = "multica_v1"
 
+// Other keys of the workspace settings document.
+const (
+	// settingPRMergeStatus is "none", or the key of the status an issue
+	// moves to when every linked pull request is merged.
+	settingPRMergeStatus = "pr_merge_status"
+	// settingPRAutoCompleteEnabled is the retired switch pr_merge_status
+	// replaced. The server keeps it in step on every settings write; it
+	// only decides pr_merge_status when that key is absent.
+	settingPRAutoCompleteEnabled = "pr_auto_complete_enabled"
+	// settingAgentGitIdentityMode is an AgentGitIdentityMode.
+	settingAgentGitIdentityMode = "agent_git_identity_mode"
+)
+
+// prMergeStatusNone leaves an issue's status alone when its pull requests
+// are merged.
+const prMergeStatusNone = "none"
+
+// prMergeStatusDone is the default pr_merge_status.
+const prMergeStatusDone = "done"
+
+// SettingFlag is the key of a boolean in the workspace settings document.
+// Each flag counts as on when absent.
+type SettingFlag string
+
+// Flags of the workspace settings document the provider manages.
+const (
+	// SettingGitHubEnabled is the GitHub master switch. When off, the other
+	// GitHub flags have no effect, but they keep their stored values.
+	SettingGitHubEnabled SettingFlag = "github_enabled"
+	// SettingGitHubPRSidebarEnabled shows linked pull requests on issues.
+	SettingGitHubPRSidebarEnabled SettingFlag = "github_pr_sidebar_enabled"
+	// SettingGitHubAutoLinkPRsEnabled links pull requests to the issues
+	// they name.
+	SettingGitHubAutoLinkPRsEnabled SettingFlag = "github_auto_link_prs_enabled"
+	// SettingCoAuthoredByEnabled makes the daemon add a Co-authored-by
+	// trailer to agents' commits.
+	SettingCoAuthoredByEnabled SettingFlag = "co_authored_by_enabled"
+)
+
+// AgentGitIdentityMode is who agents' commits and pull requests are
+// attributed to.
+type AgentGitIdentityMode string
+
+const (
+	// AgentGitIdentityModeBot authors agents' commits as the agent through
+	// the Multica GitHub App, and the daemon asks agents to add an
+	// attribution line to every pull request body.
+	AgentGitIdentityModeBot AgentGitIdentityMode = "bot"
+	// AgentGitIdentityModeHost leaves Git identity to the host the daemon
+	// runs on. It is the mode of a workspace without the key.
+	AgentGitIdentityModeHost AgentGitIdentityMode = "host"
+)
+
 // Workspace is a Multica workspace.
 //
 // Only the fields the provider needs are decoded.
@@ -50,133 +103,6 @@ type Workspace struct {
 	//upstream:since v0.17.1
 	FeatureFlags map[string]bool `json:"feature_flags"`
 }
-
-// WorkspaceRepo is one repository registered with a workspace.
-//
-//upstream:type workspaceRepoRef
-type WorkspaceRepo struct {
-	// URL is an http(s) or ssh Git URL, unique within the workspace.
-	URL string `json:"url"`
-	// Description tells agents what the repository is for. The server trims
-	// it.
-	Description string `json:"description,omitempty"`
-}
-
-// Member is a member of a workspace, with the user's name and email.
-//
-// Only the fields the provider needs are decoded.
-//
-//upstream:type MemberWithUserResponse
-type Member struct {
-	// ID is the UUID of the membership row.
-	ID MembershipID `json:"id"`
-	// UserID is the UUID of the user. Other objects (a project lead, a squad
-	// member, an invocation target) refer to the member by this.
-	UserID MemberID `json:"user_id"`
-	// Role is the member's role.
-	Role Role `json:"role"`
-	// Name is the user's display name.
-	Name string `json:"name"`
-	// Email is the user's email address.
-	Email string `json:"email"`
-	// ProjectIDs are a guest's projects that the token's user can see
-	// itself. Empty for other roles, and never sent by
-	// ListWithoutGuests, which leaves guests out.
-	ProjectIDs []ProjectID `json:"project_ids"`
-}
-
-// updateWorkspaceRepos is the part of PUT /api/workspaces/{id} that sets the
-// repositories. The other fields are omitted, so the server leaves them
-// unchanged.
-//
-//upstream:type UpdateWorkspaceRequest
-type updateWorkspaceRepos struct {
-	Repos []WorkspaceRepo `json:"repos"`
-}
-
-// updateWorkspaceAvatar is the part of PUT /api/workspaces/{id} that sets
-// the avatar. The other fields are omitted, so the server leaves them
-// unchanged.
-//
-//upstream:type UpdateWorkspaceRequest
-type updateWorkspaceAvatar struct {
-	AvatarURL string `json:"avatar_url"`
-}
-
-// WorkspaceUpdate is the part of PUT /api/workspaces/{id} that sets the
-// workspace's name, description, context, issue prefix and settings. A nil
-// field is omitted, so the server leaves it unchanged; the request's other
-// fields (repos, avatar) are never sent.
-//
-//upstream:type UpdateWorkspaceRequest
-type WorkspaceUpdate struct {
-	// Name is trimmed by the server and must not be empty.
-	Name *string `json:"name,omitempty"`
-	// Description is stored verbatim; "" clears it.
-	Description *string `json:"description,omitempty"`
-	// Context is stored verbatim; "" clears it.
-	Context *string `json:"context,omitempty"`
-	// IssuePrefix is 1 to 10 uppercase letters or digits. Changing it
-	// changes the key of every issue in the workspace.
-	IssuePrefix *string `json:"issue_prefix,omitempty"`
-	// Settings replaces the whole settings document; the server does not
-	// merge it. Start from the document read from the server (see
-	// WorkspaceSettings.WithFlag) so keys set elsewhere survive, and hold
-	// LockSettings from that read to this write. Only nil is omitted; an
-	// empty document is sent.
-	Settings WorkspaceSettings `json:"settings,omitzero"`
-}
-
-// SettingFlag is the key of a boolean in the workspace settings document.
-// Each flag counts as on when absent.
-type SettingFlag string
-
-// Flags of the workspace settings document the provider manages.
-const (
-	// SettingGitHubEnabled is the GitHub master switch. When off, the other
-	// GitHub flags have no effect, but they keep their stored values.
-	SettingGitHubEnabled SettingFlag = "github_enabled"
-	// SettingGitHubPRSidebarEnabled shows linked pull requests on issues.
-	SettingGitHubPRSidebarEnabled SettingFlag = "github_pr_sidebar_enabled"
-	// SettingGitHubAutoLinkPRsEnabled links pull requests to the issues
-	// they name.
-	SettingGitHubAutoLinkPRsEnabled SettingFlag = "github_auto_link_prs_enabled"
-	// SettingCoAuthoredByEnabled makes the daemon add a Co-authored-by
-	// trailer to agents' commits.
-	SettingCoAuthoredByEnabled SettingFlag = "co_authored_by_enabled"
-)
-
-// Other keys of the workspace settings document.
-const (
-	// settingPRMergeStatus is "none", or the key of the status an issue
-	// moves to when every linked pull request is merged.
-	settingPRMergeStatus = "pr_merge_status"
-	// settingPRAutoCompleteEnabled is the retired switch pr_merge_status
-	// replaced. The server keeps it in step on every settings write; it
-	// only decides pr_merge_status when that key is absent.
-	settingPRAutoCompleteEnabled = "pr_auto_complete_enabled"
-	// SettingAgentGitIdentityMode is "bot" or "host": who agents' commits
-	// and pull requests are attributed to.
-	SettingAgentGitIdentityMode = "agent_git_identity_mode"
-)
-
-// Values of agent_git_identity_mode.
-const (
-	// AgentGitIdentityModeBot authors agents' commits as the agent through
-	// the Multica GitHub App, and the daemon asks agents to add an
-	// attribution line to every pull request body.
-	AgentGitIdentityModeBot = "bot"
-	// AgentGitIdentityModeHost leaves Git identity to the host the daemon
-	// runs on. It is the mode of a workspace without the key.
-	AgentGitIdentityModeHost = "host"
-)
-
-// prMergeStatusNone leaves an issue's status alone when its pull requests
-// are merged.
-const prMergeStatusNone = "none"
-
-// prMergeStatusDone is the default pr_merge_status.
-const prMergeStatusDone = "done"
 
 // WorkspaceSettings is the workspace's settings document. Values stay raw,
 // so a document read and written back keeps every key it does not change.
@@ -225,18 +151,18 @@ func (s WorkspaceSettings) PRMergeStatus() string {
 // it: "bot" when the stored value is exactly "bot", otherwise "host".
 //
 //upstream:func workspaceAgentGitIdentityMode
-func (s WorkspaceSettings) AgentGitIdentityMode() string {
-	var mode string
-	if err := json.Unmarshal(s[SettingAgentGitIdentityMode], &mode); err == nil && mode == AgentGitIdentityModeBot {
+func (s WorkspaceSettings) AgentGitIdentityMode() AgentGitIdentityMode {
+	var mode AgentGitIdentityMode
+	if err := json.Unmarshal(s[settingAgentGitIdentityMode], &mode); err == nil && mode == AgentGitIdentityModeBot {
 		return AgentGitIdentityModeBot
 	}
 	return AgentGitIdentityModeHost
 }
 
 // WithAgentGitIdentityMode returns a copy of s with agent_git_identity_mode
-// set to mode, "bot" or "host".
-func (s WorkspaceSettings) WithAgentGitIdentityMode(mode string) WorkspaceSettings {
-	return s.with(SettingAgentGitIdentityMode, json.RawMessage(strconv.Quote(mode)))
+// set to mode.
+func (s WorkspaceSettings) WithAgentGitIdentityMode(mode AgentGitIdentityMode) WorkspaceSettings {
+	return s.with(settingAgentGitIdentityMode, json.RawMessage(strconv.Quote(string(mode))))
 }
 
 // WithFlag returns a copy of s with the flag key set to on.
@@ -260,14 +186,67 @@ func (s WorkspaceSettings) with(key string, raw json.RawMessage) WorkspaceSettin
 	return updated
 }
 
-func workspacePath(id WorkspaceID) string {
-	return "/api/workspaces/" + url.PathEscape(string(id))
+// WorkspaceRepo is one repository registered with a workspace.
+//
+//upstream:type workspaceRepoRef
+type WorkspaceRepo struct {
+	// URL is an http(s) or ssh Git URL, unique within the workspace.
+	URL string `json:"url"`
+	// Description tells agents what the repository is for. The server trims
+	// it.
+	Description string `json:"description,omitempty"`
+}
+
+// UpdateWorkspaceRequest is the part of PUT /api/workspaces/{id} that sets
+// the workspace's name, description, context, issue prefix and settings. A
+// nil field is left unchanged. Repositories and the avatar are not here:
+// SetRepos and SetAvatarURL send them.
+//
+//upstream:type UpdateWorkspaceRequest
+type UpdateWorkspaceRequest struct {
+	// Name is trimmed by the server and must not be empty.
+	Name *string `json:"name,omitempty"`
+	// Description is stored verbatim; "" clears it.
+	Description *string `json:"description,omitempty"`
+	// Context is stored verbatim; "" clears it.
+	Context *string `json:"context,omitempty"`
+	// IssuePrefix is 1 to 10 uppercase letters or digits. Changing it
+	// changes the key of every issue in the workspace.
+	IssuePrefix *string `json:"issue_prefix,omitempty"`
+	// Settings replaces the whole settings document; the server does not
+	// merge it. Start from the document read from the server (see
+	// WorkspaceSettings.WithFlag) so keys set elsewhere survive, and hold
+	// LockSettings from that read to this write. Only nil is omitted; an
+	// empty document is sent.
+	Settings WorkspaceSettings `json:"settings,omitzero"`
+}
+
+// updateWorkspaceReposJSON is the part of PUT /api/workspaces/{id} that sets
+// the repositories. The other fields are omitted, so the server leaves them
+// unchanged.
+//
+//upstream:type UpdateWorkspaceRequest
+type updateWorkspaceReposJSON struct {
+	Repos []WorkspaceRepo `json:"repos"`
+}
+
+// updateWorkspaceAvatarJSON is the part of PUT /api/workspaces/{id} that sets
+// the avatar. The other fields are omitted, so the server leaves them
+// unchanged.
+//
+//upstream:type UpdateWorkspaceRequest
+type updateWorkspaceAvatarJSON struct {
+	AvatarURL string `json:"avatar_url"`
 }
 
 // WorkspacesService is the /api/workspaces endpoints. Reach it as
 // Client.Workspaces.
 type WorkspacesService struct {
 	client *Client
+}
+
+func workspacePath(id WorkspaceID) string {
+	return "/api/workspaces/" + url.PathEscape(string(id))
 }
 
 // Get returns one workspace by UUID. The token's member must belong to it. An
@@ -300,7 +279,7 @@ func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo)
 		repos = []WorkspaceRepo{}
 	}
 	path := workspacePath(id)
-	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceRepos{Repos: repos}, nil); err != nil {
+	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceReposJSON{Repos: repos}, nil); err != nil {
 		return fmt.Errorf("set repositories of workspace %q: %w", id, err)
 	}
 	return nil
@@ -317,7 +296,7 @@ func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo)
 func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) error {
 	id := s.client.workspaceID
 	path := workspacePath(id)
-	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceAvatar{AvatarURL: avatarURL}, nil); err != nil {
+	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceAvatarJSON{AvatarURL: avatarURL}, nil); err != nil {
 		return fmt.Errorf("set avatar of workspace %q: %w", id, err)
 	}
 	return nil
@@ -333,19 +312,19 @@ func (s *WorkspacesService) LockSettings() (unlock func()) {
 	return s.client.settingsMutex.Unlock
 }
 
-// Update changes the client's workspace as update says and returns the
-// workspace the server holds afterwards.
+// Update changes the non-nil fields of request in the client's workspace and
+// returns the workspace.
 //
 // Only the owner and admins may update a workspace.
 //
 // PUT /api/workspaces/{id}
 //
 //upstream:handler UpdateWorkspace
-func (s *WorkspacesService) Update(ctx context.Context, update WorkspaceUpdate) (*Workspace, error) {
+func (s *WorkspacesService) Update(ctx context.Context, request UpdateWorkspaceRequest) (*Workspace, error) {
 	id := s.client.workspaceID
 	var workspace Workspace
 	path := workspacePath(id)
-	if err := s.client.do(ctx, http.MethodPut, path, update, &workspace); err != nil {
+	if err := s.client.do(ctx, http.MethodPut, path, request, &workspace); err != nil {
 		return nil, fmt.Errorf("update workspace %q: %w", id, err)
 	}
 	return &workspace, nil

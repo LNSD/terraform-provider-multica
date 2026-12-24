@@ -7,6 +7,13 @@ import (
 	"net/url"
 )
 
+// guestsCapability is the client capability that makes the member and
+// invitation lists include guests. The server hides guests from clients
+// that do not declare it, because older web clients cannot show them.
+//
+//upstream:func clientRendersGuestRole
+const guestsCapability = "workspace-guests-v1"
+
 // Role is a member's role in the workspace.
 type Role string
 
@@ -21,12 +28,28 @@ const (
 	RoleGuest Role = "guest"
 )
 
-// guestsCapability is the client capability that makes the member and
-// invitation lists include guests. The server hides guests from clients
-// that do not declare it, because older web clients cannot show them.
+// Member is a member of a workspace, with the user's name and email.
 //
-//upstream:func clientRendersGuestRole
-const guestsCapability = "workspace-guests-v1"
+// Only the fields the provider needs are decoded.
+//
+//upstream:type MemberWithUserResponse
+type Member struct {
+	// ID is the UUID of the membership row.
+	ID MembershipID `json:"id"`
+	// UserID is the UUID of the user. Other objects (a project lead, a squad
+	// member, an invocation target) refer to the member by this.
+	UserID MemberID `json:"user_id"`
+	// Role is the member's role.
+	Role Role `json:"role"`
+	// Name is the user's display name.
+	Name string `json:"name"`
+	// Email is the user's email address.
+	Email string `json:"email"`
+	// ProjectIDs are a guest's projects that the token's user can see
+	// itself. Empty for other roles, and never sent by
+	// ListWithoutGuests, which leaves guests out.
+	ProjectIDs []ProjectID `json:"project_ids"`
+}
 
 // Invitation is a pending invitation to join the workspace.
 //
@@ -34,6 +57,7 @@ const guestsCapability = "workspace-guests-v1"
 //
 //upstream:type InvitationResponse
 type Invitation struct {
+	// ID is the invitation's UUID.
 	ID InvitationID `json:"id"`
 	// InviteeEmail is lower case.
 	InviteeEmail string `json:"invitee_email"`
@@ -44,10 +68,10 @@ type Invitation struct {
 	ProjectIDs []ProjectID `json:"project_ids"`
 }
 
-// InvitationRequest is the body of POST /api/workspaces/{id}/members.
+// CreateInvitationRequest is the body of POST /api/workspaces/{id}/members.
 //
 //upstream:type CreateMemberRequest
-type InvitationRequest struct {
+type CreateInvitationRequest struct {
 	// Email is trimmed and lower-cased by the server.
 	Email string `json:"email"`
 	// Role must not be RoleOwner.
@@ -56,19 +80,22 @@ type InvitationRequest struct {
 	ProjectIDs []ProjectID `json:"project_ids,omitempty"`
 }
 
-// memberRoleUpdate is the body of PATCH /api/workspaces/{id}/members/{memberId}.
+// UpdateMemberRoleRequest is the body of PATCH
+// /api/workspaces/{id}/members/{memberId}.
 //
 //upstream:type UpdateMemberRequest
-type memberRoleUpdate struct {
+type UpdateMemberRoleRequest struct {
 	Role Role `json:"role"`
-	// ProjectIDs are required when the member becomes a guest.
+	// ProjectIDs are required when the member becomes a guest and must be nil
+	// otherwise.
 	ProjectIDs []ProjectID `json:"project_ids,omitempty"`
 }
 
-// memberProjects is the body of PUT /api/workspaces/{id}/members/{memberId}/projects.
+// setMemberProjectsJSON is the body of PUT
+// /api/workspaces/{id}/members/{memberId}/projects.
 //
 //upstream:type SetMemberProjectsRequest
-type memberProjects struct {
+type setMemberProjectsJSON struct {
 	ProjectIDs []ProjectID `json:"project_ids"`
 }
 
@@ -79,12 +106,20 @@ type WorkspaceMembersService struct {
 	client *Client
 }
 
-func (s *WorkspaceMembersService) basePath() string {
-	return workspacePath(s.client.workspaceID)
+func workspaceMembersPath(workspaceID WorkspaceID) string {
+	return workspacePath(workspaceID) + "/members"
 }
 
-func (s *WorkspaceMembersService) memberPath(id MembershipID) string {
-	return s.basePath() + "/members/" + url.PathEscape(string(id))
+func workspaceMemberPath(workspaceID WorkspaceID, id MembershipID) string {
+	return workspaceMembersPath(workspaceID) + "/" + url.PathEscape(string(id))
+}
+
+func workspaceInvitationsPath(workspaceID WorkspaceID) string {
+	return workspacePath(workspaceID) + "/invitations"
+}
+
+func workspaceInvitationPath(workspaceID WorkspaceID, id InvitationID) string {
+	return workspaceInvitationsPath(workspaceID) + "/" + url.PathEscape(string(id))
 }
 
 // List returns every member of the workspace, guests included: it declares
@@ -95,7 +130,7 @@ func (s *WorkspaceMembersService) memberPath(id MembershipID) string {
 //upstream:handler ListMembersWithUser
 func (s *WorkspaceMembersService) List(ctx context.Context) ([]Member, error) {
 	var members []Member
-	request := rawRequest{method: http.MethodGet, path: s.basePath() + "/members", clientCapabilities: guestsCapability}
+	request := rawRequest{method: http.MethodGet, path: workspaceMembersPath(s.client.workspaceID), clientCapabilities: guestsCapability}
 	if err := s.client.send(ctx, request, &members); err != nil {
 		return nil, fmt.Errorf("list members of workspace %q: %w", s.client.workspaceID, err)
 	}
@@ -112,7 +147,7 @@ func (s *WorkspaceMembersService) List(ctx context.Context) ([]Member, error) {
 //upstream:handler ListMembersWithUser
 func (s *WorkspaceMembersService) ListWithoutGuests(ctx context.Context) ([]Member, error) {
 	var members []Member
-	request := rawRequest{method: http.MethodGet, path: s.basePath() + "/members"}
+	request := rawRequest{method: http.MethodGet, path: workspaceMembersPath(s.client.workspaceID)}
 	if err := s.client.send(ctx, request, &members); err != nil {
 		return nil, fmt.Errorf("list members of workspace %q: %w", s.client.workspaceID, err)
 	}
@@ -127,7 +162,7 @@ func (s *WorkspaceMembersService) ListWithoutGuests(ctx context.Context) ([]Memb
 //upstream:handler ListWorkspaceInvitations
 func (s *WorkspaceMembersService) ListInvitations(ctx context.Context) ([]Invitation, error) {
 	var invitations []Invitation
-	request := rawRequest{method: http.MethodGet, path: s.basePath() + "/invitations", clientCapabilities: guestsCapability}
+	request := rawRequest{method: http.MethodGet, path: workspaceInvitationsPath(s.client.workspaceID), clientCapabilities: guestsCapability}
 	if err := s.client.send(ctx, request, &invitations); err != nil {
 		return nil, fmt.Errorf("list invitations of workspace %q: %w", s.client.workspaceID, err)
 	}
@@ -142,9 +177,9 @@ func (s *WorkspaceMembersService) ListInvitations(ctx context.Context) ([]Invita
 // POST /api/workspaces/{id}/members
 //
 //upstream:handler CreateInvitation
-func (s *WorkspaceMembersService) Invite(ctx context.Context, request InvitationRequest) (*Invitation, error) {
+func (s *WorkspaceMembersService) Invite(ctx context.Context, request CreateInvitationRequest) (*Invitation, error) {
 	var invitation Invitation
-	if err := s.client.do(ctx, http.MethodPost, s.basePath()+"/members", request, &invitation); err != nil {
+	if err := s.client.do(ctx, http.MethodPost, workspaceMembersPath(s.client.workspaceID), request, &invitation); err != nil {
 		return nil, fmt.Errorf("invite %q to workspace %q: %w", request.Email, s.client.workspaceID, err)
 	}
 	return &invitation, nil
@@ -157,16 +192,15 @@ func (s *WorkspaceMembersService) Invite(ctx context.Context, request Invitation
 //
 //upstream:handler RevokeInvitation
 func (s *WorkspaceMembersService) RevokeInvitation(ctx context.Context, id InvitationID) error {
-	path := s.basePath() + "/invitations/" + url.PathEscape(string(id))
+	path := workspaceInvitationPath(s.client.workspaceID, id)
 	if err := s.client.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
 		return fmt.Errorf("revoke invitation %q: %w", id, err)
 	}
 	return nil
 }
 
-// UpdateRole changes a member's role. projectIDs are required when the
-// member becomes a guest and must be nil otherwise. Only an owner may make
-// someone an owner or change an owner's role.
+// UpdateRole changes a member's role and returns the member. Only an owner
+// may make someone an owner or change an owner's role.
 //
 // Becoming a guest revokes like Remove does: Multica disables the member's
 // runtimes, archives the agents on them and cancels their tasks.
@@ -174,10 +208,9 @@ func (s *WorkspaceMembersService) RevokeInvitation(ctx context.Context, id Invit
 // PATCH /api/workspaces/{id}/members/{memberId}
 //
 //upstream:handler UpdateMember
-func (s *WorkspaceMembersService) UpdateRole(ctx context.Context, id MembershipID, role Role, projectIDs []ProjectID) (*Member, error) {
+func (s *WorkspaceMembersService) UpdateRole(ctx context.Context, id MembershipID, request UpdateMemberRoleRequest) (*Member, error) {
 	var member Member
-	update := memberRoleUpdate{Role: role, ProjectIDs: projectIDs}
-	if err := s.client.do(ctx, http.MethodPatch, s.memberPath(id), update, &member); err != nil {
+	if err := s.client.do(ctx, http.MethodPatch, workspaceMemberPath(s.client.workspaceID, id), request, &member); err != nil {
 		return nil, fmt.Errorf("update role of member %q: %w", id, err)
 	}
 	return &member, nil
@@ -190,8 +223,8 @@ func (s *WorkspaceMembersService) UpdateRole(ctx context.Context, id MembershipI
 //upstream:handler SetMemberProjects
 func (s *WorkspaceMembersService) SetProjects(ctx context.Context, id MembershipID, projectIDs []ProjectID) (*Member, error) {
 	var member Member
-	path := s.memberPath(id) + "/projects"
-	body := memberProjects{ProjectIDs: projectIDs}
+	path := workspaceMemberPath(s.client.workspaceID, id) + "/projects"
+	body := setMemberProjectsJSON{ProjectIDs: projectIDs}
 	if body.ProjectIDs == nil {
 		// A null project_ids would not be a list; send [] for no projects.
 		body.ProjectIDs = []ProjectID{}
@@ -210,7 +243,7 @@ func (s *WorkspaceMembersService) SetProjects(ctx context.Context, id Membership
 //
 //upstream:handler DeleteMember
 func (s *WorkspaceMembersService) Remove(ctx context.Context, id MembershipID) error {
-	if err := s.client.do(ctx, http.MethodDelete, s.memberPath(id), nil, nil); err != nil {
+	if err := s.client.do(ctx, http.MethodDelete, workspaceMemberPath(s.client.workspaceID, id), nil, nil); err != nil {
 		return fmt.Errorf("remove member %q: %w", id, err)
 	}
 	return nil

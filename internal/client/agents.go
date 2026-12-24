@@ -21,6 +21,26 @@ const (
 	MaxMaxConcurrentTasks = 50
 )
 
+// ToolDetailsVisibilitySince is the release that added
+// Agent.ToolDetailsVisibility.
+var ToolDetailsVisibilitySince = version.Must(version.NewVersion("v0.14.0"))
+
+// AgentStatus is an agent's live state.
+type AgentStatus string
+
+const (
+	// AgentStatusIdle is ready and running no task.
+	AgentStatusIdle AgentStatus = "idle"
+	// AgentStatusWorking is running a task.
+	AgentStatusWorking AgentStatus = "working"
+	// AgentStatusBlocked cannot go on with its task.
+	AgentStatusBlocked AgentStatus = "blocked"
+	// AgentStatusError failed.
+	AgentStatusError AgentStatus = "error"
+	// AgentStatusOffline has no connected runtime.
+	AgentStatusOffline AgentStatus = "offline"
+)
+
 // Agent is an AI agent in the workspace, as the server returns it.
 //
 // The server never returns the agent's environment variables here, only
@@ -52,7 +72,7 @@ type Agent struct {
 	// AvatarURL is the agent's picture, or nil for the default avatar.
 	AvatarURL *string `json:"avatar_url"`
 	// RuntimeMode is copied from the agent's runtime (see Runtime.RuntimeMode).
-	RuntimeMode string `json:"runtime_mode"`
+	RuntimeMode RuntimeMode `json:"runtime_mode"`
 	// RuntimeConfig is free-form, runtime-specific JSON configuration.
 	RuntimeConfig json.RawMessage `json:"runtime_config"`
 	// CustomArgs are extra command-line arguments passed to the agent CLI.
@@ -80,9 +100,8 @@ type Agent struct {
 	// InvocationTargets is the allow-list for a "public_to" agent. Empty for
 	// a private agent.
 	InvocationTargets []InvocationTarget `json:"invocation_targets"`
-	// Status is the agent's live state: "idle", "working", "blocked",
-	// "error" or "offline". Read only.
-	Status string `json:"status"`
+	// Status is the agent's live state. Read only.
+	Status AgentStatus `json:"status"`
 	// MaxConcurrentTasks caps how many tasks the agent runs at once.
 	MaxConcurrentTasks int32 `json:"max_concurrent_tasks"`
 	// Model is the model ID the runtime uses, or "" for the runtime default.
@@ -122,15 +141,8 @@ type Agent struct {
 	ArchivedAt *time.Time `json:"archived_at"`
 }
 
-// ToolDetailsVisibilitySince is the release that added
-// Agent.ToolDetailsVisibility.
-var ToolDetailsVisibilitySince = version.Must(version.NewVersion("v0.14.0"))
-
 // ToolDetailsVisibility is who may read the inputs and outputs of an
 // agent's tool calls.
-//
-// Upstream: toolDetailsEveryone and toolDetailsRestricted in
-// server/internal/handler/tool_details.go.
 type ToolDetailsVisibility string
 
 const (

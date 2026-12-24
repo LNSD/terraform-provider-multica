@@ -35,11 +35,11 @@ type SystemWakeup struct {
 	Customized int64 `json:"customized"`
 }
 
-// SystemWakeupUpdate is the body of PUT /api/system-wakeups/{rule}. A nil
-// field is left unchanged. The server copies it from
+// UpdateSystemWakeupRequest is the body of PUT /api/system-wakeups/{rule}. A
+// nil field is left unchanged. The server copies it from
 // service.SystemWakeupInput, outside the handler package, so it carries no
 // type directive.
-type SystemWakeupUpdate struct {
+type UpdateSystemWakeupRequest struct {
 	Enabled     *bool   `json:"enabled,omitempty"`
 	Instruction *string `json:"instruction,omitempty"`
 }
@@ -50,8 +50,9 @@ type SystemWakeupsService struct {
 	client *Client
 }
 
-// systemWakeupsPath lists the workspace default of every rule.
-const systemWakeupsPath = "/api/system-wakeups"
+func systemWakeupPath(rule string) string {
+	return "/api/system-wakeups/" + url.PathEscape(rule)
+}
 
 // List returns the workspace default of every platform rule. Every rule
 // always exists.
@@ -61,7 +62,7 @@ const systemWakeupsPath = "/api/system-wakeups"
 //upstream:handler ListWorkspaceSystemWakeups
 func (s *SystemWakeupsService) List(ctx context.Context) ([]SystemWakeup, error) {
 	var rules []SystemWakeup
-	if err := s.client.do(ctx, http.MethodGet, systemWakeupsPath, nil, &rules); err != nil {
+	if err := s.client.do(ctx, http.MethodGet, "/api/system-wakeups", nil, &rules); err != nil {
 		return nil, fmt.Errorf("list system wakeups: %w", err)
 	}
 	return rules, nil
@@ -80,7 +81,7 @@ func (s *SystemWakeupsService) Get(ctx context.Context, rule string) (*SystemWak
 	}
 	wakeup := findInList(rules, func(wakeup SystemWakeup) bool { return wakeup.Rule == rule })
 	if wakeup == nil {
-		return nil, fmt.Errorf("get system wakeup %q: %w", rule, notFoundInList(systemWakeupsPath, "system wakeup not found"))
+		return nil, fmt.Errorf("get system wakeup %q: %w", rule, notFoundInList("/api/system-wakeups", "system wakeup not found"))
 	}
 	return wakeup, nil
 }
@@ -94,12 +95,12 @@ func (s *SystemWakeupsService) Get(ctx context.Context, rule string) (*SystemWak
 // PUT /api/system-wakeups/{rule}
 //
 //upstream:handler UpdateWorkspaceSystemWakeup
-func (s *SystemWakeupsService) Update(ctx context.Context, rule string, update SystemWakeupUpdate) (*SystemWakeup, error) {
+func (s *SystemWakeupsService) Update(ctx context.Context, rule string, request UpdateSystemWakeupRequest) (*SystemWakeup, error) {
 	// The rule is stored in the workspace's settings document.
 	unlock := s.client.Workspaces.LockSettings()
 	defer unlock()
 	var rules []SystemWakeup
-	if err := s.client.do(ctx, http.MethodPut, "/api/system-wakeups/"+url.PathEscape(rule), update, &rules); err != nil {
+	if err := s.client.do(ctx, http.MethodPut, systemWakeupPath(rule), request, &rules); err != nil {
 		return nil, fmt.Errorf("update system wakeup %q: %w", rule, err)
 	}
 	wakeup := findInList(rules, func(wakeup SystemWakeup) bool { return wakeup.Rule == rule })

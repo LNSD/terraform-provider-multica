@@ -33,8 +33,8 @@ type Client struct {
 	onRetry func(context.Context, Retry)
 	// retryBaseDelay is the first backoff wait; tests shorten it.
 	retryBaseDelay time.Duration
-	// serverVersion is what the server reported to LoadServerVersion, or ""
-	// when unknown.
+	// serverVersion is what the server reported to
+	// ServerConfigService.LoadVersion, or "" when unknown.
 	serverVersion string
 	// settingsMutex is held by every write that changes the workspace's
 	// settings document; see WorkspacesService.LockSettings.
@@ -71,12 +71,16 @@ type Client struct {
 	RuntimeProfiles *RuntimeProfilesService
 	// Runtimes is the /api/runtimes endpoints (runtimes.go).
 	Runtimes *RuntimesService
+	// ServerConfig is the /api/config endpoint (server_config.go).
+	ServerConfig *ServerConfigService
 	// Skills is the /api/skills endpoints (skills.go).
 	Skills *SkillsService
 	// SystemWakeups is the /api/system-wakeups endpoints (system_wakeups.go).
 	SystemWakeups *SystemWakeupsService
 	// Squads is the /api/squads endpoints (squads.go).
 	Squads *SquadsService
+	// Users is the /api/me endpoint (users.go).
+	Users *UsersService
 	// Workspaces is the /api/workspaces endpoints (workspaces.go).
 	Workspaces *WorkspacesService
 	// WorkspaceMembers is the workspace's members and invitations
@@ -161,8 +165,10 @@ func New(config Config) (*Client, error) {
 	client.Projects = &ProjectsService{client: client}
 	client.RuntimeProfiles = &RuntimeProfilesService{client: client}
 	client.Runtimes = &RuntimesService{client: client}
+	client.ServerConfig = &ServerConfigService{client: client}
 	client.Skills = &SkillsService{client: client}
 	client.Squads = &SquadsService{client: client}
+	client.Users = &UsersService{client: client}
 	client.Workspaces = &WorkspacesService{client: client}
 	client.WorkspaceMembers = &WorkspaceMembersService{client: client}
 	return client, nil
@@ -171,6 +177,12 @@ func New(config Config) (*Client, error) {
 // WorkspaceID returns the workspace this client acts on.
 func (c *Client) WorkspaceID() WorkspaceID {
 	return c.workspaceID
+}
+
+// ServerVersion returns the version ServerConfigService.LoadVersion recorded,
+// or "".
+func (c *Client) ServerVersion() string {
+	return c.serverVersion
 }
 
 // do sends one request and decodes a JSON response into out.
