@@ -1,7 +1,7 @@
 name: release
 
 # A release starts when a maintainer pushes a signed tag vX.Y.Z made with
-# `just release X.Y.Z GAIA-<n>` (see "Releasing" in AGENTS.md). The tag and
+# `just release X.Y.Z` (see "Releasing" in AGENTS.md). The tag and
 # the release commit it points at are signed with the maintainer's own key;
 # this workflow never creates a tag or a commit.
 #

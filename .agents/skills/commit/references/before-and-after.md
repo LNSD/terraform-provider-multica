@@ -2,7 +2,7 @@
 
 Referenced from [SKILL.md](SKILL.md) section *Before and After*. Same distinction throughout: the
 *before* line names what was edited, the *after* line names what changed for the project and for the
-people and agents using it. The examples omit the trailer block (`Closes: GAIA-<n>`, `Signed-off-by:`)
+people and agents using it. The examples omit the `Signed-off-by:` trailer
 that every real commit ends with.
 
 ## A whole message, from the user's seat

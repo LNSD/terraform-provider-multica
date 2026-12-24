@@ -134,8 +134,7 @@ may break the API.
 ## Releasing
 
 A release is a signed tag. On an up-to-date `main` with a clean working
-tree, run `just release X.Y.Z GAIA-<n>` with the version and the Multica
-issue of the release, read what it prints, then push with the command it
+tree, run `just release X.Y.Z` with the version, read what it prints, then push with the command it
 prints, `git push --atomic origin main refs/tags/vX.Y.Z`. The version is
 typed, never computed: it is permanent on both registries.
 
@@ -200,13 +199,10 @@ Check the GoReleaser configuration locally with `goreleaser check` and
   (`provider`, `client`, `resources`, `datasources`, `nix`, `ci`, ...).
 - A body, when there is one, is a one-line summary, optionally followed by 2 to
   5 one-line `- ` bullets.
-- End every commit with a `Closes: GAIA-<n>` (finishes the issue) or
-  `Link: GAIA-<n>` (part of it) trailer naming its Multica issue,
-  before `Signed-off-by:`.
 - Sign off every commit (`git commit -s`).
 - Do not add AI attribution to commits or PRs.
-- Put the Multica issue key (`Closes GAIA-N`) on the last line of the PR
-  description, never in a PR title.
+- Never write a Multica issue key (`GAIA-<n>`) in a commit message, PR title
+  or PR description.
 
 ### Commit hooks
 
