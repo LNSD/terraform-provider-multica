@@ -73,7 +73,7 @@ func (r *workspaceAvatarResource) ValidateConfig(ctx context.Context, req resour
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(validateAvatarURL(config.AvatarURL)...)
+	validateAvatarURL(config.AvatarURL, &resp.Diagnostics)
 }
 
 func (r *workspaceAvatarResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -125,7 +125,7 @@ func (r *workspaceAvatarResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the avatar")...)
+	checkStateWorkspace(r.client, state.ID, "the avatar", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -167,7 +167,7 @@ func (r *workspaceAvatarResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the avatar")...)
+	checkStateWorkspace(r.client, state.ID, "the avatar", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -188,7 +188,7 @@ func (r *workspaceAvatarResource) Delete(ctx context.Context, req resource.Delet
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the avatar")...)
+	checkStateWorkspace(r.client, state.ID, "the avatar", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}

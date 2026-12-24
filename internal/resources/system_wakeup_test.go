@@ -85,6 +85,35 @@ func TestSystemWakeupApply_WithWriteRefused_LetsSettingsUpdateProceed(t *testing
 	}
 }
 
+func TestApplySystemWakeup_WithCustomizedIssues_StoresTheirCount(t *testing.T) {
+	//* Given
+	rule := &client.SystemWakeup{Rule: "child_done", Customized: 2}
+	var model systemWakeupModel
+
+	//* When
+	applySystemWakeup(&model, rule)
+
+	//* Then
+	if want := types.Int64Value(2); !model.Customized.Equal(want) {
+		t.Errorf("applySystemWakeup() customized = %s, want %s", model.Customized, want)
+	}
+}
+
+func TestSystemWakeupUpdate_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/system-wakeups", http.StatusOK, []client.SystemWakeup{{Rule: "child_done", Enabled: true}})
+	object := &systemWakeupResource{client: newClient(t, server.URL)}
+	prior := systemWakeupModel{WorkspaceID: types.StringValue("ws-a"), Rule: types.StringValue("child_done"), Enabled: types.BoolValue(true)}
+	planned := systemWakeupModel{WorkspaceID: types.StringValue("ws-a"), Rule: types.StringValue("child_done"), Enabled: types.BoolValue(false)}
+
+	//* When
+	resp := runUpdate(t, object, &prior, &planned, &planned)
+
+	//* Then
+	expectOtherWorkspaceRefused(t, server, resp)
+}
+
 func TestSystemWakeupModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
 	//* Given
 	object := NewSystemWakeupResource()

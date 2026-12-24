@@ -214,7 +214,7 @@ func (r *reposResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the repositories")...)
+	checkStateWorkspace(r.client, state.ID, "the repositories", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -249,7 +249,7 @@ func (r *reposResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the repositories")...)
+	checkStateWorkspace(r.client, state.ID, "the repositories", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -296,7 +296,7 @@ func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		return
 	}
 
-	resp.Diagnostics.Append(checkStateWorkspace(r.client, state.ID, "the repositories")...)
+	checkStateWorkspace(r.client, state.ID, "the repositories", &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}

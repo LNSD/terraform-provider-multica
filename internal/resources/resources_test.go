@@ -18,6 +18,19 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
+func TestValidateAvatarURL_WithSurroundingSpace_ReturnsError(t *testing.T) {
+	//* Given
+	avatarURL := types.StringValue(" https://example.com/a.png ")
+	var diags diag.Diagnostics
+
+	//* When
+	validateAvatarURL(avatarURL, &diags)
+
+	//* Then
+	expectAttributeError(t, diags, "avatar_url",
+		"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the whitespace, or clear the picture instead of setting it empty.")
+}
+
 // newClient returns a client for the server at url.
 func newClient(t *testing.T, url string) *client.Client {
 	t.Helper()
@@ -158,6 +171,23 @@ func expectWrite(t *testing.T, server *multicatest.Server, method, path string, 
 		return
 	}
 	t.Errorf("no write received, want %s %s", method, path)
+}
+
+// expectOtherWorkspaceRefused checks that an update of state held for another
+// workspace failed with that error alone and sent no write.
+func expectOtherWorkspaceRefused(t *testing.T, server *multicatest.Server, resp resource.UpdateResponse) {
+	t.Helper()
+	for _, request := range server.Requests() {
+		if request.Method != http.MethodGet {
+			t.Errorf("Update() sent %s %s, want no write: it must not change the provider's workspace", request.Method, request.Path)
+		}
+	}
+	if len(resp.Diagnostics) != 1 || !resp.Diagnostics.HasError() {
+		t.Fatalf("Update() diagnostics = %v, want one error", resp.Diagnostics)
+	}
+	if got, want := resp.Diagnostics[0].Summary(), "Resource of another workspace"; got != want {
+		t.Errorf("Update() error summary = %q, want %q", got, want)
+	}
 }
 
 // readNullStateInto reads a state of r's schema, every attribute null, into

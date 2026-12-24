@@ -25,6 +25,14 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 )
 
+// autopilotTriggerSigningSecretMinLength is the shortest signing secret the
+// server accepts. Upstream: SetAutopilotTriggerSigningSecret in
+// server/internal/handler/autopilot.go.
+const autopilotTriggerSigningSecretMinLength = 16
+
+// autopilotTriggerKinds are the trigger kinds the server accepts.
+var autopilotTriggerKinds = []string{string(client.AutopilotTriggerSchedule), string(client.AutopilotTriggerWebhook)}
+
 // webhookProviders are the webhook providers the server accepts.
 // Upstream: isAllowedWebhookProvider in
 // server/internal/handler/autopilot_webhook.go.
@@ -71,22 +79,17 @@ type autopilotTriggerModel struct {
 	SigningSecretWOVersion types.Int64  `tfsdk:"signing_secret_wo_version"`
 }
 
-// minSigningSecretLength is the shortest signing secret the server accepts.
-// Upstream: SetAutopilotTriggerSigningSecret in
-// server/internal/handler/autopilot.go.
-const minSigningSecretLength = 16
+// eventFilterModel maps an event_filters element.
+type eventFilterModel struct {
+	Event   types.String `tfsdk:"event"`
+	Actions types.List   `tfsdk:"actions"`
+}
 
 // eventFilterType is the object type of an event_filters element.
 var eventFilterType = types.ObjectType{AttrTypes: map[string]attr.Type{
 	"event":   types.StringType,
 	"actions": types.ListType{ElemType: types.StringType},
 }}
-
-// eventFilterModel maps an event_filters element.
-type eventFilterModel struct {
-	Event   types.String `tfsdk:"event"`
-	Actions types.List   `tfsdk:"actions"`
-}
 
 // autopilotTriggerIdentity is the identity of a trigger: the autopilot and
 // the trigger's own ID.
@@ -120,6 +123,7 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 			"- **Payload conditions** of the event filters. They are not modelled until someone needs them; " +
 			"see `event_filters` for how conditions set elsewhere are kept.",
 		Attributes: map[string]schema.Attribute{
+			// Not idAttribute: the import ID holds autopilot_id too.
 			"id": schema.StringAttribute{
 				Description:   "UUID of the trigger.",
 				Computed:      true,
@@ -133,7 +137,7 @@ func (r *autopilotTriggerResource) Schema(_ context.Context, _ resource.SchemaRe
 			"kind": schema.StringAttribute{
 				Description:   "What fires the trigger: `schedule` or `webhook`. Changing it replaces the trigger.",
 				Required:      true,
-				Validators:    []validator.String{stringvalidator.OneOf(string(client.AutopilotTriggerSchedule), string(client.AutopilotTriggerWebhook))},
+				Validators:    []validator.String{stringvalidator.OneOf(autopilotTriggerKinds...)},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"cron_expression": schema.StringAttribute{
@@ -252,133 +256,6 @@ func (r *autopilotTriggerResource) ValidateConfig(ctx context.Context, req resou
 	// There is no stored signing secret: the server never returns it.
 	validateWriteOnly(types.StringNull(), config.SigningSecretWO, config.SigningSecretWOVersion, "signing_secret", &resp.Diagnostics)
 	validateSigningSecret(config.SigningSecretWO, &resp.Diagnostics)
-}
-
-// validateSigningSecret rejects a secret the server would refuse. The server
-// trims it first, and takes an empty one as clearing the secret, which
-// removing signing_secret_wo does not do.
-func validateSigningSecret(value types.String, diags *diag.Diagnostics) {
-	if !isKnown(value) {
-		return
-	}
-	if len(strings.TrimSpace(value.ValueString())) < minSigningSecretLength {
-		diags.AddAttributeError(
-			path.Root("signing_secret_wo"),
-			"Signing secret too short",
-			fmt.Sprintf("The signing secret must be at least %d characters, not counting leading and trailing spaces.", minSigningSecretLength),
-		)
-	}
-}
-
-// namedValue is an attribute value with its name, for checks that run over
-// several attributes in schema order.
-type namedValue struct {
-	attribute string
-	value     attr.Value
-}
-
-// validateTriggerStrings rejects an empty cron expression, which a schedule
-// trigger cannot run without, and a time zone that is not IANA. An empty
-// label or time zone is allowed: it clears the value.
-func validateTriggerStrings(config autopilotTriggerModel, diags *diag.Diagnostics) {
-	if isKnown(config.CronExpression) && strings.TrimSpace(config.CronExpression.ValueString()) == "" {
-		diags.AddAttributeError(
-			path.Root("cron_expression"),
-			"Empty cron_expression",
-			"The cron_expression must not be empty.",
-		)
-	}
-	if isKnown(config.Timezone) && config.Timezone.ValueString() != "" {
-		if _, err := time.LoadLocation(config.Timezone.ValueString()); err != nil {
-			diags.AddAttributeError(
-				path.Root("timezone"),
-				"Invalid time zone",
-				fmt.Sprintf("%q is not an IANA time zone, such as Europe/Madrid.", config.Timezone.ValueString()),
-			)
-		}
-	}
-}
-
-// validateTriggerKind rejects an unknown kind, a schedule trigger without a
-// cron expression, and one kind's attributes on the other.
-func validateTriggerKind(config autopilotTriggerModel, diags *diag.Diagnostics) {
-	if !isKnown(config.Kind) {
-		return
-	}
-	var notAllowed []namedValue
-	var other string
-	switch client.AutopilotTriggerKind(config.Kind.ValueString()) {
-	case client.AutopilotTriggerSchedule:
-		if config.CronExpression.IsNull() {
-			diags.AddAttributeError(
-				path.Root("cron_expression"),
-				"Missing cron expression",
-				"A schedule trigger needs a cron_expression.",
-			)
-		}
-		notAllowed = []namedValue{
-			{"provider_name", config.ProviderName},
-			{"event_filters", config.EventFilters},
-			{"signing_secret_wo", config.SigningSecretWO},
-		}
-		other = string(client.AutopilotTriggerWebhook)
-	case client.AutopilotTriggerWebhook:
-		notAllowed = []namedValue{{"cron_expression", config.CronExpression}, {"timezone", config.Timezone}}
-		other = string(client.AutopilotTriggerSchedule)
-	default:
-		// Unknown, or rejected by the kind validator.
-		return
-	}
-	for _, field := range notAllowed {
-		if !field.value.IsNull() {
-			diags.AddAttributeError(
-				path.Root(field.attribute),
-				fmt.Sprintf("Attribute not allowed on a %s trigger", config.Kind.ValueString()),
-				fmt.Sprintf("%s only applies to a %[2]s trigger. Remove it, or set kind = %[2]q.", field.attribute, other),
-			)
-		}
-	}
-}
-
-// validateEventFilters rejects the event filters the server would refuse,
-// and an empty actions list, which the server returns as unset.
-func validateEventFilters(ctx context.Context, value types.List, diags *diag.Diagnostics) {
-	if !isKnown(value) {
-		return
-	}
-	var filters []eventFilterModel
-	diags.Append(value.ElementsAs(ctx, &filters, false)...)
-	for i, filter := range filters {
-		at := path.Root("event_filters").AtListIndex(i)
-		if isKnown(filter.Event) && strings.TrimSpace(filter.Event.ValueString()) == "" {
-			diags.AddAttributeError(
-				at.AtName("event"),
-				"Empty event",
-				"An event filter needs an event name.",
-			)
-		}
-		if !isKnown(filter.Actions) {
-			continue
-		}
-		var actions []types.String
-		diags.Append(filter.Actions.ElementsAs(ctx, &actions, false)...)
-		if len(actions) == 0 {
-			diags.AddAttributeError(
-				at.AtName("actions"),
-				"Empty actions",
-				"actions must not be empty. Leave it unset to accept every action.",
-			)
-		}
-		for j, action := range actions {
-			if isKnown(action) && strings.TrimSpace(action.ValueString()) == "" {
-				diags.AddAttributeError(
-					at.AtName("actions").AtListIndex(j),
-					"Empty action",
-					"An action must not be empty.",
-				)
-			}
-		}
-	}
 }
 
 func (r *autopilotTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -589,48 +466,156 @@ func (r *autopilotTriggerResource) Delete(ctx context.Context, req resource.Dele
 
 // ImportState takes either the identity or the ID <autopilot_id>/<id>.
 func (r *autopilotTriggerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	var identity autopilotTriggerIdentity
-	if req.ID != "" {
-		autopilotID, id, ok := strings.Cut(req.ID, "/")
-		if !ok || autopilotID == "" || id == "" {
-			resp.Diagnostics.AddError(
-				"Invalid import ID",
-				fmt.Sprintf("The import ID %q is not <autopilot_id>/<id>.", req.ID),
+	importComposite(ctx, strings.SplitN(req.ID, "/", 2), req, resp, "autopilot_id", "id")
+}
+
+// validateSigningSecret rejects a secret the server would refuse. The server
+// trims it first, and takes an empty one as clearing the secret, which
+// removing signing_secret_wo does not do.
+func validateSigningSecret(value types.String, diags *diag.Diagnostics) {
+	if !isKnown(value) {
+		return
+	}
+	if len(strings.TrimSpace(value.ValueString())) < autopilotTriggerSigningSecretMinLength {
+		diags.AddAttributeError(
+			path.Root("signing_secret_wo"),
+			"Signing secret too short",
+			fmt.Sprintf("The signing secret must be at least %d characters, not counting leading and trailing spaces.", autopilotTriggerSigningSecretMinLength),
+		)
+	}
+}
+
+// namedValue is an attribute value with its name, for checks that run over
+// several attributes in schema order.
+type namedValue struct {
+	attribute string
+	value     attr.Value
+}
+
+// validateTriggerStrings rejects an empty cron expression, which a schedule
+// trigger cannot run without, and a time zone that is not IANA. An empty
+// label or time zone is allowed: it clears the value.
+func validateTriggerStrings(config autopilotTriggerModel, diags *diag.Diagnostics) {
+	if isKnown(config.CronExpression) && strings.TrimSpace(config.CronExpression.ValueString()) == "" {
+		diags.AddAttributeError(
+			path.Root("cron_expression"),
+			"Empty cron_expression",
+			"The cron_expression must not be empty.",
+		)
+	}
+	if isKnown(config.Timezone) && config.Timezone.ValueString() != "" {
+		if _, err := time.LoadLocation(config.Timezone.ValueString()); err != nil {
+			diags.AddAttributeError(
+				path.Root("timezone"),
+				"Invalid time zone",
+				fmt.Sprintf("%q is not an IANA time zone, such as Europe/Madrid.", config.Timezone.ValueString()),
 			)
-			return
-		}
-		identity = autopilotTriggerIdentity{AutopilotID: types.StringValue(autopilotID), ID: types.StringValue(id)}
-	} else {
-		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
-		if resp.Diagnostics.HasError() {
-			return
 		}
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("autopilot_id"), identity.AutopilotID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), identity.ID)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
+}
+
+// validateTriggerKind rejects an unknown kind, a schedule trigger without a
+// cron expression, and one kind's attributes on the other.
+func validateTriggerKind(config autopilotTriggerModel, diags *diag.Diagnostics) {
+	if !isKnown(config.Kind) {
+		return
+	}
+	var notAllowed []namedValue
+	var other string
+	switch client.AutopilotTriggerKind(config.Kind.ValueString()) {
+	case client.AutopilotTriggerSchedule:
+		if config.CronExpression.IsNull() {
+			diags.AddAttributeError(
+				path.Root("cron_expression"),
+				"Missing cron expression",
+				"A schedule trigger needs a cron_expression.",
+			)
+		}
+		notAllowed = []namedValue{
+			{"provider_name", config.ProviderName},
+			{"event_filters", config.EventFilters},
+			{"signing_secret_wo", config.SigningSecretWO},
+		}
+		other = string(client.AutopilotTriggerWebhook)
+	case client.AutopilotTriggerWebhook:
+		notAllowed = []namedValue{{"cron_expression", config.CronExpression}, {"timezone", config.Timezone}}
+		other = string(client.AutopilotTriggerSchedule)
+	default:
+		// Unknown, or rejected by the kind validator.
+		return
+	}
+	for _, field := range notAllowed {
+		if !field.value.IsNull() {
+			diags.AddAttributeError(
+				path.Root(field.attribute),
+				fmt.Sprintf("Attribute not allowed on a %s trigger", config.Kind.ValueString()),
+				fmt.Sprintf("%s only applies to a %[2]s trigger. Remove it, or set kind = %[2]q.", field.attribute, other),
+			)
+		}
+	}
+}
+
+// validateEventFilters rejects the event filters the server would refuse,
+// and an empty actions list, which the server returns as unset.
+func validateEventFilters(ctx context.Context, value types.List, diags *diag.Diagnostics) {
+	if !isKnown(value) {
+		return
+	}
+	var filters []eventFilterModel
+	diags.Append(value.ElementsAs(ctx, &filters, false)...)
+	for i, filter := range filters {
+		at := path.Root("event_filters").AtListIndex(i)
+		if isKnown(filter.Event) && strings.TrimSpace(filter.Event.ValueString()) == "" {
+			diags.AddAttributeError(
+				at.AtName("event"),
+				"Empty event",
+				"An event filter needs an event name.",
+			)
+		}
+		if !isKnown(filter.Actions) {
+			continue
+		}
+		var actions []types.String
+		diags.Append(filter.Actions.ElementsAs(ctx, &actions, false)...)
+		if len(actions) == 0 {
+			diags.AddAttributeError(
+				at.AtName("actions"),
+				"Empty actions",
+				"actions must not be empty. Leave it unset to accept every action.",
+			)
+		}
+		for j, action := range actions {
+			if isKnown(action) && strings.TrimSpace(action.ValueString()) == "" {
+				diags.AddAttributeError(
+					at.AtName("actions").AtListIndex(j),
+					"Empty action",
+					"An action must not be empty.",
+				)
+			}
+		}
+	}
 }
 
 // applyAutopilotTrigger copies what the server returned into model.
-func applyAutopilotTrigger(ctx context.Context, model *autopilotTriggerModel, found *client.AutopilotTrigger) diag.Diagnostics {
-	model.ID = types.StringValue(string(found.ID))
-	model.AutopilotID = types.StringValue(string(found.AutopilotID))
-	model.Kind = types.StringValue(string(found.Kind))
-	model.CronExpression = nonEmptyString(found.CronExpression)
+func applyAutopilotTrigger(ctx context.Context, model *autopilotTriggerModel, trigger *client.AutopilotTrigger) diag.Diagnostics {
+	model.ID = types.StringValue(string(trigger.ID))
+	model.AutopilotID = types.StringValue(string(trigger.AutopilotID))
+	model.Kind = types.StringValue(string(trigger.Kind))
+	model.CronExpression = nonEmptyString(trigger.CronExpression)
 	// A label or time zone the trigger does not have is stored as "", the
 	// value that clears it, so a configuration holding "" plans no change.
-	model.Timezone = types.StringValue(stringOrEmpty(found.Timezone))
-	model.Label = types.StringValue(stringOrEmpty(found.Label))
-	model.ProviderName = types.StringPointerValue((*string)(found.Provider))
-	model.Enabled = types.BoolValue(found.Enabled)
-	model.WebhookPath = types.StringPointerValue(found.WebhookPath)
-	model.WebhookURL = types.StringPointerValue(found.WebhookURL)
-	if found.Kind != client.AutopilotTriggerWebhook {
+	model.Timezone = types.StringValue(stringOrEmpty(trigger.Timezone))
+	model.Label = types.StringValue(stringOrEmpty(trigger.Label))
+	model.ProviderName = types.StringPointerValue((*string)(trigger.Provider))
+	model.Enabled = types.BoolValue(trigger.Enabled)
+	model.WebhookPath = types.StringPointerValue(trigger.WebhookPath)
+	model.WebhookURL = types.StringPointerValue(trigger.WebhookURL)
+	if trigger.Kind != client.AutopilotTriggerWebhook {
 		model.EventFilters = types.ListNull(eventFilterType)
 		return nil
 	}
 	var diags diag.Diagnostics
-	model.EventFilters, diags = eventFiltersValue(ctx, found.EventFilters)
+	model.EventFilters, diags = eventFiltersValue(ctx, trigger.EventFilters)
 	return diags
 }
 

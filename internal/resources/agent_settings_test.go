@@ -12,10 +12,10 @@ import (
 
 func TestValidateAgentSettings_WithHeredocStarterPrompt_NamesPromptAndSuggestsChomp(t *testing.T) {
 	//* Given
-	starterType := types.ObjectType{AttrTypes: conversationStarterAttrTypes}
+	starterType := conversationStarterType
 	config := agentModel{
 		ConversationStarters: types.ListValueMust(starterType, []attr.Value{
-			types.ObjectValueMust(conversationStarterAttrTypes, map[string]attr.Value{
+			types.ObjectValueMust(conversationStarterType.AttrTypes, map[string]attr.Value{
 				"label":  types.StringValue("ok"),
 				"prompt": types.StringValue("Summarise.\n"),
 			}),
@@ -46,7 +46,8 @@ func TestValidateStarterText_WithLabelOverLimit_NamesLabelAndLimit(t *testing.T)
 	starter := path.Root("conversation_starters").AtListIndex(1)
 
 	//* When
-	diags := validateStarterText(label, starter, "label", maxConversationStarterLabelLength)
+	var diags diag.Diagnostics
+	validateStarterText(label, starter, "label", conversationStarterLabelMaxLength, &diags)
 
 	//* Then
 	if len(diags) != 1 {

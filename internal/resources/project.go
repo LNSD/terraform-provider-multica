@@ -318,7 +318,8 @@ func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !isKnown(config.WorkflowID) || (!creating && plan.WorkflowID.Equal(state.WorkflowID)) {
+	// A nil client is an unconfigured provider.
+	if r.client == nil || !isKnown(config.WorkflowID) || (!creating && plan.WorkflowID.Equal(state.WorkflowID)) {
 		return
 	}
 
@@ -361,7 +362,7 @@ func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		)
 		return
 	}
-	resp.Diagnostics.Append(checkStatusMapping(ctx, path.Root("workflow_status_mapping"), config.WorkflowStatusMapping, mappingPlan)...)
+	checkStatusMapping(ctx, path.Root("workflow_status_mapping"), config.WorkflowStatusMapping, mappingPlan, &resp.Diagnostics)
 }
 
 func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

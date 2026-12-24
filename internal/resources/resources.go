@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -89,10 +90,9 @@ func isKnown(value attr.Value) bool {
 // validateAvatarURL rejects an avatar_url Multica would change: it trims the
 // URL and treats an empty one as unset, so either would never match the
 // state. The value is sensitive, so it is not quoted.
-func validateAvatarURL(value types.String) diag.Diagnostics {
-	var diags diag.Diagnostics
+func validateAvatarURL(value types.String, diags *diag.Diagnostics) {
 	if !isKnown(value) {
-		return diags
+		return
 	}
 	avatarURL := value.ValueString()
 	if avatarURL == "" || hasSurroundingSpace(avatarURL) {
@@ -102,7 +102,6 @@ func validateAvatarURL(value types.String) diag.Diagnostics {
 			"The avatar_url is empty or starts or ends with whitespace, which Multica removes. Remove the whitespace, or clear the picture instead of setting it empty.",
 		)
 	}
-	return diags
 }
 
 // avatarURLValue is the avatar_url to store, given the one the model holds
@@ -161,8 +160,7 @@ func idAttribute(kind string) schema.StringAttribute {
 // another workspace than the one the provider is configured for. Writing
 // anyway would replace the data of the wrong workspace. kind names what the
 // state holds, such as "the settings".
-func checkStateWorkspace(c *client.Client, stateID types.String, kind string) diag.Diagnostics {
-	var diags diag.Diagnostics
+func checkStateWorkspace(c *client.Client, stateID types.String, kind string, diags *diag.Diagnostics) {
 	workspaceID := client.WorkspaceID(stateID.ValueString())
 	if workspaceID != c.WorkspaceID() {
 		diags.AddError(
@@ -170,7 +168,6 @@ func checkStateWorkspace(c *client.Client, stateID types.String, kind string) di
 			fmt.Sprintf("The resource holds %s of workspace %q, but the provider is configured for workspace %q. Configure the provider for that workspace, or remove the resource from the state and import it with the provider's workspace ID.", kind, workspaceID, c.WorkspaceID()),
 		)
 	}
-	return diags
 }
 
 // multicaV1Requirement is what checkMulticaV1Supported demands of the server,
@@ -277,6 +274,37 @@ func idIdentitySchema() identityschema.Schema {
 				Description:       "The UUID Multica returns for the object.",
 			},
 		},
+	}
+}
+
+// importComposite imports a resource whose identity is several attributes,
+// from the identity or from the import ID: the attributes' values in order,
+// joined by "/". parts is the import ID split into them, ignored when there is
+// no import ID.
+func importComposite(ctx context.Context, parts []string, req resource.ImportStateRequest, resp *resource.ImportStateResponse, attributes ...string) {
+	values := make([]types.String, len(attributes))
+	if req.ID != "" {
+		if len(parts) != len(attributes) || slices.Contains(parts, "") {
+			resp.Diagnostics.AddError(
+				"Invalid import ID",
+				fmt.Sprintf("The import ID %q is not <%s>.", req.ID, strings.Join(attributes, ">/<")),
+			)
+			return
+		}
+		for i, part := range parts {
+			values[i] = types.StringValue(part)
+		}
+	} else {
+		for i, attribute := range attributes {
+			resp.Diagnostics.Append(req.Identity.GetAttribute(ctx, path.Root(attribute), &values[i])...)
+		}
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+	for i, attribute := range attributes {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attribute), values[i])...)
+		resp.Diagnostics.Append(resp.Identity.SetAttribute(ctx, path.Root(attribute), values[i])...)
 	}
 }
 
@@ -442,16 +470,16 @@ func validateWriteOnly(stored, writeOnly attr.Value, version types.Int64, name s
 
 // checkStatusMapping fails when mapping, a status_mapping value, has no
 // entry for a status the server would move issues off.
-func checkStatusMapping(ctx context.Context, at path.Path, mapping types.Map, plan *client.StatusMappingPlan) diag.Diagnostics {
-	var diags diag.Diagnostics
+func checkStatusMapping(ctx context.Context, at path.Path, mapping types.Map, plan *client.StatusMappingPlan, diags *diag.Diagnostics) {
 	if len(plan.Required) == 0 || mapping.IsUnknown() {
-		return diags
+		return
 	}
 	targets := map[string]string{}
 	if !mapping.IsNull() {
-		diags.Append(mapping.ElementsAs(ctx, &targets, false)...)
-		if diags.HasError() {
-			return diags
+		mappingDiags := mapping.ElementsAs(ctx, &targets, false)
+		diags.Append(mappingDiags...)
+		if mappingDiags.HasError() {
+			return
 		}
 	}
 	for _, required := range plan.Required {
@@ -466,7 +494,6 @@ func checkStatusMapping(ctx context.Context, at path.Path, mapping types.Map, pl
 				required.IssueCount, required.StatusKey, at, required.StatusKey),
 		)
 	}
-	return diags
 }
 
 // nonEmptyPointer returns a pointer to value's string, or nil when value is

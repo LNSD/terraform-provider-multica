@@ -217,13 +217,8 @@ func (r *issueViewResource) ValidateConfig(ctx context.Context, req resource.Val
 }
 
 func (r *issueViewResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan issueViewModel
+	var plan, config issueViewModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var config issueViewModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return

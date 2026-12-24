@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
@@ -94,6 +95,21 @@ func TestReposDelete_WhenServerAnswers403_ReturnsError(t *testing.T) {
 	if got, want := resp.Diagnostics[0].Summary(), "Unable to remove repositories"; got != want {
 		t.Errorf("Delete() error summary = %q, want %q", got, want)
 	}
+}
+
+func TestReposUpdate_WithStateOfAnotherWorkspace_WritesNothing(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/workspaces/w", http.StatusOK, client.Workspace{ID: "w"})
+	object := &reposResource{client: newClient(t, server.URL)}
+	prior := reposModel{ID: types.StringValue("ws-a"), Repos: []repoModel{}}
+	planned := reposModel{ID: types.StringValue("ws-a"), Repos: []repoModel{{URL: types.StringValue("https://example.com/a.git"), Description: types.StringValue("A")}}}
+
+	//* When
+	resp := runUpdate(t, object, &prior, &planned, &planned)
+
+	//* Then
+	expectOtherWorkspaceRefused(t, server, resp)
 }
 
 func TestReposModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {

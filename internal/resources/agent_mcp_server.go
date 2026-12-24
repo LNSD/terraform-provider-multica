@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/list"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -149,13 +148,8 @@ func (r *agentMCPServerResource) Configure(_ context.Context, req resource.Confi
 }
 
 func (r *agentMCPServerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan agentMCPServerModel
+	var plan, config agentMCPServerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var config agentMCPServerModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -241,19 +235,14 @@ func (r *agentMCPServerResource) Read(ctx context.Context, req resource.ReadRequ
 }
 
 func (r *agentMCPServerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan agentMCPServerModel
+	var plan, config agentMCPServerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// Only enabled changes in place, and only when the configuration sets it.
-	var config agentMCPServerModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	// Only enabled changes in place, and only when the configuration sets it.
 	agentID, serverID := agentMCPServerIDs(plan)
 	if !config.Enabled.IsNull() {
 		if err := r.client.MCPServers.SetEnabled(ctx, agentID, serverID, config.Enabled.ValueBool()); err != nil {
@@ -293,26 +282,7 @@ func (r *agentMCPServerResource) Delete(ctx context.Context, req resource.Delete
 
 // ImportState takes either the identity or the ID <agent_id>/<server_id>.
 func (r *agentMCPServerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	var identity agentMCPServerIdentity
-	if req.ID != "" {
-		agentID, serverID, ok := strings.Cut(req.ID, "/")
-		if !ok || agentID == "" || serverID == "" {
-			resp.Diagnostics.AddError(
-				"Invalid import ID",
-				fmt.Sprintf("The import ID %q is not <agent_id>/<server_id>.", req.ID),
-			)
-			return
-		}
-		identity = agentMCPServerIdentity{AgentID: types.StringValue(agentID), ServerID: types.StringValue(serverID)}
-	} else {
-		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent_id"), identity.AgentID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("server_id"), identity.ServerID)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
+	importComposite(ctx, strings.SplitN(req.ID, "/", 2), req, resp, "agent_id", "server_id")
 }
 
 // agentMCPServerIDs returns the typed IDs of model.

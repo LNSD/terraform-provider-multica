@@ -24,8 +24,8 @@ var (
 	_ resource.ResourceWithConfigure      = &docResource{}
 	_ resource.ResourceWithImportState    = &docResource{}
 	_ resource.ResourceWithIdentity       = &docResource{}
-	_ resource.ResourceWithModifyPlan     = &docResource{}
 	_ resource.ResourceWithValidateConfig = &docResource{}
+	_ resource.ResourceWithModifyPlan     = &docResource{}
 )
 
 // NewDocResource returns the multica_doc resource.

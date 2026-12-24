@@ -78,6 +78,7 @@ func (r *projectResourceResource) Schema(_ context.Context, _ resource.SchemaReq
 			"Other resources attached to the project are kept. " +
 			"Destroying the resource detaches it from the project.",
 		Attributes: map[string]schema.Attribute{
+			// Not idAttribute: the import ID holds project_id too.
 			"id": schema.StringAttribute{
 				Description: "UUID of the project resource.",
 				Computed:    true,
@@ -277,36 +278,17 @@ func (r *projectResourceResource) Delete(ctx context.Context, req resource.Delet
 
 // ImportState takes either the identity or the ID <project_id>/<id>.
 func (r *projectResourceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	var identity projectResourceIdentity
-	if req.ID != "" {
-		projectID, id, ok := strings.Cut(req.ID, "/")
-		if !ok || projectID == "" || id == "" {
-			resp.Diagnostics.AddError(
-				"Invalid import ID",
-				fmt.Sprintf("The import ID %q is not <project_id>/<id>.", req.ID),
-			)
-			return
-		}
-		identity = projectResourceIdentity{ProjectID: types.StringValue(projectID), ID: types.StringValue(id)}
-	} else {
-		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), identity.ProjectID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), identity.ID)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
+	importComposite(ctx, strings.SplitN(req.ID, "/", 2), req, resp, "project_id", "id")
 }
 
 // applyProjectResource copies what the server returned into model.
-func applyProjectResource(model *projectResourceModel, found *client.ProjectResource) {
-	model.ID = types.StringValue(string(found.ID))
-	model.ProjectID = types.StringValue(string(found.ProjectID))
-	model.ResourceType = types.StringValue(string(found.ResourceType))
-	model.ResourceRef = jsontypes.NewNormalizedValue(string(found.ResourceRef))
-	model.Label = types.StringPointerValue(found.Label)
-	model.Position = types.Int64Value(int64(found.Position))
+func applyProjectResource(model *projectResourceModel, projectResource *client.ProjectResource) {
+	model.ID = types.StringValue(string(projectResource.ID))
+	model.ProjectID = types.StringValue(string(projectResource.ProjectID))
+	model.ResourceType = types.StringValue(string(projectResource.ResourceType))
+	model.ResourceRef = jsontypes.NewNormalizedValue(string(projectResource.ResourceRef))
+	model.Label = types.StringPointerValue(projectResource.Label)
+	model.Position = types.Int64Value(int64(projectResource.Position))
 }
 
 // projectResourceIdentityOf returns the identity of the resource model names.

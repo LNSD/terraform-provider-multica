@@ -26,7 +26,7 @@ func TestSquadUpdate_RenameWithOptionalAttributesUnset_SendsOnlyName(t *testing.
 		HandoffMode:        types.StringValue("direct"),
 		LeaderID:           types.StringValue("a1"),
 		AvatarURL:          types.StringNull(),
-		Members:            types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, nil),
+		Members:            types.SetValueMust(squadMemberType, nil),
 		DeletionProtection: types.BoolValue(false),
 	}
 	planned := prior
@@ -36,7 +36,7 @@ func TestSquadUpdate_RenameWithOptionalAttributesUnset_SendsOnlyName(t *testing.
 	config.Description = types.StringNull()
 	config.Instructions = types.StringNull()
 	config.HandoffMode = types.StringNull()
-	config.Members = types.SetNull(types.ObjectType{AttrTypes: squadMemberAttrTypes})
+	config.Members = types.SetNull(squadMemberType)
 	config.DeletionProtection = types.BoolNull()
 
 	//* When
@@ -52,7 +52,7 @@ func TestSquadCreate_InstructionsCallFails_StateHoldsCreatedSquad(t *testing.T) 
 	server.AnswerJSON("POST /api/squads", http.StatusOK, client.Squad{ID: "s1", Name: "core", LeaderID: "a1", HandoffMode: "leader"})
 	server.AnswerJSON("PUT /api/squads/s1", http.StatusBadRequest, nil)
 	c := newClient(t, server.URL)
-	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
+	memberType := squadMemberType
 	planned := squadModel{
 		ID:                 types.StringUnknown(),
 		Name:               types.StringValue("core"),
@@ -93,7 +93,7 @@ func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
 	server.AnswerJSON("PUT /api/squads/s1", http.StatusOK, client.Squad{ID: "s1", Name: "new", LeaderID: "a1", HandoffMode: "leader"})
 	server.AnswerJSON("GET /api/squads/s1/members", http.StatusBadRequest, nil)
 	c := newClient(t, server.URL)
-	memberType := types.ObjectType{AttrTypes: squadMemberAttrTypes}
+	memberType := squadMemberType
 	prior := squadModel{
 		ID:                 types.StringValue("s1"),
 		Name:               types.StringValue("old"),
@@ -108,7 +108,7 @@ func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
 	planned := prior
 	planned.Name = types.StringValue("new")
 	planned.Members = types.SetValueMust(memberType, []attr.Value{
-		types.ObjectValueMust(squadMemberAttrTypes, map[string]attr.Value{
+		types.ObjectValueMust(squadMemberType.AttrTypes, map[string]attr.Value{
 			"type": types.StringValue("agent"),
 			"id":   types.StringValue("a2"),
 			"role": types.StringValue(""),
@@ -180,14 +180,14 @@ func squadWithMembers(members ...attr.Value) squadModel {
 		HandoffMode:        types.StringValue("leader"),
 		LeaderID:           types.StringValue("a1"),
 		AvatarURL:          types.StringNull(),
-		Members:            types.SetValueMust(types.ObjectType{AttrTypes: squadMemberAttrTypes}, members),
+		Members:            types.SetValueMust(squadMemberType, members),
 		DeletionProtection: types.BoolValue(false),
 	}
 }
 
 // squadAgentMember is the members element of the agent id with role.
 func squadAgentMember(id, role string) attr.Value {
-	return types.ObjectValueMust(squadMemberAttrTypes, map[string]attr.Value{
+	return types.ObjectValueMust(squadMemberType.AttrTypes, map[string]attr.Value{
 		"type": types.StringValue("agent"),
 		"id":   types.StringValue(id),
 		"role": types.StringValue(role),
