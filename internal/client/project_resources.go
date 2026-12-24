@@ -51,13 +51,14 @@ type CreateProjectResourceRequest struct {
 
 // UpdateProjectResourceRequest is the body of PUT
 // /api/projects/{id}/resources/{resourceId}. The type cannot change. Label
-// is always sent, so nil clears it.
+// is always sent, so nil clears it; a nil Position is not, and the server
+// keeps the one it has.
 //
 //upstream:type UpdateProjectResourceRequest
 type UpdateProjectResourceRequest struct {
 	ResourceRef json.RawMessage `json:"resource_ref"`
 	Label       *string         `json:"label"`
-	Position    int32           `json:"position"`
+	Position    *int32          `json:"position,omitempty"`
 }
 
 func projectResourcesPath(projectID ProjectID) string {

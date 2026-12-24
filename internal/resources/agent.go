@@ -535,6 +535,8 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		RuntimeID:     &runtimeID,
 		Model:         config.Model.ValueStringPointer(),
 		ThinkingLevel: config.ThinkingLevel.ValueStringPointer(),
+
+		MaxConcurrentTasks: int32Pointer(config.MaxConcurrentTasks),
 	}
 	// Left unset, mcp_config is not sent and the server keeps its document.
 	// The write-only document is sent again only when its version changes.
@@ -561,10 +563,6 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 			return
 		}
 		request.Permission = &permission
-	}
-	if isKnown(plan.MaxConcurrentTasks) {
-		maxConcurrentTasks := int32(plan.MaxConcurrentTasks.ValueInt64())
-		request.MaxConcurrentTasks = &maxConcurrentTasks
 	}
 	resp.Diagnostics.Append(addAgentSettingsToUpdate(ctx, config, &request)...)
 	if resp.Diagnostics.HasError() {

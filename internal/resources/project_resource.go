@@ -222,23 +222,22 @@ func (r *projectResourceResource) Read(ctx context.Context, req resource.ReadReq
 }
 
 func (r *projectResourceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state projectResourceModel
+	var plan, state, config projectResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	projectID := client.ProjectID(state.ProjectID.ValueString())
 	id := client.ProjectResourceID(state.ID.ValueString())
-	position := state.Position
-	if isKnown(plan.Position) {
-		position = plan.Position
-	}
+	// Left unset, the position is not sent and the server keeps it. The
+	// label is always sent: unset, it is cleared.
 	request := client.UpdateProjectResourceRequest{
 		ResourceRef: json.RawMessage(plan.ResourceRef.ValueString()),
 		Label:       plan.Label.ValueStringPointer(),
-		Position:    int32(position.ValueInt64()),
+		Position:    int32Pointer(config.Position),
 	}
 	updated, err := r.client.Projects.UpdateResource(ctx, projectID, id, request)
 	if err != nil {
@@ -313,15 +312,6 @@ func applyProjectResource(model *projectResourceModel, found *client.ProjectReso
 // projectResourceIdentityOf returns the identity of the resource model names.
 func projectResourceIdentityOf(model projectResourceModel) projectResourceIdentity {
 	return projectResourceIdentity{ProjectID: model.ProjectID, ID: model.ID}
-}
-
-// int32Pointer returns value as a request field: nil when it is unset.
-func int32Pointer(value types.Int64) *int32 {
-	if !isKnown(value) {
-		return nil
-	}
-	v := int32(value.ValueInt64())
-	return &v
 }
 
 // listProjectResources is the lister of multica_project_resource.

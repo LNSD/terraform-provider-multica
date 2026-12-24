@@ -34,6 +34,7 @@ resource "multica_project_resource" "test" {
 	created := multicatest.NewState("created")
 	labelled := multicatest.NewState("labelled")
 	unlabelled := multicatest.NewState("unlabelled")
+	movedFirst := multicatest.NewState("moved first")
 	steps := []resource.TestStep{
 		{
 			Config:            config(`{ url = "https://github.com/LNSD/terraform-provider-multica" }`, ""),
@@ -49,6 +50,11 @@ resource "multica_project_resource" "test" {
 			// Removing the label clears it on the server.
 			Config:            config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 3`),
 			ConfigStateChecks: []statecheck.StateCheck{unlabelled.Record()},
+		},
+		{
+			// 0 is a position to send, not an unset one.
+			Config:            config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 0`),
+			ConfigStateChecks: []statecheck.StateCheck{movedFirst.Record()},
 		},
 		{
 			ResourceName:      "multica_project_resource.test",
@@ -76,7 +82,8 @@ resource "multica_project_resource" "test" {
 		statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("position"), knownvalue.Int64Exact(3)),
 	)
 	unlabelled.Check(t, statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.Null()))
-	assertDestroyed(t, unlabelled, "multica_project_resource", getProjectResource)
+	movedFirst.Check(t, statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("position"), knownvalue.Int64Exact(0)))
+	assertDestroyed(t, movedFirst, "multica_project_resource", getProjectResource)
 }
 
 // getProjectResource is the lookup assertDestroyed runs for

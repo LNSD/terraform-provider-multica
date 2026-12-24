@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -50,18 +52,26 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	created := multicatest.NewState("created")
 	updating := multicatest.NewPlan("updating")
 	updated := multicatest.NewState("updated")
+	// The update hands the action to a second agent.
+	updatedConfig := strings.Replace(quickActionConfig(runtimeID, name, `"Summarize this issue."`, `
+  description = ""
+  status      = "archived"`), "multica_agent.test.id", "multica_agent.other.id", 1) + fmt.Sprintf(`
+resource "multica_agent" "other" {
+  name               = %q
+  runtime_id         = %q
+  invocation_targets = [{ type = "workspace" }]
+}
+`, name+"-other", runtimeID)
 	steps := []resource.TestStep{
 		{
 			Config:            quickActionConfig(runtimeID, name, heredocPrompt, `description = "Ask for a review"`),
 			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{
-			// Clearing the description, archiving and a new prompt are an
-			// update in place. The prompt has no final newline, so an import
-			// reads it back as configured.
-			Config: quickActionConfig(runtimeID, name, `"Summarize this issue."`, `
-  description = ""
-  status      = "archived"`),
+			// Clearing the description, archiving, a new prompt and a new
+			// assignee are an update in place. The prompt has no final
+			// newline, so an import reads it back as configured.
+			Config:            updatedConfig,
 			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
@@ -87,6 +97,7 @@ func TestAccQuickAction_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("status"), knownvalue.StringExact("archived")),
 		statecheck.ExpectKnownValue("multica_quick_action.test", tfjsonpath.New("prompt"), knownvalue.StringExact("Summarize this issue.")),
+		statecheck.CompareValuePairs("multica_quick_action.test", tfjsonpath.New("assignee_id"), "multica_agent.other", tfjsonpath.New("id"), compare.ValuesSame()),
 	)
 	assertDestroyed(t, updated, "multica_quick_action", getQuickAction)
 }

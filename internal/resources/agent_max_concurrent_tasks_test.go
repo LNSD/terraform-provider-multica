@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -8,6 +9,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 // validateMaxConcurrentTasks runs ValidateConfig on an agent configuration
@@ -63,4 +67,31 @@ func TestAgentValidateConfig_WithMaxConcurrentTasksInRange_ReturnsNoError(t *tes
 	if diags.HasError() {
 		t.Errorf("ValidateConfig(%d) diagnostics = %v, want none", value, diags)
 	}
+}
+
+func TestAgentUpdate_RenameWithMaxConcurrentTasksUnset_DoesNotSendIt(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	agentPath := "/api/agents/" + updateTestAgentID
+	server.AnswerJSON("PUT "+agentPath, http.StatusOK, client.Agent{ID: updateTestAgentID, Name: "new", MaxConcurrentTasks: 1})
+	c := newClient(t, server.URL)
+	prior := agentUpdateModel("old", "1")
+	planned := agentUpdateModel("new", "1")
+	config := agentModel{
+		Name:                     planned.Name,
+		RuntimeID:                planned.RuntimeID,
+		CustomArgs:               types.ListNull(types.StringType),
+		CustomEnv:                types.MapNull(types.StringType),
+		CustomEnvWO:              types.MapNull(types.StringType),
+		InvocationTargets:        types.SetNull(invocationTargetType),
+		SkillIDs:                 types.SetNull(types.StringType),
+		ConversationStarters:     planned.ConversationStarters,
+		ComposioToolkitAllowlist: planned.ComposioToolkitAllowlist,
+	}
+
+	//* When
+	runUpdate(t, &agentResource{client: c}, &prior, &planned, &config)
+
+	//* Then
+	expectWrite(t, server, http.MethodPut, agentPath, "name", "runtime_id")
 }

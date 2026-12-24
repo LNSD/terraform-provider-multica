@@ -439,6 +439,15 @@ func nonEmptyPointer(value types.String) *string {
 	return value.ValueStringPointer()
 }
 
+// int32Pointer returns value as a request field: nil when it is unset.
+func int32Pointer(value types.Int64) *int32 {
+	if !isKnown(value) {
+		return nil
+	}
+	v := int32(value.ValueInt64())
+	return &v
+}
+
 // nonEmptyString returns value as an attribute: null when the server has
 // none or an empty one, which is what an update sends to clear it.
 func nonEmptyString(value *string) types.String {

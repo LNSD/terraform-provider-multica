@@ -660,7 +660,7 @@ func updateProjectRequest(plan, state, config projectModel) client.UpdateProject
 		Priority:    (*client.ProjectPriority)(config.Priority.ValueStringPointer()),
 		StartDate:   config.StartDate.ValueStringPointer(),
 		DueDate:     config.DueDate.ValueStringPointer(),
-		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
+		Visibility:  client.ProjectVisibility(config.Visibility.ValueString()),
 	}
 	// ValidateConfig makes lead_type and lead_id both set or both unset,
 	// and both empty or both not.
