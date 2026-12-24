@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -37,6 +40,10 @@ var (
 	// projectLeadTypeChoices adds "", which removes the lead when lead_id is
 	// "" too (see the lead_type description).
 	projectLeadTypeChoices = append([]string{""}, projectLeadTypes...)
+	// projectCheckinIntervals are the intervals the server accepts.
+	// Upstream: IsValidProjectCheckinInterval in
+	// server/internal/service/project_checkin.go.
+	projectCheckinIntervals = []int64{1800, 3600, 14400, 86400}
 )
 
 var (
@@ -82,6 +89,10 @@ type projectModel struct {
 	// WorkflowStatusMapping is the configuration's own; the server never
 	// returns it.
 	WorkflowStatusMapping types.Map `tfsdk:"workflow_status_mapping"`
+
+	LeadAgentID            types.String `tfsdk:"lead_agent_id"`
+	CheckinEnabled         types.Bool   `tfsdk:"checkin_enabled"`
+	CheckinIntervalSeconds types.Int64  `tfsdk:"checkin_interval_seconds"`
 }
 
 func (r *projectResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -198,6 +209,38 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				ElementType: types.StringType,
 				Optional:    true,
 			},
+			"lead_agent_id": schema.StringAttribute{
+				Description: "UUID of the Lead Agent, the agent that runs the project's chat. Separate from `lead_type` and `lead_id`, which name the person or agent responsible for the project. " +
+					"Left unset, Terraform does not manage it, so a Lead Agent set in Multica is kept; `\"\"` removes it, which archives the project's chat, cancels its running tasks and turns check-in off. " +
+					"The first Lead Agent creates the project's chat, owned by the user of the provider's token. " +
+					"After that only this user may change `lead_agent_id`, `checkin_enabled` or `checkin_interval_seconds`, or attach a `chat_turn` autopilot to the project; Multica answers anyone else with a 403. " +
+					"This user must be allowed to use the agent, and on a `private` project the agent's owner must be able to see the project. " +
+					"Requires " + multicaV1Requirement + ".",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"checkin_enabled": schema.BoolAttribute{
+				Description: "Whether the Lead Agent checks on the project on a schedule. `true` needs a Lead Agent. " +
+					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project has it off. " +
+					"Multica turns it off by itself when the project is archived, the Lead Agent is removed, the project has been idle for 5 days, or the owner of the project's chat loses access; " +
+					"set to `true`, the next apply turns it back on. " +
+					"Only the owner of the project's chat may change it (see `lead_agent_id`). " +
+					"Requires " + multicaV1Requirement + ".",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"checkin_interval_seconds": schema.Int64Attribute{
+				Validators: []validator.Int64{int64validator.OneOf(projectCheckinIntervals...)},
+				Description: "How often the Lead Agent checks on the project, in seconds: `1800`, `3600`, `14400` or `86400`. " +
+					"Left unset, Terraform does not manage it, so an interval set in Multica is kept; a new project has `14400`. " +
+					"Only the owner of the project's chat may change it (see `lead_agent_id`). " +
+					"Requires " + multicaV1Requirement + ".",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			},
 		},
 	}
 }
@@ -251,12 +294,18 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 	}
 }
 
-// ModifyPlan fails the plan when workflow_id names the Default workflow,
-// which Multica stores as no workflow, or when a switch would move issues
-// the configuration has not mapped. It checks only a known, changed
-// workflow_id.
+// ModifyPlan rejects a Lead Agent or check-in the server cannot do, and plans
+// checkin_enabled as unknown when the Lead Agent is removed. Then, for a
+// known, changed workflow_id, it fails the plan when workflow_id names the
+// Default workflow, which Multica stores as no workflow, or when the switch
+// would move issues the configuration has not mapped.
 func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
+		return
+	}
+	r.checkLeadAgentSupported(ctx, req, resp)
+	planCheckinOnLeadAgentRemoval(ctx, req, resp)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	var plan, state, config projectModel
@@ -328,6 +377,10 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		DueDate:     nonEmptyPointer(config.DueDate),
 		Visibility:  client.ProjectVisibility(plan.Visibility.ValueString()),
 		WorkflowID:  (*client.IssueWorkflowID)(nonEmptyPointer(config.WorkflowID)),
+
+		LeadAgentID:            (*client.AgentID)(nonEmptyPointer(config.LeadAgentID)),
+		CheckinEnabled:         config.CheckinEnabled.ValueBoolPointer(),
+		CheckinIntervalSeconds: config.CheckinIntervalSeconds.ValueInt64Pointer(),
 	}
 	listed, diags := memberIDsOf(ctx, plan.MemberIDs)
 	resp.Diagnostics.Append(diags...)
@@ -406,7 +459,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	request := updateProjectRequest(plan, config)
+	request := updateProjectRequest(plan, state, config)
 	planned, diags := memberIDsOf(ctx, plan.MemberIDs)
 	resp.Diagnostics.Append(diags...)
 	current, diags := memberIDsOf(ctx, state.MemberIDs)
@@ -516,6 +569,59 @@ func (r *projectResource) ImportState(ctx context.Context, req resource.ImportSt
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
+// checkLeadAgentSupported rejects lead_agent_id and the check-in attributes
+// on a server that cannot do them, and check-in without a Lead Agent, which
+// the server refuses.
+func (r *projectResource) checkLeadAgentSupported(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	var config, plan projectModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	var settings []multicaV1Setting
+	if !config.LeadAgentID.IsNull() {
+		settings = append(settings, multicaV1Setting{path.Root("lead_agent_id"), "lead_agent_id"})
+	}
+	if !config.CheckinEnabled.IsNull() {
+		settings = append(settings, multicaV1Setting{path.Root("checkin_enabled"), "checkin_enabled"})
+	}
+	if !config.CheckinIntervalSeconds.IsNull() {
+		settings = append(settings, multicaV1Setting{path.Root("checkin_interval_seconds"), "checkin_interval_seconds"})
+	}
+	checkMulticaV1Supported(ctx, r.client, settings, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() || !config.CheckinEnabled.ValueBool() {
+		return
+	}
+	// Unset, the planned Lead Agent is the one in state, and a new project
+	// has none.
+	unsetOnCreate := req.State.Raw.IsNull() && config.LeadAgentID.IsNull()
+	if unsetOnCreate || (isKnown(plan.LeadAgentID) && plan.LeadAgentID.ValueString() == "") {
+		resp.Diagnostics.AddAttributeError(path.Root("checkin_enabled"), "Check-in needs a Lead Agent",
+			"The Lead Agent does the check-in, and the project has none. Set lead_agent_id, or remove checkin_enabled.")
+	}
+}
+
+// planCheckinOnLeadAgentRemoval plans checkin_enabled as unknown when it is
+// unset and the Lead Agent is removed: the server then turns check-in off, so
+// the value from the state would not survive the apply.
+func planCheckinOnLeadAgentRemoval(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() {
+		return
+	}
+	var config, plan, state projectModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !config.CheckinEnabled.IsNull() {
+		return
+	}
+	// An unknown Lead Agent may turn out to be "", which removes it too.
+	if plan.LeadAgentID.ValueString() == "" && !plan.LeadAgentID.Equal(state.LeadAgentID) {
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("checkin_enabled"), types.BoolUnknown())...)
+	}
+}
+
 // applyProject copies what the server returned into model.
 func applyProject(model *projectModel, project *client.Project) {
 	model.ID = types.StringValue(string(project.ID))
@@ -533,11 +639,15 @@ func applyProject(model *projectModel, project *client.Project) {
 	model.Visibility = types.StringValue(string(project.Visibility))
 	// The Default workflow is stored as "", the value that picks it.
 	model.WorkflowID = types.StringValue(stringOrEmpty((*string)(project.WorkflowID)))
+	model.LeadAgentID = types.StringValue(stringOrEmpty((*string)(project.LeadAgentID)))
+	// Null from a server older than ProjectLeadAgentSince.
+	model.CheckinEnabled = types.BoolPointerValue(project.CheckinEnabled)
+	model.CheckinIntervalSeconds = types.Int64PointerValue(project.CheckinIntervalSeconds)
 }
 
 // updateProjectRequest is the update plan and config ask for, without the
 // members, which Update adds from the plan and state.
-func updateProjectRequest(plan, config projectModel) client.UpdateProjectRequest {
+func updateProjectRequest(plan, state, config projectModel) client.UpdateProjectRequest {
 	// The title is always sent; an optional attribute only when the
 	// configuration sets it, so the server keeps a value set in Multica.
 	// An empty date clears it on the server.
@@ -562,6 +672,19 @@ func updateProjectRequest(plan, config projectModel) client.UpdateProjectRequest
 	default:
 		request.LeadType = (*client.ProjectLeadType)(config.LeadType.ValueStringPointer())
 		request.LeadID = config.LeadID.ValueStringPointer()
+	}
+	// These three are sent only when they change: the server refuses them,
+	// changed or not, from anyone but the owner of the project's chat, and a
+	// check-in field restarts the wait for the next check-in. An unset one
+	// differs from state too, but its pointer is nil, so it is not sent.
+	if !config.LeadAgentID.Equal(state.LeadAgentID) {
+		request.LeadAgentID = (*client.AgentID)(config.LeadAgentID.ValueStringPointer())
+	}
+	if !config.CheckinEnabled.Equal(state.CheckinEnabled) {
+		request.CheckinEnabled = config.CheckinEnabled.ValueBoolPointer()
+	}
+	if !config.CheckinIntervalSeconds.Equal(state.CheckinIntervalSeconds) {
+		request.CheckinIntervalSeconds = config.CheckinIntervalSeconds.ValueInt64Pointer()
 	}
 	return request
 }

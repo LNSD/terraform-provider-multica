@@ -148,6 +148,52 @@ func checkStateWorkspace(c *client.Client, stateID types.String, kind string) di
 	return diags
 }
 
+// multicaV1Requirement is what checkMulticaV1Supported demands of the server,
+// for the descriptions of the attributes it checks.
+var multicaV1Requirement = fmt.Sprintf("Multica %s or later with the `%s` feature flag on",
+	client.ProjectLeadAgentSince.Original(), client.FeatureMulticaV1)
+
+// multicaV1Setting is a configured value the server accepts only from
+// client.ProjectLeadAgentSince on, with its multica_v1 flag on.
+type multicaV1Setting struct {
+	attribute path.Path
+	// name is how a diagnostic names the setting, such as lead_agent_id.
+	name string
+}
+
+// checkMulticaV1Supported rejects settings, those the configuration sets,
+// on a server that is too old for them or has multica_v1 off. Without it the
+// apply would fail halfway. It asks the server only when there are any.
+func checkMulticaV1Supported(ctx context.Context, c *client.Client, settings []multicaV1Setting, diags *diag.Diagnostics) {
+	// A nil client is an unconfigured provider.
+	if c == nil || len(settings) == 0 {
+		return
+	}
+	if !c.Supports(client.ProjectLeadAgentSince) {
+		for _, setting := range settings {
+			diags.AddAttributeError(setting.attribute, "Attribute needs a newer Multica server",
+				fmt.Sprintf("%s needs Multica %s or later, and the server runs %s. Remove the attribute or upgrade the server.",
+					setting.name, client.ProjectLeadAgentSince.Original(), c.ServerVersion()))
+		}
+		return
+	}
+	workspace, err := c.Workspaces.Get(ctx, c.WorkspaceID())
+	if err != nil {
+		diags.AddError("Unable to read workspace",
+			fmt.Sprintf("Reading the feature flags of workspace %q from Multica failed: %s.", c.WorkspaceID(), err))
+		return
+	}
+	if workspace.FeatureFlags[client.FeatureMulticaV1] {
+		return
+	}
+	for _, setting := range settings {
+		diags.AddAttributeError(setting.attribute, "Attribute needs a Multica feature flag",
+			fmt.Sprintf("%s needs the server's %s feature flag, which is off for this workspace. "+
+				"Enable it on the server (FF_MULTICA_V1=true when self-hosted) or remove the attribute.",
+				setting.name, client.FeatureMulticaV1))
+	}
+}
+
 // deletionProtectionAttribute is the deletion_protection attribute of a
 // resource whose destroy loses work: kind names the object in the docs.
 func deletionProtectionAttribute(kind string) schema.BoolAttribute {

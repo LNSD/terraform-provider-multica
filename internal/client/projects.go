@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+
+	"github.com/hashicorp/go-version"
 )
 
 // ProjectStatus is where a project stands.
@@ -67,6 +69,11 @@ const (
 	ProjectVisibilityPrivate ProjectVisibility = "private"
 )
 
+// ProjectLeadAgentSince is the release that added a project's Lead Agent and
+// check-in, Workspace.FeatureFlags and AutopilotChatTurn. The server accepts
+// them only while [FeatureMulticaV1] is on.
+var ProjectLeadAgentSince = version.Must(version.NewVersion("v0.17.1"))
+
 // Project is a project in the workspace, as the server returns it.
 //
 // Only the fields the provider needs are decoded.
@@ -98,6 +105,21 @@ type Project struct {
 	// WorkflowID is the issue workflow the project uses, or nil for the
 	// workspace's Default workflow.
 	WorkflowID *IssueWorkflowID `json:"workflow_id"`
+	// LeadAgentID is the agent that runs the project's chat, or nil. It is
+	// separate from LeadType and LeadID.
+	//
+	//upstream:since v0.17.1
+	LeadAgentID *AgentID `json:"lead_agent_id"`
+	// CheckinEnabled says whether the Lead Agent checks on the project on a
+	// schedule. Nil from a server that predates it.
+	//
+	//upstream:since v0.17.1
+	CheckinEnabled *bool `json:"checkin_enabled"`
+	// CheckinIntervalSeconds is how often it checks. Nil from a server that
+	// predates it.
+	//
+	//upstream:since v0.17.1
+	CheckinIntervalSeconds *int64 `json:"checkin_interval_seconds"`
 }
 
 // CreateProjectRequest is the body of POST /api/projects. Fields mean the
@@ -126,6 +148,16 @@ type CreateProjectRequest struct {
 	// workspace's Default workflow. The update request has no such field:
 	// SetWorkflow changes it.
 	WorkflowID *IssueWorkflowID `json:"workflow_id,omitempty"`
+	// LeadAgentID creates the project's chat, owned by the token's user.
+	//
+	//upstream:since v0.17.1
+	LeadAgentID *AgentID `json:"lead_agent_id,omitempty"`
+	// CheckinEnabled needs a LeadAgentID when true.
+	//
+	//upstream:since v0.17.1
+	CheckinEnabled *bool `json:"checkin_enabled,omitempty"`
+	//upstream:since v0.17.1
+	CheckinIntervalSeconds *int64 `json:"checkin_interval_seconds,omitempty"`
 }
 
 // UpdateProjectRequest is the body of PUT /api/projects/{id}.
@@ -155,6 +187,20 @@ type UpdateProjectRequest struct {
 	// MemberIDs adds members to a project that is or becomes private. It
 	// never removes one; RemoveMember does.
 	MemberIDs []MemberID `json:"member_ids,omitempty"`
+	// LeadAgentID sets the Lead Agent; "" removes it, which archives the
+	// project's chat and turns check-in off. Once the project has a chat,
+	// only the chat's owner may send this or a check-in field, even with the
+	// value the project already has.
+	//
+	//upstream:since v0.17.1
+	LeadAgentID *AgentID `json:"lead_agent_id,omitempty"`
+	// CheckinEnabled and CheckinIntervalSeconds restart the wait for the
+	// next check-in when sent.
+	//
+	//upstream:since v0.17.1
+	CheckinEnabled *bool `json:"checkin_enabled,omitempty"`
+	//upstream:since v0.17.1
+	CheckinIntervalSeconds *int64 `json:"checkin_interval_seconds,omitempty"`
 }
 
 // MarshalJSON encodes the request, with an explicit null lead when

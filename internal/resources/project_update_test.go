@@ -112,3 +112,34 @@ func TestProjectUpdate_MemberReadFails_StateHoldsWrittenTitle(t *testing.T) {
 		t.Errorf("title in state = %q, want the written title new", got)
 	}
 }
+
+func TestProjectUpdate_RenameWithLeadAgentAndCheckinUnchanged_DoesNotSendThem(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	server.AnswerJSON("PUT /api/projects/p1", http.StatusOK, client.Project{ID: "p1", Title: "new"})
+	c := newClient(t, server.URL)
+	prior := projectModel{
+		ID:                     types.StringValue("p1"),
+		Title:                  types.StringValue("old"),
+		Visibility:             types.StringValue("workspace"),
+		MemberIDs:              types.SetValueMust(types.StringType, nil),
+		WorkflowStatusMapping:  types.MapNull(types.StringType),
+		LeadAgentID:            types.StringValue("a1"),
+		CheckinEnabled:         types.BoolValue(true),
+		CheckinIntervalSeconds: types.Int64Value(3600),
+	}
+	planned := prior
+	planned.Title = types.StringValue("new")
+	config := planned
+	config.ID = types.StringNull()
+	config.Visibility = types.StringNull()
+	config.MemberIDs = types.SetNull(types.StringType)
+
+	//* When
+	runUpdate(t, &projectResource{client: c}, &prior, &planned, &config)
+
+	//* Then
+	// Sent unchanged, they would fail the rename for a token whose user does
+	// not own the project's chat.
+	expectWrite(t, server, http.MethodPut, "/api/projects/p1", "title", "visibility")
+}

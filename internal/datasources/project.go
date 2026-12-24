@@ -32,6 +32,10 @@ type projectModel struct {
 	LeadType    types.String `tfsdk:"lead_type"`
 	LeadID      types.String `tfsdk:"lead_id"`
 	Visibility  types.String `tfsdk:"visibility"`
+
+	LeadAgentID            types.String `tfsdk:"lead_agent_id"`
+	CheckinEnabled         types.Bool   `tfsdk:"checkin_enabled"`
+	CheckinIntervalSeconds types.Int64  `tfsdk:"checkin_interval_seconds"`
 }
 
 func (d *projectDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -39,6 +43,7 @@ func (d *projectDataSource) Metadata(_ context.Context, req datasource.MetadataR
 }
 
 func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	since := "Multica " + client.ProjectLeadAgentSince.Original()
 	resp.Schema = schema.Schema{
 		Description: "Looks up one active (not archived) project the token can see by title. Fails when no project or several projects match.",
 		Attributes: map[string]schema.Attribute{
@@ -49,6 +54,10 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"lead_type":   schema.StringAttribute{Description: "What `lead_id` names: `member` or `agent`. Null when the project has no lead.", Computed: true},
 			"lead_id":     schema.StringAttribute{Description: "UUID of the member or agent leading the project. Null when it has no lead.", Computed: true},
 			"visibility":  schema.StringAttribute{Description: "Who can see the project: `workspace` (every member) or `private` (its project members).", Computed: true},
+
+			"lead_agent_id":            schema.StringAttribute{Description: "UUID of the Lead Agent, the agent that runs the project's chat. Null when it has none, or the server is older than " + since + ".", Computed: true},
+			"checkin_enabled":          schema.BoolAttribute{Description: "Whether the Lead Agent checks on the project on a schedule. Null when the server is older than " + since + ".", Computed: true},
+			"checkin_interval_seconds": schema.Int64Attribute{Description: "How often the Lead Agent checks on the project, in seconds. Null when the server is older than " + since + ".", Computed: true},
 		},
 	}
 }
@@ -88,5 +97,9 @@ func newProjectModel(item client.Project) projectModel {
 		LeadType:    stringPointerOrNull(item.LeadType),
 		LeadID:      stringPointerOrNull(item.LeadID),
 		Visibility:  stringOrNull(item.Visibility),
+
+		LeadAgentID:            stringPointerOrNull(item.LeadAgentID),
+		CheckinEnabled:         types.BoolPointerValue(item.CheckinEnabled),
+		CheckinIntervalSeconds: types.Int64PointerValue(item.CheckinIntervalSeconds),
 	}
 }

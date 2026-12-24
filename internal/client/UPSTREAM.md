@@ -49,6 +49,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `AutopilotsService.Update` (autopilots.go) | handler | [`UpdateAutopilot`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/autopilot.go#L1186) |
 | `CreateAutopilotRequest` (autopilots.go) | type | [`CreateAutopilotRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/autopilot.go#L434) |
 | `UpdateAutopilotRequest` (autopilots.go) | type | [`UpdateAutopilotRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/autopilot.go#L449) |
+| `UpdateAutopilotRequest.target_chat_session_id` | field since v0.17.1 | |
 | `CreateDocFolderRequest` (doc_folders.go) | type | [`CreateDocFolderRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L943) |
 | `DocFolder` (doc_folders.go) | type | [`DocFolderResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L57) |
 | `DocFoldersService.Create` (doc_folders.go) | handler | [`CreateDocFolder`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/doc.go#L957) |
@@ -142,7 +143,13 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `ProjectsService.UpdateResource` (project_resources.go) | handler | [`UpdateProjectResource`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project_resource.go#L669) |
 | `UpdateProjectResourceRequest` (project_resources.go) | type | [`UpdateProjectResourceRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project_resource.go#L65) |
 | `CreateProjectRequest` (projects.go) | type | [`CreateProjectRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project.go#L279) |
+| `CreateProjectRequest.lead_agent_id` | field since v0.17.1 | |
+| `CreateProjectRequest.checkin_enabled` | field since v0.17.1 | |
+| `CreateProjectRequest.checkin_interval_seconds` | field since v0.17.1 | |
 | `Project` (projects.go) | type | [`ProjectResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project.go#L29) |
+| `Project.lead_agent_id` | field since v0.17.1 | |
+| `Project.checkin_enabled` | field since v0.17.1 | |
+| `Project.checkin_interval_seconds` | field since v0.17.1 | |
 | `ProjectsService.Create` (projects.go) | handler | [`CreateProject`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project.go#L500) |
 | `ProjectsService.Delete` (projects.go) | handler | [`DeleteProject`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project.go#L1343) |
 | `ProjectsService.Get` (projects.go) | handler | [`GetProject`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project.go#L428) |
@@ -154,6 +161,9 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `ProjectsService.Update` (projects.go) | handler | [`UpdateProject`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project.go#L873) |
 | `SetProjectWorkflowRequest` (projects.go) | type | [`SetProjectWorkflowRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/issue_workflow.go#L984) |
 | `UpdateProjectRequest` (projects.go) | type | [`UpdateProjectRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project.go#L321) |
+| `UpdateProjectRequest.lead_agent_id` | field since v0.17.1 | |
+| `UpdateProjectRequest.checkin_enabled` | field since v0.17.1 | |
+| `UpdateProjectRequest.checkin_interval_seconds` | field since v0.17.1 | |
 | `projectMemberJSON` (projects.go) | type | [`ProjectMemberResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/project_member.go#L32) |
 | `CreatePropertyRequest` (properties.go) | type | [`CreatePropertyRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/property.go#L149) |
 | `PropertiesService.Archive` (properties.go) | handler | [`UpdateProperty`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/property.go#L613) |
@@ -224,6 +234,7 @@ Generated from the `//upstream:` directives in the source, and checked in CI aga
 | `memberRoleUpdate` (workspace_members.go) | type | [`UpdateMemberRequest`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/workspace.go#L827) |
 | `Member` (workspaces.go) | type | [`MemberWithUserResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/workspace.go#L692) |
 | `Workspace` (workspaces.go) | type | [`WorkspaceResponse`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/workspace.go#L105) |
+| `Workspace.feature_flags` | field since v0.17.1 | |
 | `WorkspaceRepo` (workspaces.go) | type | [`workspaceRepoRef`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/workspace.go#L483) |
 | `WorkspaceSettings.AgentGitIdentityMode` (workspaces.go) | func | [`workspaceAgentGitIdentityMode`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/github_user_identity.go#L231) |
 | `WorkspaceSettings.PRMergeStatus` (workspaces.go) | func | [`prMergeStatusFromSettings`](https://github.com/multica-ai/multica/blob/v0.17.3/server/internal/handler/pr_auto_complete.go#L104) |
