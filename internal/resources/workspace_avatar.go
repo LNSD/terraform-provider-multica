@@ -192,14 +192,24 @@ func (r *workspaceAvatarResource) Delete(ctx context.Context, req resource.Delet
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.setAvatarURL(ctx, "")...)
+	err := r.client.Workspaces.SetAvatarURL(ctx, "")
+	// A workspace already gone took its avatar with it.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to clear workspace avatar",
+			fmt.Sprintf("Clearing the avatar of workspace %q failed: %s. Only workspace owners and admins may change it.", r.client.WorkspaceID(), err),
+		)
+	}
 }
 
 func (r *workspaceAvatarResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }
 
-// setAvatarURL sets the workspace's picture. An empty avatarURL clears it.
+// setAvatarURL sets the workspace's picture.
 func (r *workspaceAvatarResource) setAvatarURL(ctx context.Context, avatarURL string) diag.Diagnostics {
 	var diags diag.Diagnostics
 	if err := r.client.Workspaces.SetAvatarURL(ctx, avatarURL); err != nil {

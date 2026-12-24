@@ -287,7 +287,17 @@ func (r *reposResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.setRepos(ctx, nil)...)
+	err := r.client.Workspaces.SetRepos(ctx, nil)
+	// A workspace already gone took its repositories with it.
+	if client.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to remove repositories",
+			fmt.Sprintf("Removing the repositories of workspace %q failed: %s. Only workspace owners and admins may change them.", r.client.WorkspaceID(), err),
+		)
+	}
 }
 
 func (r *reposResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

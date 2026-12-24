@@ -270,7 +270,18 @@ func (r *workspaceSettingsResource) Update(ctx context.Context, req resource.Upd
 
 // Delete only forgets the resource: a workspace always has a name and a
 // prefix, and there is nothing to restore the other attributes to.
-func (r *workspaceSettingsResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+func (r *workspaceSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state workspaceSettingsModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.AddWarning(
+		"Workspace settings left unchanged in Multica",
+		fmt.Sprintf("The settings of workspace %q are no longer managed by Terraform but keep their current values in Multica, because the workspace itself stays and its previous settings are not known. Change them in Multica if those values are no longer wanted.",
+			state.ID.ValueString()),
+	)
 }
 
 func (r *workspaceSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
