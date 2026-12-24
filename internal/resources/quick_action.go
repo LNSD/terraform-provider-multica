@@ -211,6 +211,9 @@ func (r *quickActionResource) Create(ctx context.Context, req resource.CreateReq
 	applyQuickAction(&plan, action)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, idIdentity{ID: plan.ID})...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if configuredStatus.IsNull() || configuredStatus.ValueString() == string(action.Status) {
 		return
 	}

@@ -64,7 +64,7 @@ func runUpdate(t *testing.T, r resource.Resource, prior, planned, config any) re
 
 // runCreate runs Create for planned and returns the state it saved, null
 // when it saved none.
-func runCreate(t *testing.T, r resource.Resource, planned, config any) resource.CreateResponse {
+func runCreate(t *testing.T, r resource.ResourceWithIdentity, planned, config any) resource.CreateResponse {
 	t.Helper()
 	ctx := t.Context()
 	var schemaResp resource.SchemaResponse
@@ -79,7 +79,9 @@ func runCreate(t *testing.T, r resource.Resource, planned, config any) resource.
 	if diags.HasError() {
 		t.Fatalf("building the request: %v", diags)
 	}
-	identitySchema := idIdentitySchema()
+	var identityResp resource.IdentitySchemaResponse
+	r.IdentitySchema(ctx, resource.IdentitySchemaRequest{}, &identityResp)
+	identitySchema := identityResp.IdentitySchema
 	resp := resource.CreateResponse{
 		State:    tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)},
 		Identity: &tfsdk.ResourceIdentity{Schema: identitySchema, Raw: tftypes.NewValue(identitySchema.Type().TerraformType(ctx), nil)},

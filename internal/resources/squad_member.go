@@ -199,6 +199,16 @@ func (r *squadMemberResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
+	// The member is in the squad from here on: state records it before the
+	// read that can still fail, so a failure leaves a tainted resource.
+	// The role is the one sent, until that read replaces it.
+	plan.Role = types.StringValue(member.Role)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, squadMemberIdentityOf(plan))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	written, diags := r.readBack(ctx, plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
