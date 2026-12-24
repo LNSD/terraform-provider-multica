@@ -51,7 +51,7 @@ type attachLabel struct {
 //upstream:handler ListLabelsForSkill
 func (s *LabelsService) ListAttached(ctx context.Context, owner LabelOwner) ([]LabelID, error) {
 	if owner.path == "" {
-		return nil, errZeroLabelOwner
+		return nil, fmt.Errorf("list labels: %w", errZeroLabelOwner)
 	}
 	var response struct {
 		Labels []Label `json:"labels"`
@@ -77,7 +77,7 @@ func (s *LabelsService) ListAttached(ctx context.Context, owner LabelOwner) ([]L
 //upstream:handler AttachLabelToSkill
 func (s *LabelsService) Attach(ctx context.Context, owner LabelOwner, id LabelID) error {
 	if owner.path == "" {
-		return errZeroLabelOwner
+		return fmt.Errorf("attach label %q: %w", id, errZeroLabelOwner)
 	}
 	if err := s.client.do(ctx, http.MethodPost, owner.path+"/labels", attachLabel{LabelID: id}, nil); err != nil {
 		return fmt.Errorf("attach label %q to %s: %w", id, owner.description, err)
@@ -95,7 +95,7 @@ func (s *LabelsService) Attach(ctx context.Context, owner LabelOwner, id LabelID
 //upstream:handler DetachLabelFromSkill
 func (s *LabelsService) Detach(ctx context.Context, owner LabelOwner, id LabelID) error {
 	if owner.path == "" {
-		return errZeroLabelOwner
+		return fmt.Errorf("detach label %q: %w", id, errZeroLabelOwner)
 	}
 	if err := s.client.do(ctx, http.MethodDelete, owner.path+"/labels/"+url.PathEscape(string(id)), nil, nil); err != nil {
 		return fmt.Errorf("detach label %q from %s: %w", id, owner.description, err)

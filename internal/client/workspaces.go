@@ -80,8 +80,8 @@ type Member struct {
 	// Email is the user's email address.
 	Email string `json:"email"`
 	// ProjectIDs are a guest's projects that the token's user can see
-	// itself. Empty for other roles, and never sent by ListMembers, which
-	// leaves guests out.
+	// itself. Empty for other roles, and never sent by
+	// ListWithoutGuests, which leaves guests out.
 	ProjectIDs []ProjectID `json:"project_ids"`
 }
 
@@ -121,7 +121,7 @@ type WorkspaceUpdate struct {
 	IssuePrefix *string `json:"issue_prefix,omitempty"`
 	// Settings replaces the whole settings document; the server does not
 	// merge it. Start from the document read from the server (see
-	// WorkspaceSettings.With) so keys set elsewhere survive, and hold
+	// WorkspaceSettings.WithFlag) so keys set elsewhere survive, and hold
 	// LockSettings from that read to this write. Only nil is omitted; an
 	// empty document is sent.
 	Settings WorkspaceSettings `json:"settings,omitzero"`
@@ -301,7 +301,7 @@ func (s *WorkspacesService) SetRepos(ctx context.Context, repos []WorkspaceRepo)
 	}
 	path := workspacePath(id)
 	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceRepos{Repos: repos}, nil); err != nil {
-		return fmt.Errorf("update repositories of workspace %q: %w", id, err)
+		return fmt.Errorf("set repositories of workspace %q: %w", id, err)
 	}
 	return nil
 }
@@ -318,7 +318,7 @@ func (s *WorkspacesService) SetAvatarURL(ctx context.Context, avatarURL string) 
 	id := s.client.workspaceID
 	path := workspacePath(id)
 	if err := s.client.do(ctx, http.MethodPut, path, updateWorkspaceAvatar{AvatarURL: avatarURL}, nil); err != nil {
-		return fmt.Errorf("update avatar of workspace %q: %w", id, err)
+		return fmt.Errorf("set avatar of workspace %q: %w", id, err)
 	}
 	return nil
 }

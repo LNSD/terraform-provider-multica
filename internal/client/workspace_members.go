@@ -191,7 +191,12 @@ func (s *WorkspaceMembersService) UpdateRole(ctx context.Context, id MembershipI
 func (s *WorkspaceMembersService) SetProjects(ctx context.Context, id MembershipID, projectIDs []ProjectID) (*Member, error) {
 	var member Member
 	path := s.memberPath(id) + "/projects"
-	if err := s.client.do(ctx, http.MethodPut, path, memberProjects{ProjectIDs: projectIDs}, &member); err != nil {
+	body := memberProjects{ProjectIDs: projectIDs}
+	if body.ProjectIDs == nil {
+		// A null project_ids would not be a list; send [] for no projects.
+		body.ProjectIDs = []ProjectID{}
+	}
+	if err := s.client.do(ctx, http.MethodPut, path, body, &member); err != nil {
 		return nil, fmt.Errorf("set projects of member %q: %w", id, err)
 	}
 	return &member, nil

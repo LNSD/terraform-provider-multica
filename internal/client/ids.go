@@ -1,5 +1,7 @@
 package client
 
+import "strings"
+
 // Typed IDs. Every Multica object is identified by a UUID string, and giving
 // each kind its own type makes passing, say, a runtime ID where an agent ID
 // is expected a compile error instead of a 404 at run time.
@@ -85,3 +87,9 @@ type AutopilotTriggerID string
 
 // IssueWorkflowID identifies an issue workflow.
 type IssueWorkflowID string
+
+// sameID reports whether a and b name the same object. The server accepts an
+// upper-case UUID and returns lower case, so IDs match ignoring case.
+func sameID[ID ~string](a, b ID) bool {
+	return strings.EqualFold(string(a), string(b))
+}

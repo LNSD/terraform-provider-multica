@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 // QuickActionAssigneeType is the kind of object a quick action is
@@ -130,18 +129,20 @@ func (s *QuickActionsService) List(ctx context.Context) ([]QuickAction, error) {
 // Get returns the action with the given ID, archived or not. An action the token's user cannot see,
 // deleted or another user's private action, is a 404 (IsNotFound) built by the client. The server
 // has no endpoint that reads one action, so it lists them.
+//
+// GET /api/quick-actions?include_archived=true
+//
+//upstream:handler ListQuickActions
 func (s *QuickActionsService) Get(ctx context.Context, id QuickActionID) (*QuickAction, error) {
 	actions, err := s.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get quick action %q: %w", id, err)
 	}
-	for i := range actions {
-		// The server returns a UUID in lower case, whatever case it was sent in.
-		if strings.EqualFold(string(actions[i].ID), string(id)) {
-			return &actions[i], nil
-		}
+	action := findInList(actions, func(action QuickAction) bool { return sameID(action.ID, id) })
+	if action == nil {
+		return nil, fmt.Errorf("get quick action %q: %w", id, notFoundInList(quickActionsPath, "quick action not found"))
 	}
-	return nil, fmt.Errorf("get quick action %q: %w", id, notFoundInList(quickActionsPath, "quick action not found"))
+	return action, nil
 }
 
 // Create creates an active action owned by the token's user and returns it.

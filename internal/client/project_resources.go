@@ -93,7 +93,7 @@ func (s *ProjectsService) ListResources(ctx context.Context, projectID ProjectID
 func (s *ProjectsService) CreateResource(ctx context.Context, projectID ProjectID, request CreateProjectResourceRequest) (*ProjectResource, error) {
 	var resource ProjectResource
 	if err := s.client.do(ctx, http.MethodPost, projectResourcesPath(projectID), request, &resource); err != nil {
-		return nil, fmt.Errorf("attach %s resource to project %q: %w", request.ResourceType, projectID, err)
+		return nil, fmt.Errorf("create %s resource of project %q: %w", request.ResourceType, projectID, err)
 	}
 	return &resource, nil
 }

@@ -194,7 +194,7 @@ func (s *IssueWorkflowsService) PlanUpdate(ctx context.Context, id IssueWorkflow
 		Plan StatusMappingPlan `json:"plan"`
 	}
 	if err := s.client.do(ctx, http.MethodPatch, issueWorkflowPath(id), body, &response); err != nil {
-		return nil, fmt.Errorf("check update of issue workflow %q: %w", id, err)
+		return nil, fmt.Errorf("plan update of issue workflow %q: %w", id, err)
 	}
 	return &response.Plan, nil
 }

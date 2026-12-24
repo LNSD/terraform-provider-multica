@@ -140,7 +140,7 @@ func (s *AutopilotsService) ListTriggers(ctx context.Context, autopilotID Autopi
 func (s *AutopilotsService) CreateTrigger(ctx context.Context, autopilotID AutopilotID, request CreateAutopilotTriggerRequest) (*AutopilotTrigger, error) {
 	var trigger AutopilotTrigger
 	if err := s.client.do(ctx, http.MethodPost, autopilotTriggersPath(autopilotID), request, &trigger); err != nil {
-		return nil, fmt.Errorf("add %s trigger to autopilot %q: %w", request.Kind, autopilotID, err)
+		return nil, fmt.Errorf("create %s trigger of autopilot %q: %w", request.Kind, autopilotID, err)
 	}
 	return &trigger, nil
 }

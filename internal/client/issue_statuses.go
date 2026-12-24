@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 )
 
@@ -153,21 +152,20 @@ func (s *IssueStatusesService) List(ctx context.Context) ([]IssueStatus, error) 
 // archived counts as gone: both answer a 404 (IsNotFound) built by the
 // client. The server has no endpoint that reads one status, so it lists the
 // catalog.
+//
+// GET /api/issue-statuses?include_archived=true
+//
+//upstream:handler ListIssueStatuses
 func (s *IssueStatusesService) GetActive(ctx context.Context, id IssueStatusID) (*IssueStatus, error) {
 	statuses, err := s.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("get issue status %q: %w", id, err)
+		return nil, fmt.Errorf("get active issue status %q: %w", id, err)
 	}
-	for i := range statuses {
-		// The server returns a UUID in lower case, whatever case it was sent in.
-		if strings.EqualFold(string(statuses[i].ID), string(id)) {
-			if statuses[i].ArchivedAt != nil {
-				break
-			}
-			return &statuses[i], nil
-		}
+	status := findInList(statuses, func(status IssueStatus) bool { return sameID(status.ID, id) && status.ArchivedAt == nil })
+	if status == nil {
+		return nil, fmt.Errorf("get active issue status %q: %w", id, notFoundInList(issueStatusesPath, "active issue status not found"))
 	}
-	return nil, fmt.Errorf("get issue status %q: %w", id, notFoundInList(issueStatusesPath, "issue status not found"))
+	return status, nil
 }
 
 // Create adds a custom status and returns it. A name an active status already

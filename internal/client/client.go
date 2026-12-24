@@ -282,3 +282,15 @@ func (c *Client) sendOnce(ctx context.Context, raw rawRequest, out any) (http.He
 	}
 	return response.Header, nil
 }
+
+// findInList returns the first item that matches, or nil when none does. A
+// getter for an object the server has no endpoint for lists, picks the object
+// with this, and answers notFoundInList for nil.
+func findInList[T any](items []T, matches func(T) bool) *T {
+	for i := range items {
+		if matches(items[i]) {
+			return &items[i]
+		}
+	}
+	return nil
+}

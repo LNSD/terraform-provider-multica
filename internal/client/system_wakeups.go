@@ -69,15 +69,20 @@ func (s *SystemWakeupsService) List(ctx context.Context) ([]SystemWakeup, error)
 
 // Get returns the workspace default of rule. A rule Multica does not have is a 404 (IsNotFound)
 // built by the client. There is no endpoint for one rule, so it lists them.
+//
+// GET /api/system-wakeups
+//
+//upstream:handler ListWorkspaceSystemWakeups
 func (s *SystemWakeupsService) Get(ctx context.Context, rule string) (*SystemWakeup, error) {
 	rules, err := s.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("get system wakeup rule %q: %w", rule, err)
+		return nil, fmt.Errorf("get system wakeup %q: %w", rule, err)
 	}
-	if found := findSystemWakeup(rules, rule); found != nil {
-		return found, nil
+	wakeup := findInList(rules, func(wakeup SystemWakeup) bool { return wakeup.Rule == rule })
+	if wakeup == nil {
+		return nil, fmt.Errorf("get system wakeup %q: %w", rule, notFoundInList(systemWakeupsPath, "system wakeup not found"))
 	}
-	return nil, fmt.Errorf("get system wakeup rule %q: %w", rule, notFoundInList(systemWakeupsPath, "system wakeup rule not found"))
+	return wakeup, nil
 }
 
 // Update changes the non-nil fields of rule's workspace default and returns
@@ -97,18 +102,9 @@ func (s *SystemWakeupsService) Update(ctx context.Context, rule string, update S
 	if err := s.client.do(ctx, http.MethodPut, "/api/system-wakeups/"+url.PathEscape(rule), update, &rules); err != nil {
 		return nil, fmt.Errorf("update system wakeup %q: %w", rule, err)
 	}
-	if found := findSystemWakeup(rules, rule); found != nil {
-		return found, nil
+	wakeup := findInList(rules, func(wakeup SystemWakeup) bool { return wakeup.Rule == rule })
+	if wakeup == nil {
+		return nil, fmt.Errorf("update system wakeup %q: the response does not list the rule", rule)
 	}
-	return nil, fmt.Errorf("update system wakeup %q: the response does not list the rule", rule)
-}
-
-// findSystemWakeup returns the entry of rules for rule, or nil.
-func findSystemWakeup(rules []SystemWakeup, rule string) *SystemWakeup {
-	for i := range rules {
-		if rules[i].Rule == rule {
-			return &rules[i]
-		}
-	}
-	return nil
+	return wakeup, nil
 }

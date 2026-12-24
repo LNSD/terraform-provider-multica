@@ -89,7 +89,7 @@
 //     shape, and marked //upstream:handler.
 //  2. A field on Client (Projects *ProjectsService) and one line in [New] to
 //     set it.
-//  3. Unit tests against httptest.
+//  3. Unit tests against the fake server of internal/multicatest.
 //  4. Regenerate UPSTREAM.md (see upstream_contract_test.go). The contract
 //     test picks up the new directives by itself; nothing else to register.
 package client
