@@ -106,3 +106,46 @@ func getProjectResource(ctx context.Context, c *client.Client, id string) error 
 	}
 	return &client.APIError{StatusCode: 404}
 }
+
+func TestAccProjectResource_Query_FindsProjectResource(t *testing.T) {
+	//* Given
+	config := fmt.Sprintf(`
+resource "multica_project" "test" {
+  title = %q
+}
+
+resource "multica_project_resource" "test" {
+  project_id    = multica_project.test.id
+  resource_type = "github_repo"
+  resource_ref  = jsonencode({ url = "https://github.com/LNSD/terraform-provider-multica" })
+}
+`, testName("project-resource-query"))
+	var projectID, id string
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
+	steps := []resource.TestStep{
+		{
+			Config: config,
+			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
+				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("project_id"), captureString{into: &projectID}),
+				statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryStep("multica_project_resource", listed),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	listed.Check(t, expectFinds("multica_project_resource", map[string]knownvalue.Check{
+		"project_id": expectCaptured{from: &projectID},
+		"id":         expectCaptured{from: &id},
+	})...)
+	assertDestroyed(t, created, "multica_project_resource", getProjectResource)
+}

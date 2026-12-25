@@ -64,7 +64,6 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 	roleChanged := multicatest.NewState("role changed")
 	membersAfterJoin := multicatest.NewSnapshot[int]("role changed")
 	roleUnset := multicatest.NewState("role unset")
-	listed := multicatest.NewQuery("listed")
 	membersAfterRemoval := multicatest.NewSnapshot[int]("membership removed")
 	steps := []resource.TestStep{
 		{
@@ -95,7 +94,6 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 			ImportStateVerifyIdentifierAttribute: "member_id",
 		},
 		{ResourceName: "multica_squad_member.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
-		queryStep("multica_squad_member", listed),
 		{
 			// Destroying the membership removes only agent two: the leader
 			// and agent three stay.
@@ -106,7 +104,6 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		TerraformVersionChecks:   queryVersionChecks,
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps:                    steps,
 	})
@@ -116,11 +113,6 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 	roleChanged.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("critic")))
 	assertSquadMemberCount(t, membersAfterJoin, 3)
 	roleUnset.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("written in the UI")))
-	listed.Check(t, expectFinds("multica_squad_member", map[string]knownvalue.Check{
-		"squad_id":    expectCaptured{from: &squadID},
-		"member_type": knownvalue.StringExact("agent"),
-		"member_id":   expectCaptured{from: &memberID},
-	})...)
 	assertSquadMemberCount(t, membersAfterRemoval, 2)
 	// No destroy assertion: the API archives a squad and an agent and never deletes them.
 }
@@ -145,6 +137,39 @@ func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 	//* Then
 	failed.Match(t, regexp.MustCompile(`Squad leader declared as a member`))
 	// No destroy assertion: the API archives a squad and an agent and never deletes them.
+}
+
+func TestAccSquadMember_Query_FindsMember(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("squad-member-query")
+	var squadID, memberID string
+	listed := multicatest.NewQuery("listed")
+	steps := []resource.TestStep{
+		{
+			Config: squadMemberConfig(runtimeID, name, "two", `"reviewer"`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("squad_id"), captureString{into: &squadID}),
+				statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("member_id"), captureString{into: &memberID}),
+			},
+		},
+		queryStep("multica_squad_member", listed),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// No destroy assertion: the API archives a squad and an agent and never deletes them.
+	listed.Check(t, expectFinds("multica_squad_member", map[string]knownvalue.Check{
+		"squad_id":    expectCaptured{from: &squadID},
+		"member_type": knownvalue.StringExact("agent"),
+		"member_id":   expectCaptured{from: &memberID},
+	})...)
 }
 
 // addSquadMemberOutsideTerraform adds the agent called agentName to the
