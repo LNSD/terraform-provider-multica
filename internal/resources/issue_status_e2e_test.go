@@ -1,6 +1,7 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -110,25 +111,11 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
 	name := testName("status-archived")
-	var firstID string
-	created := multicatest.NewState("created")
-	recreating := multicatest.NewPlan("recreating")
-	recreated := multicatest.NewState("recreated")
-	steps := []resource.TestStep{
-		{
-			Config: issueStatusConfig(name, ""),
-			ConfigStateChecks: []statecheck.StateCheck{
-				created.Record(),
-				statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("id"), captureString{&firstID}),
-			},
-		},
-		{
-			PreConfig:         func() { archiveIssueStatus(t, firstID) },
-			Config:            issueStatusConfig(name, ""),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{recreating.Record()}},
-			ConfigStateChecks: []statecheck.StateCheck{recreated.Record()},
-		},
-	}
+	vanished := newRecreation("multica_issue_status.test")
+	steps := vanished.steps(t, issueStatusConfig(name, ""),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.IssueStatuses.Archive(ctx, client.IssueStatusID(attribute("id")))
+		})
 
 	//* When
 	resource.Test(t, resource.TestCase{
@@ -137,11 +124,8 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	})
 
 	//* Then
+	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives an issue status and never deletes it.
-	idDiffers := statecheck.CompareValue(compare.ValuesDiffer())
-	created.Check(t, idDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("id")))
-	recreating.Check(t, plancheck.ExpectResourceAction("multica_issue_status.test", plancheck.ResourceActionCreate))
-	recreated.Check(t, idDiffers.AddStateValue("multica_issue_status.test", tfjsonpath.New("id")))
 }
 
 func TestAccIssueStatus_ImportBuiltIn_Refuses(t *testing.T) {
@@ -182,14 +166,6 @@ func issueStatusesClient(t *testing.T) *client.IssueStatusesService {
 	t.Helper()
 	multicaClient := requireAcceptanceClient(t)
 	return multicaClient.IssueStatuses
-}
-
-// archiveIssueStatus archives a status as a user would in the UI.
-func archiveIssueStatus(t *testing.T, id string) {
-	t.Helper()
-	if err := issueStatusesClient(t).Archive(t.Context(), client.IssueStatusID(id)); err != nil {
-		t.Fatalf("IssueStatuses.Archive() error = %v", err)
-	}
 }
 
 // builtInIssueStatusID returns the ID of the built-in status with the given key.

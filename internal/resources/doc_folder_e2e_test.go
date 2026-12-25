@@ -75,6 +75,29 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 	assertLeftInPlace(t, unparented, "multica_doc_folder", getDocFolder)
 }
 
+func TestAccDocFolder_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	useOwnWorkspace(t, "folder-deleted")
+	prefix := testName("folder-deleted")
+	vanished := newRecreation("multica_doc_folder.test")
+	steps := vanished.steps(t, docFolderConfig(prefix, prefix, "a"),
+		func(ctx context.Context, _ *client.Client, attribute func(string) string) error {
+			deleteInOwnWorkspace(ctx, t, "/api/doc-folders/"+attribute("id"))
+			return nil
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	// Destroy leaves the folders in Multica: a token cannot delete them.
+	assertLeftInPlace(t, vanished.recreated, "multica_doc_folder", getDocFolder)
+}
+
 // getDocFolder is the lookup assertLeftInPlace runs for multica_doc_folder.
 func getDocFolder(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.DocFolders.Get(ctx, client.DocFolderID(id))

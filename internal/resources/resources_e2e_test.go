@@ -1,14 +1,18 @@
 package resources_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/querycheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -139,6 +143,155 @@ func assertLeftInPlace(t *testing.T, final *multicatest.State, resourceType stri
 	for _, id := range final.IDs(t, resourceType) {
 		if err := get(t.Context(), multicaClient, id); err != nil {
 			t.Errorf("%s %s after destroy: %v, want it left in place", resourceType, id, err)
+		}
+	}
+}
+
+// recreation records the two steps every resource is tested with for an
+// object that vanishes: apply a configuration, then remove the resource's
+// object outside Terraform and apply again. Read must drop the object from
+// state, so the second plan creates it.
+//
+// Three resources have no such test, because their object is part of the
+// workspace and lasts as long as it does:
+//   - multica_repos: the workspace's repository list, which can be empty but
+//     not absent.
+//   - multica_system_wakeup: the workspace's default for a rule Multica
+//     defines, which can be changed but not deleted.
+//   - multica_workspace_settings: the workspace's own settings.
+type recreation struct {
+	address    string
+	created    *multicatest.State
+	recreating *multicatest.Plan
+	recreated  *multicatest.State
+}
+
+// newRecreation returns a recreation of the resource at address.
+func newRecreation(address string) *recreation {
+	return &recreation{
+		address:    address,
+		created:    multicatest.NewState("created"),
+		recreating: multicatest.NewPlan("recreating"),
+		recreated:  multicatest.NewState("recreated"),
+	}
+}
+
+// steps applies config, calls remove, and applies config again. remove
+// deletes, archives or detaches the object as a user would in Multica;
+// attribute reads the resource's string attributes from the first step.
+// A test may change the returned second step, for example to record more or
+// to use another name.
+func (r *recreation) steps(t *testing.T, config string, remove func(ctx context.Context, c *client.Client, attribute func(string) string) error) []resource.TestStep {
+	t.Helper()
+	return []resource.TestStep{
+		{Config: config, ConfigStateChecks: []statecheck.StateCheck{r.created.Record()}},
+		{
+			PreConfig: func() {
+				attribute := func(name string) string { return r.created.Attribute(t, r.address, name) }
+				if err := remove(t.Context(), requireAcceptanceClient(t), attribute); err != nil {
+					t.Fatalf("removing %s outside Terraform: %v", r.address, err)
+				}
+			},
+			Config:            config,
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{r.recreating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{r.recreated.Record()},
+		},
+	}
+}
+
+// assertRecreated fails t unless the plan after the removal created the
+// resource.
+func (r *recreation) assertRecreated(t *testing.T) {
+	t.Helper()
+	r.recreating.Check(t, plancheck.ExpectResourceAction(r.address, plancheck.ResourceActionCreate))
+}
+
+// useOwnWorkspace points the test at a new workspace, named for object, with
+// the session token of a new person who owns it, and deletes the workspace
+// after the test. A test needs it to delete what Multica lets only people
+// signed in to the app delete. The acceptance workspace's owner cannot stand
+// in, since they may sign in only once a minute, and an invited person would
+// show up in the member lists other tests read.
+func useOwnWorkspace(t *testing.T, object string) {
+	t.Helper()
+	requireServerEnv(t)
+	if !acceptanceRun() {
+		return
+	}
+	name := testName(object)
+	token := signIn(t.Context(), t, name+"@example.com")
+	var workspace struct {
+		ID string `json:"id"`
+	}
+	sendJSON(t.Context(), t, apiRequest{method: http.MethodPost, path: "/api/workspaces", token: token, body: map[string]string{"name": name, "slug": name}}, &workspace)
+	t.Setenv(envToken, token)
+	t.Setenv(envWorkspace, workspace.ID)
+	t.Cleanup(func() {
+		sendJSON(context.WithoutCancel(t.Context()), t, apiRequest{method: http.MethodDelete, path: "/api/workspaces/" + workspace.ID, token: token}, nil)
+	})
+}
+
+// deleteInOwnWorkspace sends DELETE path as the person of useOwnWorkspace.
+func deleteInOwnWorkspace(ctx context.Context, t *testing.T, path string) {
+	t.Helper()
+	sendJSON(ctx, t, apiRequest{method: http.MethodDelete, path: path, token: os.Getenv(envToken)}, nil)
+}
+
+// testVerificationCode is the fixed sign-in code a server started with
+// APP_ENV=test accepts.
+const testVerificationCode = "888888"
+
+// signIn signs in as email with the fixed code a test server accepts,
+// signing the person up if they are new, and returns the session's token.
+func signIn(ctx context.Context, t *testing.T, email string) string {
+	t.Helper()
+	sendJSON(ctx, t, apiRequest{method: http.MethodPost, path: "/auth/send-code", body: map[string]string{"email": email}}, nil)
+	var session struct {
+		Token string `json:"token"`
+	}
+	sendJSON(ctx, t, apiRequest{method: http.MethodPost, path: "/auth/verify-code", body: map[string]string{"email": email, "code": testVerificationCode}}, &session)
+	return session.Token
+}
+
+// apiRequest is a request the provider's client does not make: one sent as
+// a person, with the token of their session, or to sign one in.
+type apiRequest struct {
+	method string
+	path   string
+	// token is the bearer token, "" for none.
+	token string
+	body  any
+}
+
+// sendJSON sends r to the acceptance server and decodes the response into
+// out when not nil. It fails t on any error.
+func sendJSON(ctx context.Context, t *testing.T, r apiRequest, out any) {
+	t.Helper()
+	encoded, err := json.Marshal(r.body)
+	if err != nil {
+		t.Fatalf("encode %s request: %v", r.path, err)
+	}
+	url := strings.TrimRight(os.Getenv(envServerURL), "/") + r.path
+	request, err := http.NewRequestWithContext(ctx, r.method, url, bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatalf("build %s request: %v", r.path, err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Workspace-ID", os.Getenv(envWorkspace))
+	if r.token != "" {
+		request.Header.Set("Authorization", "Bearer "+r.token)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("%s %s: %v", r.method, r.path, err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		t.Fatalf("%s %s: HTTP %d", r.method, r.path, response.StatusCode)
+	}
+	if out != nil {
+		if err := json.NewDecoder(response.Body).Decode(out); err != nil {
+			t.Fatalf("decode %s response: %v", r.path, err)
 		}
 	}
 }

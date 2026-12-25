@@ -106,30 +106,18 @@ func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T)
 	assertLabelsDetached(t, attachments)
 }
 
-func TestAccLabelAttachment_DetachedOutside_AttachesAgain(t *testing.T) {
+func TestAccAgentLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
-	name := testName("lbl-drift")
+	name := testName("lbl-agent-off")
 	var attachments attachedLabels
-	reattaching := multicatest.NewPlan("reattaching")
 	reattached := multicatest.NewSnapshot[map[string]bool]("reattached")
-	steps := []resource.TestStep{
-		{
-			Config:            labelAttachmentConfig(runtimeID, name),
-			ConfigStateChecks: attachments.capture(),
-		},
-		{
-			PreConfig: func() {
-				multicaClient := requireAcceptanceClient(t)
-				if err := multicaClient.Labels.Detach(t.Context(), client.AgentLabelOwner(client.AgentID(attachments.agentID)), client.LabelID(attachments.agentLabelID)); err != nil {
-					t.Fatal(err)
-				}
-			},
-			Config:            labelAttachmentConfig(runtimeID, name),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reattaching.Record()}},
-			ConfigStateChecks: []statecheck.StateCheck{reattached.Record(readLabelsAttached)},
-		},
-	}
+	vanished := newRecreation("multica_agent_label.test")
+	steps := vanished.steps(t, labelAttachmentConfig(runtimeID, name),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Labels.Detach(ctx, client.AgentLabelOwner(client.AgentID(attribute("agent_id"))), client.LabelID(attribute("label_id")))
+		})
+	steps[1].ConfigStateChecks = append(steps[1].ConfigStateChecks, append(attachments.capture(), reattached.Record(readLabelsAttached))...)
 
 	//* When
 	resource.Test(t, resource.TestCase{
@@ -138,10 +126,34 @@ func TestAccLabelAttachment_DetachedOutside_AttachesAgain(t *testing.T) {
 	})
 
 	//* Then
-	reattaching.Check(t,
-		plancheck.ExpectResourceAction("multica_agent_label.test", plancheck.ResourceActionCreate),
-		plancheck.ExpectResourceAction("multica_skill_label.test", plancheck.ResourceActionNoop),
-	)
+	vanished.assertRecreated(t)
+	vanished.recreating.Check(t, plancheck.ExpectResourceAction("multica_skill_label.test", plancheck.ResourceActionNoop))
+	assertLabelsAttached(t, reattached, true)
+	assertLabelsDetached(t, attachments)
+}
+
+func TestAccSkillLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("lbl-skill-off")
+	var attachments attachedLabels
+	reattached := multicatest.NewSnapshot[map[string]bool]("reattached")
+	vanished := newRecreation("multica_skill_label.test")
+	steps := vanished.steps(t, labelAttachmentConfig(runtimeID, name),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Labels.Detach(ctx, client.SkillLabelOwner(client.SkillID(attribute("skill_id"))), client.LabelID(attribute("label_id")))
+		})
+	steps[1].ConfigStateChecks = append(steps[1].ConfigStateChecks, append(attachments.capture(), reattached.Record(readLabelsAttached))...)
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	vanished.recreating.Check(t, plancheck.ExpectResourceAction("multica_agent_label.test", plancheck.ResourceActionNoop))
 	assertLabelsAttached(t, reattached, true)
 	assertLabelsDetached(t, attachments)
 }

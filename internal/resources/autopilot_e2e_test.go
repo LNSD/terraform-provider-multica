@@ -1,6 +1,7 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
@@ -85,6 +87,27 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("")),
 	)
+	// No destroy assertion: the API archives an autopilot and never deletes it.
+}
+
+func TestAccAutopilot_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	title := testName("autopilot-archived")
+	vanished := newRecreation("multica_autopilot.test")
+	steps := vanished.steps(t, autopilotConfig(runtimeID, title, ""),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Autopilots.Delete(ctx, client.AutopilotID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives an autopilot and never deletes it.
 }
 

@@ -92,6 +92,31 @@ resource "multica_project" "test" {
 	assertDestroyed(t, cleared, "multica_project", getProject)
 }
 
+func TestAccProject_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	config := fmt.Sprintf(`
+resource "multica_project" "test" {
+  title = %q
+}
+`, testName("project-deleted"))
+	vanished := newRecreation("multica_project.test")
+	steps := vanished.steps(t, config,
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Projects.Delete(ctx, client.ProjectID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_project", getProject)
+}
+
 func TestAccProject_RemovedBlock_RefusesDestroy(t *testing.T) {
 	//* Given
 	title := testName("protected")

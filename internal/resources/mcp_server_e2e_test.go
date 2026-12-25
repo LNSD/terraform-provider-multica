@@ -77,6 +77,27 @@ func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testi
 	assertDestroyed(t, reconfigured, "multica_mcp_server", getMCPServer)
 }
 
+func TestAccMCPServer_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := testName("mcp-deleted")
+	vanished := newRecreation("multica_mcp_server.test")
+	steps := vanished.steps(t, mcpServerConfig(name, `{ url = "https://example.com/mcp" }`),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.MCPServers.Delete(ctx, client.MCPServerID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_mcp_server", getMCPServer)
+}
+
 // getMCPServer is the lookup assertDestroyed runs for multica_mcp_server.
 func getMCPServer(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.MCPServers.Get(ctx, client.MCPServerID(id))

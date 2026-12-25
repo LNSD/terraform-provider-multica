@@ -101,22 +101,18 @@ func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) 
 	assertAgentMCPServerUnassigned(t, assignment)
 }
 
-func TestAccAgentMCPServer_ServerDestroyedUnderIt_Reassigns(t *testing.T) {
+func TestAccAgentMCPServer_ServerDeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
 	name := testName("agent-mcp-gone")
 	var assignment assignmentIDs
-	reassigning := multicatest.NewPlan("reassigning")
-	steps := []resource.TestStep{
-		{Config: agentMCPServerConfig(runtimeID, name, "false")},
-		{
-			// Deleting the server outside Terraform takes the assignment with it.
-			PreConfig:         func() { deleteMCPServerNamed(t, name) },
-			Config:            agentMCPServerConfig(runtimeID, name, "false"),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reassigning.Record()}},
-			ConfigStateChecks: assignment.capture(),
-		},
-	}
+	vanished := newRecreation("multica_agent_mcp_server.test")
+	steps := vanished.steps(t, agentMCPServerConfig(runtimeID, name, "false"),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			// Deleting the server takes the assignment with it.
+			return c.MCPServers.Delete(ctx, client.MCPServerID(attribute("server_id")))
+		})
+	steps[1].ConfigStateChecks = append(steps[1].ConfigStateChecks, assignment.capture()...)
 
 	//* When
 	resource.Test(t, resource.TestCase{
@@ -125,10 +121,8 @@ func TestAccAgentMCPServer_ServerDestroyedUnderIt_Reassigns(t *testing.T) {
 	})
 
 	//* Then
-	reassigning.Check(t,
-		plancheck.ExpectResourceAction("multica_mcp_server.test", plancheck.ResourceActionCreate),
-		plancheck.ExpectResourceAction("multica_agent_mcp_server.test", plancheck.ResourceActionCreate),
-	)
+	vanished.assertRecreated(t)
+	vanished.recreating.Check(t, plancheck.ExpectResourceAction("multica_mcp_server.test", plancheck.ResourceActionCreate))
 	assertAgentMCPServerUnassigned(t, assignment)
 }
 
@@ -284,25 +278,6 @@ func assertAssignedDisabled(t *testing.T, recorded *multicatest.Snapshot[serverA
 	case a.enabled:
 		t.Errorf("%s: assignment %s/%s is enabled, want it left disabled", recorded.Step(), a.agentID, a.serverID)
 	}
-}
-
-// deleteMCPServerNamed deletes the library server called name.
-func deleteMCPServerNamed(t *testing.T, name string) {
-	t.Helper()
-	multicaClient := requireAcceptanceClient(t)
-	servers, err := multicaClient.MCPServers.List(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, server := range servers {
-		if server.Name == name {
-			if err := multicaClient.MCPServers.Delete(t.Context(), server.ID); err != nil {
-				t.Fatal(err)
-			}
-			return
-		}
-	}
-	t.Fatalf("no MCP server named %q", name)
 }
 
 func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {

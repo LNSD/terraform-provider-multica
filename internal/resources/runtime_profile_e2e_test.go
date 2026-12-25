@@ -168,28 +168,11 @@ resource "multica_runtime_profile" "test" {
   daemon_id    = data.multica_runtime.machine.daemon_id
 }
 `, testName("profile-deleted"))
-	var firstID string
-	recreating := multicatest.NewPlan("recreating")
-	recreated := multicatest.NewState("recreated")
-	steps := []resource.TestStep{
-		{
-			Config: config,
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("id"), captureString{&firstID}),
-			},
-		},
-		{
-			PreConfig: func() {
-				err := runtimeProfilesClient(t).Delete(t.Context(), client.RuntimeProfileID(firstID))
-				if err != nil {
-					t.Fatalf("RuntimeProfiles.Delete() error = %v", err)
-				}
-			},
-			Config:            config,
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{recreating.Record()}},
-			ConfigStateChecks: []statecheck.StateCheck{recreated.Record()},
-		},
-	}
+	vanished := newRecreation("multica_runtime_profile.test")
+	steps := vanished.steps(t, config,
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.RuntimeProfiles.Delete(ctx, client.RuntimeProfileID(attribute("id")))
+		})
 
 	//* When
 	resource.Test(t, resource.TestCase{
@@ -198,8 +181,8 @@ resource "multica_runtime_profile" "test" {
 	})
 
 	//* Then
-	recreating.Check(t, plancheck.ExpectResourceAction("multica_runtime_profile.test", plancheck.ResourceActionCreate))
-	assertDestroyed(t, recreated, "multica_runtime_profile", getRuntimeProfile)
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_runtime_profile", getRuntimeProfile)
 }
 
 func TestAccRuntimeProfile_EmptyCommandName_FailsAtPlan(t *testing.T) {

@@ -86,6 +86,37 @@ resource "multica_project_resource" "test" {
 	assertDestroyed(t, movedFirst, "multica_project_resource", getProjectResource)
 }
 
+func TestAccProjectResource_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	config := fmt.Sprintf(`
+resource "multica_project" "test" {
+  title = %q
+}
+
+resource "multica_project_resource" "test" {
+  project_id    = multica_project.test.id
+  resource_type = "github_repo"
+  resource_ref  = jsonencode({ url = "https://github.com/LNSD/terraform-provider-multica" })
+}
+`, testName("project-resource-deleted"))
+	vanished := newRecreation("multica_project_resource.test")
+	steps := vanished.steps(t, config,
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Projects.DeleteResource(ctx, client.ProjectID(attribute("project_id")), client.ProjectResourceID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_project_resource", getProjectResource)
+}
+
 // getProjectResource is the lookup assertDestroyed runs for
 // multica_project_resource.
 func getProjectResource(ctx context.Context, c *client.Client, id string) error {

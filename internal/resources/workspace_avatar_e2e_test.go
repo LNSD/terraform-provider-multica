@@ -1,6 +1,7 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
@@ -86,6 +88,28 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 	)
 	changed.Check(t, statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/two.png")))
 	uploaded.Check(t, statecheck.CompareValuePairs("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), "multica_file.logo", tfjsonpath.New("url"), compare.ValuesSame()))
+	assertWorkspaceAvatarCleared(t)
+}
+
+// The test changes the workspace's picture, so run it only against a
+// disposable workspace.
+func TestAccWorkspaceAvatar_ClearedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	vanished := newRecreation("multica_workspace_avatar.test")
+	steps := vanished.steps(t, workspaceAvatarConfig("https://example.com/tf-acc/cleared.png"),
+		func(ctx context.Context, c *client.Client, _ func(string) string) error {
+			return c.Workspaces.SetAvatarURL(ctx, "")
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
 	assertWorkspaceAvatarCleared(t)
 }
 

@@ -1,13 +1,9 @@
 package resources_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -16,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
+	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
@@ -112,6 +109,27 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 	assertNotInWorkspace(t, email)
 }
 
+func TestAccWorkspaceMember_InvitationRevokedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	email := testName("member-revoked") + "@example.com"
+	vanished := newRecreation("multica_workspace_member.test")
+	steps := vanished.steps(t, workspaceMemberConfig(email, "member", "null"),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.WorkspaceMembers.RevokeInvitation(ctx, client.InvitationID(attribute("invitation_id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertNotInWorkspace(t, email)
+}
+
 func TestAccWorkspaceMember_Query_FindsInvitation(t *testing.T) {
 	//* Given
 	email := testName("member-query") + "@example.com"
@@ -165,52 +183,10 @@ func assertNotInWorkspace(t *testing.T, email string) {
 	}
 }
 
-// testVerificationCode is the fixed sign-in code a server started with
-// APP_ENV=test accepts.
-const testVerificationCode = "888888"
-
-// acceptInvitation signs in as email with the fixed code a test server
-// accepts, and accepts the invitation as that person.
+// acceptInvitation signs in as email and accepts the invitation as that
+// person.
 func acceptInvitation(t *testing.T, email, invitationID string) {
 	t.Helper()
-	ctx := t.Context()
-	server := strings.TrimRight(os.Getenv(envServerURL), "/")
-
-	postJSON(ctx, t, server+"/auth/send-code", "", map[string]string{"email": email}, nil)
-	var session struct {
-		Token string `json:"token"`
-	}
-	postJSON(ctx, t, server+"/auth/verify-code", "", map[string]string{"email": email, "code": testVerificationCode}, &session)
-	postJSON(ctx, t, server+"/api/invitations/"+invitationID+"/accept", session.Token, nil, nil)
-}
-
-// postJSON sends body as JSON, with token as a bearer token when not "", and
-// decodes the response into out when not nil. It fails t on any error.
-func postJSON(ctx context.Context, t *testing.T, url, token string, body, out any) {
-	t.Helper()
-	encoded, err := json.Marshal(body)
-	if err != nil {
-		t.Fatalf("encode %s request: %v", url, err)
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(encoded))
-	if err != nil {
-		t.Fatalf("build %s request: %v", url, err)
-	}
-	request.Header.Set("Content-Type", "application/json")
-	if token != "" {
-		request.Header.Set("Authorization", "Bearer "+token)
-	}
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		t.Fatalf("POST %s: %v", url, err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode < 200 || response.StatusCode > 299 {
-		t.Fatalf("POST %s: HTTP %d", url, response.StatusCode)
-	}
-	if out != nil {
-		if err := json.NewDecoder(response.Body).Decode(out); err != nil {
-			t.Fatalf("decode %s response: %v", url, err)
-		}
-	}
+	token := signIn(t.Context(), t, email)
+	sendJSON(t.Context(), t, apiRequest{method: http.MethodPost, path: "/api/invitations/" + invitationID + "/accept", token: token}, nil)
 }

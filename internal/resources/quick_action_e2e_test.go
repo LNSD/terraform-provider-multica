@@ -102,6 +102,27 @@ resource "multica_agent" "other" {
 	assertDestroyed(t, updated, "multica_quick_action", getQuickAction)
 }
 
+func TestAccQuickAction_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("qa-deleted")
+	vanished := newRecreation("multica_quick_action.test")
+	steps := vanished.steps(t, quickActionConfig(runtimeID, name, heredocPrompt, ""),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.QuickActions.Delete(ctx, client.QuickActionID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_quick_action", getQuickAction)
+}
+
 func TestAccQuickAction_PrivateArchivedAtCreate_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)

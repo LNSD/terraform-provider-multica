@@ -96,6 +96,27 @@ func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	assertDestroyed(t, fromDir, "multica_skill", getSkill)
 }
 
+func TestAccSkill_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("skill-deleted")
+	vanished := newRecreation("multica_skill.test")
+	steps := vanished.steps(t, skillConfig(runtimeID, name, "", "[]"),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Skills.Delete(ctx, client.SkillID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_skill", getSkill)
+}
+
 // getSkill is the lookup assertDestroyed runs for multica_skill.
 func getSkill(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Skills.Get(ctx, client.SkillID(id))

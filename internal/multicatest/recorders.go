@@ -75,6 +75,18 @@ func (s *State) IDs(tb testing.TB, resourceType string) []string {
 	return ids
 }
 
+// Attribute returns the string attribute name of the resource at address in
+// the recorded state, for a later step to use. It stops the test when there
+// is none.
+func (s *State) Attribute(tb testing.TB, address, name string) string {
+	tb.Helper()
+	value, err := StateAttribute(s.state, address, name)
+	if err != nil {
+		tb.Fatalf("%s: %v", s.step, err)
+	}
+	return value
+}
+
 type stateRecorder struct{ into *State }
 
 func (r stateRecorder) CheckState(_ context.Context, req statecheck.CheckStateRequest, _ *statecheck.CheckStateResponse) {
