@@ -245,3 +245,39 @@ func getAutopilotTrigger(ctx context.Context, c *client.Client, id string) error
 	}
 	return &client.APIError{StatusCode: 404}
 }
+
+func TestAccAutopilotTrigger_Query_FindsAutopilotTrigger(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	title := testName("autopilot-trigger-query")
+	var autopilotID, id string
+	created := multicatest.NewState("created")
+	listed := multicatest.NewQuery("listed")
+	steps := []resource.TestStep{
+		{
+			Config: autopilotTriggerConfig(runtimeID, title, `
+  kind            = "schedule"
+  cron_expression = "0 9 * * *"`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				created.Record(),
+				statecheck.ExpectKnownValue("multica_autopilot_trigger.test", tfjsonpath.New("autopilot_id"), captureString{into: &autopilotID}),
+				statecheck.ExpectKnownValue("multica_autopilot_trigger.test", tfjsonpath.New("id"), captureString{into: &id}),
+			},
+		},
+		queryStep("multica_autopilot_trigger", listed),
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   queryVersionChecks,
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	listed.Check(t, expectFinds("multica_autopilot_trigger", map[string]knownvalue.Check{
+		"autopilot_id": expectCaptured{from: &autopilotID},
+		"id":           expectCaptured{from: &id},
+	})...)
+	assertDestroyed(t, created, "multica_autopilot_trigger", getAutopilotTrigger)
+}
