@@ -116,7 +116,7 @@ func (r *autopilotResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Validators: []validator.String{stringvalidator.OneOf(autopilotExecutionModes...)},
 				Description: "What each run does: `create_issue` (files an issue), `run_only` or `chat_turn` (posts a turn in the project's chat for its Lead Agent)." +
 					" Left unset, Terraform does not manage it, so a change made in Multica is kept; a new autopilot is `create_issue`." +
-					" `chat_turn` needs `project_id`, naming a project with a Lead Agent, and only the owner of that project's chat may set it: the user whose token set the project's first `lead_agent_id`. Multica answers anyone else with a 403." +
+					" `chat_turn` needs `project_id`, naming a project with a Lead Agent. On Multica v0.17.1 through v0.17.3, only the user who set the project's first Lead Agent can use this mode. Other users get a 403. From v0.17.4, it posts in the token user's own project chat. Members who did not create the original chat get a 403 until they set their own Lead Agent." +
 					" `chat_turn` requires " + multicaV1Requirement + ".",
 				Optional:      true,
 				Computed:      true,

@@ -22,7 +22,7 @@ import (
 )
 
 // ServerVersion is the version the server reports on GET /api/config.
-const ServerVersion = "v0.17.3"
+const ServerVersion = "v0.17.4"
 
 // Request is a request the server received.
 type Request struct {

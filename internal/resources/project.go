@@ -212,9 +212,9 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"lead_agent_id": schema.StringAttribute{
 				Description: "UUID of the Lead Agent, the agent that runs the project's chat. Separate from `lead_type` and `lead_id`, which name the person or agent responsible for the project. " +
 					"Left unset, Terraform does not manage it, so a change made in Multica is kept; `\"\"` removes it, which archives the project's chat, cancels its running tasks and turns check-in off. " +
-					"The first Lead Agent creates the project's chat, owned by the user of the provider's token. " +
-					"After that only this user may change `lead_agent_id`, `checkin_enabled` or `checkin_interval_seconds`, or attach a `chat_turn` autopilot to the project; Multica answers anyone else with a 403. " +
-					"This user must be allowed to use the agent, and on a `private` project the agent's owner must be able to see the project. " +
+					"On Multica v0.17.1 through v0.17.3, the first Lead Agent creates the project chat. Only the user who set that lead can change it or its check-in settings, or attach a `chat_turn` autopilot. Other users get a 403. " +
+					"From v0.17.4, each member has their own Lead Agent, chat and check-in. Applying the same configuration with different users' tokens sets a Lead Agent for each user. The second user's plan shows `lead_agent_id` being set even if the first user already set theirs. " +
+					"The token user must be allowed to use the agent, and on a `private` project the agent's owner must be able to see the project. " +
 					"Requires " + multicaV1Requirement + ".",
 				Optional:      true,
 				Computed:      true,
@@ -225,7 +225,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project has it off. " +
 					"Multica turns it off by itself when the project is archived, the Lead Agent is removed, the project has been idle for 5 days, or the owner of the project's chat loses access; " +
 					"set to `true`, the next apply turns it back on. " +
-					"Only the owner of the project's chat may change it (see `lead_agent_id`). " +
+					"On Multica v0.17.1 through v0.17.3, only the project chat owner can change it. From v0.17.4, it applies to the token user's own chat. Members who did not create the original chat must set their own Lead Agent before changing it. " +
 					"Requires " + multicaV1Requirement + ".",
 				Optional:      true,
 				Computed:      true,
@@ -235,7 +235,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Validators: []validator.Int64{int64validator.OneOf(projectCheckinIntervals...)},
 				Description: "How often the Lead Agent checks on the project, in seconds: `1800`, `3600`, `14400` or `86400`. " +
 					"Left unset, Terraform does not manage it, so a change made in Multica is kept; a new project has `14400`. " +
-					"Only the owner of the project's chat may change it (see `lead_agent_id`). " +
+					"On Multica v0.17.1 through v0.17.3, only the project chat owner can change it. From v0.17.4, it applies to the token user's own chat. Members who did not create the original chat must set their own Lead Agent before changing it. " +
 					"Requires " + multicaV1Requirement + ".",
 				Optional:      true,
 				Computed:      true,

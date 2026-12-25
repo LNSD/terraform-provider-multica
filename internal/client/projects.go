@@ -180,10 +180,12 @@ type UpdateProjectRequest struct {
 	// MemberIDs adds members to a project that is or becomes private. It
 	// never removes one; RemoveMember does.
 	MemberIDs []MemberID `json:"member_ids,omitempty"`
-	// LeadAgentID sets the Lead Agent; "" removes it, which archives the
-	// project's chat and turns check-in off. Once the project has a chat,
-	// only the chat's owner may send this or a check-in field, even with the
-	// value the project already has.
+	// LeadAgentID sets the Lead Agent. An empty string removes it, archives
+	// its chat and turns check-in off. On v0.17.1 through v0.17.3, once the
+	// project has a chat, only its owner may send this or a check-in field.
+	// From v0.17.4, these fields apply to the token user's own chat. Members
+	// who did not create the original chat must set their own Lead Agent
+	// before changing check-in.
 	//
 	//upstream:since v0.17.1
 	LeadAgentID *AgentID `json:"lead_agent_id,omitempty"`
