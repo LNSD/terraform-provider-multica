@@ -127,8 +127,21 @@ may break the API.
 - Run `just go-build`, `just go-vet`, `just lint` and `just test-unit` before
   you finish. `just lint` also fails on unformatted code; `just go-fmt` fixes it.
   Acceptance tests (`TF_ACC=1`) need a running Multica server. CI (`test`
-  workflow, `acceptance` job) starts a disposable one and prepares it with
-  `just test-acceptance-workspace`.
+  workflow, `acceptance` job) starts a disposable one with
+  `just test-acceptance-server-start`.
+- To run acceptance tests locally, start a server of your own. Never point them
+  at a server or a fixed port that your run did not start: another run may own it.
+
+  ```sh
+  vars="$(just test-acceptance-server-start)" &&
+    export $(grep '^MULTICA_' <<< "$vars") &&
+    just test-acceptance -count=1 -run TestAccLabel_
+  just test-acceptance-server-stop "$MULTICA_TEST_SERVER_RUN"
+  ```
+
+  Each start gets its own port, containers, network and database volume, and the
+  stop removes only those. Stop the server even when the tests fail. If the
+  start fails, it removes what it created and prints no variables.
 - `just test-e2e` runs the e2e suite in `e2e/` (build tag `e2e`). It starts its own
   Multica server with Testcontainers, so it needs Docker, and checks the
   server's state through the upstream `multica` CLI, wrapped in
