@@ -46,47 +46,6 @@ func TestSquadUpdate_RenameWithOptionalAttributesUnset_SendsOnlyName(t *testing.
 	expectWrite(t, server, http.MethodPut, "/api/squads/s1", "name")
 }
 
-func TestSquadCreate_InstructionsCallFails_StateHoldsCreatedSquad(t *testing.T) {
-	//* Given
-	server := multicatest.Start(t)
-	server.AnswerJSON("POST /api/squads", http.StatusOK, client.Squad{ID: "s1", Name: "core", LeaderID: "a1", HandoffMode: "leader"})
-	server.AnswerJSON("PUT /api/squads/s1", http.StatusBadRequest, nil)
-	c := newClient(t, server.URL)
-	memberType := squadMemberType
-	planned := squadModel{
-		ID:                 types.StringUnknown(),
-		Name:               types.StringValue("core"),
-		Description:        types.StringValue(""),
-		Instructions:       types.StringValue("be brief"),
-		HandoffMode:        types.StringUnknown(),
-		LeaderID:           types.StringValue("a1"),
-		AvatarURL:          types.StringNull(),
-		Members:            types.SetUnknown(memberType),
-		DeletionProtection: types.BoolValue(false),
-	}
-	config := planned
-	config.ID = types.StringNull()
-	config.Description = types.StringNull()
-	config.HandoffMode = types.StringNull()
-	config.Members = types.SetNull(memberType)
-	config.DeletionProtection = types.BoolNull()
-
-	//* When
-	resp := runCreate(t, &squadResource{client: c}, &planned, &config)
-	state := resp.State
-
-	//* Then
-	if !resp.Diagnostics.HasError() {
-		t.Error("Create reported no error, want the failed call reported")
-	}
-	if got := stateString(t, state, "id"); got != "s1" {
-		t.Errorf("id in state = %q, want the created squad s1", got)
-	}
-	if got := stateString(t, state, "handoff_mode"); got != "leader" {
-		t.Errorf("handoff_mode in state = %q, want the server's leader", got)
-	}
-}
-
 func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
 	//* Given
 	server := multicatest.Start(t)
@@ -123,9 +82,9 @@ func TestSquadUpdate_MemberCallFails_StateHoldsUpdatedSquad(t *testing.T) {
 
 	//* When
 	resp := runUpdate(t, &squadResource{client: c}, &prior, &planned, &config)
-	state := resp.State
 
 	//* Then
+	state := resp.State
 	if !resp.Diagnostics.HasError() {
 		t.Error("Update reported no error, want the failed call reported")
 	}

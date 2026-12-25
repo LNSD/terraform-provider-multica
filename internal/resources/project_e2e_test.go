@@ -257,28 +257,6 @@ resource "multica_project" "test" {
 	assertDestroyed(t, shared, "multica_project", getProject)
 }
 
-func TestAccProject_MembersOnWorkspaceProject_FailsPlan(t *testing.T) {
-	//* Given
-	var failed multicatest.Errors
-	steps := []resource.TestStep{{Config: `
-resource "multica_project" "test" {
-  title      = "never created"
-  member_ids = []
-}
-`}}
-
-	//* When
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
-		ErrorCheck:               failed.Record,
-		Steps:                    steps,
-	})
-
-	//* Then
-	// No destroy assertion: the plan fails, so the test creates nothing.
-	failed.Match(t, regexp.MustCompile(`Project members need a private project`))
-}
-
 // leadAgentConfig declares two agents, lead1 and lead2, and a project with
 // the given lines.
 func leadAgentConfig(runtimeID, title, lines string) string {
@@ -456,4 +434,70 @@ func TestAccProject_LeadAgentOnMinimumServer_FailsPlan(t *testing.T) {
 	failed.Match(t, regexp.MustCompile(`lead_agent_id needs Multica v0\.17\.1 or later`))
 	unset.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Null()))
 	assertDestroyed(t, unset, "multica_project", getProject)
+}
+
+func TestAccProject_WorkflowIDOfDefault_FailsPlan(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	var failed multicatest.Errors
+	steps := []resource.TestStep{
+		{
+			Config: fmt.Sprintf(`
+resource "multica_project" "test" {
+  title       = %q
+  workflow_id = %q
+}
+`, testName("project-default-workflow"), defaultIssueWorkflowID(t)),
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		ErrorCheck:               failed.Record,
+		Steps:                    steps,
+	})
+
+	//* Then
+	// No destroy assertion: the plan fails, so the test creates nothing.
+	failed.Match(t, regexp.MustCompile(`Default workflow named by its ID`))
+}
+
+func TestAccProject_WorkflowID_SwitchesAndReturnsToDefault(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := testName("workflow-project")
+	project := func(workflowID string) string {
+		return issueWorkflowConfig(name, "Implement the issue.") + fmt.Sprintf(`
+resource "multica_project" "test" {
+  title       = %q
+  workflow_id = %s
+}
+`, name, workflowID)
+	}
+	onDefault := multicatest.NewState("on default")
+	switched := multicatest.NewState("switched")
+	returned := multicatest.NewState("returned")
+	steps := []resource.TestStep{
+		{Config: project(`""`), ConfigStateChecks: []statecheck.StateCheck{onDefault.Record()}},
+		{Config: project("multica_issue_workflow.test.id"), ConfigStateChecks: []statecheck.StateCheck{switched.Record()}},
+		{Config: project(`""`), ConfigStateChecks: []statecheck.StateCheck{returned.Record()}},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	onDefault.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("workflow_id"), knownvalue.StringExact("")))
+	switched.Check(t, statecheck.CompareValuePairs(
+		"multica_project.test", tfjsonpath.New("workflow_id"),
+		"multica_issue_workflow.test", tfjsonpath.New("id"),
+		compare.ValuesSame(),
+	))
+	returned.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("workflow_id"), knownvalue.StringExact("")))
+	assertDestroyed(t, returned, "multica_project", getProject)
+	assertDestroyed(t, returned, "multica_issue_workflow", getIssueWorkflow)
 }

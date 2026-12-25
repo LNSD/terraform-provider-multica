@@ -47,7 +47,7 @@ resource "multica_workspace_settings" "test" {
 func setWorkspaceSettingsDocument(t *testing.T, settings client.WorkspaceSettings) {
 	t.Helper()
 	multicaClient := requireAcceptanceClient(t)
-	if _, err := multicaClient.Workspaces.Update(context.Background(), client.UpdateWorkspaceRequest{Settings: settings}); err != nil {
+	if _, err := multicaClient.Workspaces.Update(t.Context(), client.UpdateWorkspaceRequest{Settings: settings}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -114,7 +114,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		t.Skip("acceptance tests need TF_ACC")
 	}
 	multicaClient := requireAcceptanceClient(t)
-	original, err := multicaClient.Workspaces.Get(context.Background(), multicaClient.WorkspaceID())
+	original, err := multicaClient.Workspaces.Get(t.Context(), multicaClient.WorkspaceID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 			Name: &original.Name, Description: &description, Context: &agentContext,
 			IssuePrefix: &original.IssuePrefix, Settings: original.Settings,
 		}
-		if _, err := multicaClient.Workspaces.Update(context.Background(), restore); err != nil {
+		if _, err := multicaClient.Workspaces.Update(context.WithoutCancel(t.Context()), restore); err != nil {
 			t.Errorf("restore workspace: %s", err)
 		}
 	})

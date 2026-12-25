@@ -45,7 +45,7 @@ data "multica_project" "test" {
 	)
 }
 
-func TestAccProject_TitleSharedByTwo_Fails(t *testing.T) {
+func TestAccProject_TitleSharedByTwo_FailsPlan(t *testing.T) {
 	//* Given
 	// Project titles need not be unique, so the lookup cannot pick one.
 	config := fmt.Sprintf(`
@@ -80,7 +80,7 @@ data "multica_project" "test" {
 	failed.Match(t, regexp.MustCompile("Several projects found"))
 }
 
-func TestAccProject_UnknownTitle_Fails(t *testing.T) {
+func TestAccProject_UnknownTitle_FailsPlan(t *testing.T) {
 	//* Given
 	config := `
 data "multica_project" "test" {

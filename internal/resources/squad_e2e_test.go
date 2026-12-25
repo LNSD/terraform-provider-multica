@@ -106,8 +106,8 @@ func TestAccSquad_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	})
 
 	//* Then
-	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives a squad and never deletes it.
+	vanished.assertRecreated(t)
 }
 
 // squadWithAvatar declares a squad led by a new agent, its avatar the

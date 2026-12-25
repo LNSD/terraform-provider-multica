@@ -1,9 +1,9 @@
 // Command testphases checks the //* Given, //* When and //* Then markers of
 // every test function under the directories it is given
 // (docs/code/tests-functions.md §2): each marker once, in that order, at the
-// indent of the function body, with at least one statement after
-// //* Then. It also fails on a marker line inside a string literal, or in a
-// function that is not a test.
+// indent of the function body, with exactly one statement under //* When
+// and at least one statement under //* Then. It also rejects marker lines
+// inside string literals and outside test functions.
 //
 //	go run ./tools/testphases .
 package main
@@ -122,6 +122,12 @@ func checkTest(fset *token.FileSet, file *ast.File, fn *ast.FuncDecl) []string {
 	names := []string{}
 	for _, c := range found {
 		names = append(names, strings.TrimPrefix(c.Text, "//* "))
+		for _, stmt := range fn.Body.List {
+			if stmt.Pos() < c.Pos() && c.Pos() < stmt.End() {
+				report(c.Pos(), "marker %q inside a statement", c.Text)
+				break
+			}
+		}
 		if fset.Position(c.Pos()).Column != indent {
 			report(c.Pos(), "marker %q not at the indent of the function body", c.Text)
 		}
@@ -130,7 +136,16 @@ func checkTest(fset *token.FileSet, file *ast.File, fn *ast.FuncDecl) []string {
 		report(fn.Pos(), "markers %v, want each of %v once, in that order", names, phases)
 		return problems
 	}
-	then := found[2]
+	when, then := found[1], found[2]
+	count := 0
+	for _, stmt := range fn.Body.List {
+		if stmt.Pos() > when.End() && stmt.End() <= then.Pos() {
+			count++
+		}
+	}
+	if count != 1 {
+		report(when.Pos(), "got %d statements under //* When, want 1", count)
+	}
 	for _, stmt := range fn.Body.List {
 		if stmt.Pos() > then.End() {
 			return problems

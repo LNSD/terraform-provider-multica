@@ -61,7 +61,7 @@ data "multica_label" "agent" {
 	)
 }
 
-func TestAccLabel_EmptyResourceType_Fails(t *testing.T) {
+func TestAccLabel_EmptyResourceType_FailsPlan(t *testing.T) {
 	//* Given
 	// The server would read "" as issue, which state would not record.
 	config := `

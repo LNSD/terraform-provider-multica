@@ -73,17 +73,10 @@ var optionalAttributeExceptions = map[string]string{
 // leaving it out of the configuration keeps what the server holds.
 func TestResourceSchemas_OptionalAttributes_AreUnmanagedWhenUnset(t *testing.T) {
 	//* Given
-	ctx := context.Background()
+	ctx := t.Context()
 
 	//* When
-	violations := map[string]string{}
-	for name, attribute := range optionalAttributes(ctx) {
-		if hasDefault(attribute) {
-			violations[name] = "optional with a Default"
-		} else if !attribute.IsComputed() {
-			violations[name] = "optional but not Computed"
-		}
-	}
+	violations := optionalAttributeViolations(ctx)
 
 	//* Then
 	var unexpected []string
@@ -105,6 +98,18 @@ func TestResourceSchemas_OptionalAttributes_AreUnmanagedWhenUnset(t *testing.T) 
 			t.Errorf("exception %s matches no violating attribute; remove it", name)
 		}
 	}
+}
+
+func optionalAttributeViolations(ctx context.Context) map[string]string {
+	violations := map[string]string{}
+	for name, attribute := range optionalAttributes(ctx) {
+		if hasDefault(attribute) {
+			violations[name] = "optional with a Default"
+		} else if !attribute.IsComputed() {
+			violations[name] = "optional but not Computed"
+		}
+	}
+	return violations
 }
 
 // The "Left unset" sentences of docs/code/tf-attrs.md §8, for an optional
@@ -145,7 +150,7 @@ var ownUnsetSentences = map[string]string{
 // says so, in the one wording for its kind.
 func TestResourceSchemas_UnmanagedAttributes_SayLeftUnset(t *testing.T) {
 	//* Given
-	ctx := context.Background()
+	ctx := t.Context()
 
 	//* When
 	optional := optionalAttributes(ctx)

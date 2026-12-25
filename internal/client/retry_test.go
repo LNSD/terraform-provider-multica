@@ -36,9 +36,9 @@ func TestSend_GetAfterTransientStatuses_Retries(t *testing.T) {
 			respond(t, w, http.StatusOK, `{"name":"ok"}`)
 		}
 	})
+	var out struct{ Name string }
 
 	//* When
-	var out struct{ Name string }
 	err := c.do(t.Context(), http.MethodGet, "/api/x", nil, &out)
 
 	//* Then
@@ -140,9 +140,9 @@ func TestSend_ContextEndsDuringWait_StopsRetrying(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
+	start := time.Now()
 
 	//* When
-	start := time.Now()
 	err := c.do(ctx, http.MethodGet, "/api/x", nil, nil)
 
 	//* Then

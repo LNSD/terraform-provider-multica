@@ -101,9 +101,9 @@ func TestProjectUpdate_MemberReadFails_StateHoldsWrittenTitle(t *testing.T) {
 
 	//* When
 	resp := runUpdate(t, &projectResource{client: c}, &prior, &planned, &config)
-	state := resp.State
 
 	//* Then
+	state := resp.State
 	if !resp.Diagnostics.HasError() {
 		t.Error("Update reported no error, want the failed call reported")
 	}

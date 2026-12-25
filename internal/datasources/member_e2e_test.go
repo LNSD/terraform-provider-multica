@@ -46,7 +46,7 @@ data "multica_member" "test" {
 	)
 }
 
-func TestAccMember_UnknownEmail_Fails(t *testing.T) {
+func TestAccMember_UnknownEmail_FailsPlan(t *testing.T) {
 	//* Given
 	config := `
 data "multica_member" "test" {

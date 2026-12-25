@@ -109,12 +109,12 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 	})
 
 	//* Then
+	// No destroy assertion: the API archives a squad and an agent and never deletes them.
 	created.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("reviewer")))
 	roleChanged.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("critic")))
 	assertSquadMemberCount(t, membersAfterJoin, 3)
 	roleUnset.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("written in the UI")))
 	assertSquadMemberCount(t, membersAfterRemoval, 2)
-	// No destroy assertion: the API archives a squad and an agent and never deletes them.
 }
 
 func TestAccSquadMember_RemovedOutsideTerraform_IsCreatedAgain(t *testing.T) {
@@ -135,8 +135,8 @@ func TestAccSquadMember_RemovedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	})
 
 	//* Then
-	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives a squad and an agent and never deletes them.
+	vanished.assertRecreated(t)
 }
 
 func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
@@ -157,8 +157,8 @@ func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 	})
 
 	//* Then
-	failed.Match(t, regexp.MustCompile(`Squad leader declared as a member`))
 	// No destroy assertion: the API archives a squad and an agent and never deletes them.
+	failed.Match(t, regexp.MustCompile(`Squad leader declared as a member`))
 }
 
 func TestAccSquadMember_Query_FindsMember(t *testing.T) {

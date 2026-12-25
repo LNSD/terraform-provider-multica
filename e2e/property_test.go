@@ -78,7 +78,7 @@ func TestProperty_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testin
 	})
 
 	//* Then
+	// No destroy assertion: Multica archives a property rather than deleting it.
 	renaming.Check(t, expectUpdateInPlace("multica_property.test")...)
 	renamed.Check(t, expectPropertyEditsKept)
-	// No destroy assertion: Multica archives a property rather than deleting it.
 }

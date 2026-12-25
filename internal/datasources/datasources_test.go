@@ -192,6 +192,16 @@ func TestDataSources_Source_ReadStringsOnlyThroughStringOrNull(t *testing.T) {
 	}
 
 	//* When
+	calls := stringValueCalls(t, files)
+
+	//* Then
+	if len(calls) > 0 {
+		t.Errorf("types.StringValue or types.StringPointerValue used at %v; want stringOrNull or stringPointerOrNull", calls)
+	}
+}
+
+func stringValueCalls(t *testing.T, files []string) []string {
+	t.Helper()
 	var calls []string
 	fset := token.NewFileSet()
 	for _, name := range files {
@@ -216,15 +226,12 @@ func TestDataSources_Source_ReadStringsOnlyThroughStringOrNull(t *testing.T) {
 			return true
 		})
 	}
-
-	//* Then
-	if len(calls) > 0 {
-		t.Errorf("types.StringValue or types.StringPointerValue used at %v; want stringOrNull or stringPointerOrNull", calls)
-	}
+	return calls
 }
 
 func TestMemberDataSources_OldNames_AreDeprecated(t *testing.T) {
 	//* Given
+	ctx := t.Context()
 	objects := map[string]datasource.DataSource{
 		"multica_workspace_member":  NewWorkspaceMemberDataSource(),
 		"multica_workspace_members": NewWorkspaceMembersDataSource(),
@@ -233,16 +240,21 @@ func TestMemberDataSources_OldNames_AreDeprecated(t *testing.T) {
 	}
 
 	//* When
-	deprecated := map[string]bool{}
-	for name, object := range objects {
-		var resp datasource.SchemaResponse
-		object.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-		deprecated[name] = resp.Schema.DeprecationMessage != ""
-	}
+	deprecated := dataSourceDeprecations(ctx, objects)
 
 	//* Then
 	want := map[string]bool{"multica_workspace_member": false, "multica_workspace_members": false, "multica_member": true, "multica_members": true}
 	if !maps.Equal(deprecated, want) {
 		t.Errorf("deprecated = %v, want %v", deprecated, want)
 	}
+}
+
+func dataSourceDeprecations(ctx context.Context, objects map[string]datasource.DataSource) map[string]bool {
+	deprecated := map[string]bool{}
+	for name, object := range objects {
+		var resp datasource.SchemaResponse
+		object.Schema(ctx, datasource.SchemaRequest{}, &resp)
+		deprecated[name] = resp.Schema.DeprecationMessage != ""
+	}
+	return deprecated
 }

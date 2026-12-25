@@ -158,8 +158,8 @@ func TestAccAgent_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	})
 
 	//* Then
-	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives an agent and never deletes it.
+	vanished.assertRecreated(t)
 }
 
 func TestAccAgent_ToggleDeletionProtection_ConvergesWithConfig(t *testing.T) {

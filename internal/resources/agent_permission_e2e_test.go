@@ -89,6 +89,7 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 	})
 
 	//* Then
+	// No destroy assertion: the API archives an agent and never deletes it.
 	private.Check(t,
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
@@ -117,7 +118,6 @@ func TestAccAgent_PermissionModes_ConvergeAndImport(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
 	)
-	// No destroy assertion: the API archives an agent and never deletes it.
 }
 
 func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *testing.T) {
@@ -160,6 +160,7 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 	})
 
 	//* Then
+	// No destroy assertion: the API archives an agent and never deletes it.
 	edited.Check(t,
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("description"), knownvalue.StringExact("second")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("public_to")),
@@ -173,7 +174,6 @@ func TestAccAgent_UndeclaredPermission_KeepsAllowListSetOutsideTerraform(t *test
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("permission_mode"), knownvalue.StringExact("private")),
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("invocation_targets"), knownvalue.Null()),
 	)
-	// No destroy assertion: the API archives an agent and never deletes it.
 }
 
 // setAgentPermission lets only the given member invoke the agent, set

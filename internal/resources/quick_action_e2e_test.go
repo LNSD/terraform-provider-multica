@@ -213,7 +213,7 @@ func getQuickAction(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
-func TestAccQuickAction_TemplateVariableInPrompt_FailsThePlan(t *testing.T) {
+func TestAccQuickAction_TemplateVariableInPrompt_FailsPlan(t *testing.T) {
 	//* Given
 	config := `
 resource "multica_quick_action" "test" {
