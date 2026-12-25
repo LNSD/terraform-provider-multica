@@ -55,9 +55,9 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"lead_id":     schema.StringAttribute{Description: "UUID of the member or agent leading the project. Null when it has no lead.", Computed: true},
 			"visibility":  schema.StringAttribute{Description: "Who can see the project: `workspace` (every member) or `private` (its project members).", Computed: true},
 
-			"lead_agent_id":            schema.StringAttribute{Description: "UUID of the Lead Agent, the agent that runs the project's chat. Null when it has none, or the server is older than " + since + ".", Computed: true},
-			"checkin_enabled":          schema.BoolAttribute{Description: "Whether the Lead Agent checks on the project on a schedule. Null when the server is older than " + since + ".", Computed: true},
-			"checkin_interval_seconds": schema.Int64Attribute{Description: "How often the Lead Agent checks on the project, in seconds. Null when the server is older than " + since + ".", Computed: true},
+			"lead_agent_id":            schema.StringAttribute{Description: "UUID of the Lead Agent that runs the project chat. From Multica v0.17.4, this is the token user's own Lead Agent. Null when there is no applicable Lead Agent or the server is older than " + since + ".", Computed: true},
+			"checkin_enabled":          schema.BoolAttribute{Description: "Whether the Lead Agent checks on the project on a schedule. From Multica v0.17.4, this is the token user's own check-in setting. Null when the server is older than " + since + ".", Computed: true},
+			"checkin_interval_seconds": schema.Int64Attribute{Description: "How often the Lead Agent checks on the project, in seconds. From Multica v0.17.4, this is the interval for the token user's own check-in. Null when the server is older than " + since + ".", Computed: true},
 		},
 	}
 }

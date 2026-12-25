@@ -45,11 +45,11 @@ resource "multica_autopilot" "triage" {
 
 ### Read-Only
 
-- `checkin_enabled` (Boolean) Whether the Lead Agent checks on the project on a schedule. Null when the server is older than Multica v0.17.1.
-- `checkin_interval_seconds` (Number) How often the Lead Agent checks on the project, in seconds. Null when the server is older than Multica v0.17.1.
+- `checkin_enabled` (Boolean) Whether the Lead Agent checks on the project on a schedule. From Multica v0.17.4, this is the token user's own check-in setting. Null when the server is older than Multica v0.17.1.
+- `checkin_interval_seconds` (Number) How often the Lead Agent checks on the project, in seconds. From Multica v0.17.4, this is the interval for the token user's own check-in. Null when the server is older than Multica v0.17.1.
 - `description` (String) Free-text description. Null when unset.
 - `id` (String) UUID of the project. Pass it where a project is expected, for example `multica_autopilot.project_id`.
-- `lead_agent_id` (String) UUID of the Lead Agent, the agent that runs the project's chat. Null when it has none, or the server is older than Multica v0.17.1.
+- `lead_agent_id` (String) UUID of the Lead Agent that runs the project chat. From Multica v0.17.4, this is the token user's own Lead Agent. Null when there is no applicable Lead Agent or the server is older than Multica v0.17.1.
 - `lead_id` (String) UUID of the member or agent leading the project. Null when it has no lead.
 - `lead_type` (String) What `lead_id` names: `member` or `agent`. Null when the project has no lead.
 - `status` (String) Where the project stands, for example `planned` or `in_progress`.
