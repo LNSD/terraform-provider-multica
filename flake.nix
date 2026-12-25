@@ -43,6 +43,11 @@
             pkgs.opentofu
             # `just test-e2e` downloads the multica CLI release with curl.
             pkgs.curl
+            # `just release` and `just schema-breaking-check` read and write Git.
+            pkgs.git
+            # `just release` reads workflow runs; `scripts/upstream-versions.sh`
+            # lists the Multica releases.
+            pkgs.gh
             # `just schema-breaking-check` compares two provider schemas.
             pkgs.jq
             # Agent-facing docs checks: `lorecraft check`.

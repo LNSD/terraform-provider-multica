@@ -27,6 +27,9 @@ covers, such as `widget_retry_test.go`, when one file would hold too much.
 A test that reaches into unexported code is a unit test in the package itself. A test that drives the
 provider through Terraform imports it from `<package>_test`, as a user's configuration would.
 
+"e2e" has two meanings here: a `*_e2e_test.go` file beside the code holds acceptance tests, while "the e2e
+suite" is only the `e2e/` directory. `just test-acceptance` runs the first, `just test-e2e` the second.
+
 How an acceptance test is written is in [tests-acc](tests-acc.md). The e2e suite checks the server through
 the upstream `multica` CLI, never through the provider's state or its own client, so the two disagree only
 when the provider is wrong. That is why its tests assert with `Check` functions that read the server, while

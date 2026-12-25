@@ -21,4 +21,4 @@ jobs:
       # Check the agent-facing docs (docs/__meta__, docs/code) and the agent
       # skills. Exits 1 on an error finding, 2 when it cannot run.
       - name: Check agent-facing docs
-        run: nix develop --command lorecraft check
+        run: nix develop --command just docs-check

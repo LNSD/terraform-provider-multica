@@ -16,6 +16,10 @@ scope: "global"
 | `doc.go` | Only the package comment, when it is long |
 | `<package>.go` | Helpers that two or more objects of the package share: `resources.go` |
 
+Two resources that are one Go type under two names share a file named for what they have in common:
+`label_attachment.go` holds `multica_agent_label` and `multica_skill_label`. `doc.go` always means the package
+comment, so the object `doc` lives in `docs.go`.
+
 Split a file into a facet when a reader of the object does not need that part to follow the rest. A
 facet file keeps the object's prefix, so the two list together.
 

@@ -1,6 +1,10 @@
 # AGENTS.md
 
-Instructions for coding agents working in this repository.
+Instructions for people and coding agents working in this repository.
+
+A coding agent opens a pull request only for a person who asked for it, reviews
+it and answers for it. One opened by an agent on its own is closed without
+review ([`CONTRIBUTING.md`](CONTRIBUTING.md), "AI Coding Assistants").
 
 ## Project
 
@@ -28,7 +32,8 @@ one resource per API object, with data sources for read-only lookups.
 main.go
 internal/provider/     provider configuration and registration
 internal/client/       hand-written Multica API client
-internal/resources/    one file per resource, e.g. agent.go, plus facet files (agent_permission.go)
+internal/resources/    one file per resource, e.g. agent.go, plus facet files (agent_permission.go);
+                       label_attachment.go holds the two label resources, which share one type
 internal/datasources/  one file per data source
                        (file names and order: docs/code/go-packages-files.md)
 examples/              HCL used by docs generation and acceptance tests
@@ -53,7 +58,7 @@ Never name a lorecraft corpus after a tfplugindocs directory.
 ## Development environment
 
 A Nix flake (`flake.nix`) provides the toolchain: Go, gopls, just, GoReleaser,
-git-cliff, GnuPG, golangci-lint, OpenTofu for acceptance tests, and gitlint and pre-commit for the Git
+git-cliff, GnuPG, golangci-lint, the GitHub CLI, OpenTofu for acceptance tests, and gitlint and pre-commit for the Git
 hooks. Enter it with `nix develop`, or run
 `direnv allow` once to load it automatically. Then use the `just`
 recipes (`just` lists them). `lorecraft` (and its short name `lc`) runs a pinned release through
@@ -62,8 +67,10 @@ recipes (`just` lists them). `lorecraft` (and its short name `lc`) runs a pinned
 
 Write project tasks as `just` recipes in `justfile`, not as files in a
 `scripts/` directory; a multi-line task is a shebang recipe. CI calls the
-recipes through `nix develop --command just ...`. `scripts/upstream-versions.sh`
-predates this rule and is still to be moved.
+recipes through `nix develop --command just ...`. Three tasks have no recipe:
+the `upstream-contract` job calls `go test` on a checked-out Multica release,
+the `release` workflow calls GoReleaser, and the `upstream-versions` job calls
+`scripts/upstream-versions.sh`, which predates this rule and is still to be moved.
 
 ## Coding rules
 
@@ -115,9 +122,10 @@ may break the API.
 
 ## Checks
 
-- Run `lorecraft check` (or `lc check`) after changing anything under `docs/__meta__/`,
+- Run `just docs-check` (`lorecraft check`) after changing anything under `docs/__meta__/`,
   `docs/code/`, or `.agents/skills/`. CI runs it in the `docs` workflow.
-- Run `go build ./...`, `go vet ./...`, and `go test ./...` before you finish.
+- Run `just go-build`, `just go-vet`, `just lint` and `just test-unit` before
+  you finish. `just lint` also fails on unformatted code; `just go-fmt` fixes it.
   Acceptance tests (`TF_ACC=1`) need a running Multica server. CI (`test`
   workflow, `acceptance` job) starts a disposable one and prepares it with
   `just test-acceptance-workspace`.
@@ -125,7 +133,8 @@ may break the API.
   Multica server with Testcontainers, so it needs Docker, and checks the
   server's state through the upstream `multica` CLI, wrapped in
   `e2e/multicacli`. CI runs it in the `test` workflow, `e2e` job.
-- Regenerate docs with `go generate ./...` after you change a schema.
+- Regenerate docs with `just go-generate` after you change a schema. CI fails
+  when the result differs from what is committed.
 - `just schema-breaking-check` compares the schema with the last release and
   fails on a breaking difference (`docs/code/tf-breaking-changes.md`). CI runs
   it in the `schema` workflow against the pull request's base branch; the `breaking-change` label lets a pull request
