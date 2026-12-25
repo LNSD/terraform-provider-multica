@@ -14,6 +14,7 @@ import (
 
 func TestAccQuickAction_LookupByName_FindsTheAction(t *testing.T) {
 	//* Given
+	runtimeID := multicatest.RequireRuntimeID(t)
 	config := fmt.Sprintf(`
 resource "multica_agent" "test" {
   name       = "%[1]s-agent"
@@ -32,14 +33,14 @@ data "multica_quick_action" "test" {
   name       = multica_quick_action.test.name
   depends_on = [multica_quick_action.test]
 }
-`, testName("qa"), requireRuntimeID(t))
+`, multicatest.Name("qa"), runtimeID)
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

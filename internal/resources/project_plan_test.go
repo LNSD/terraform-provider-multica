@@ -21,7 +21,7 @@ resource "multica_project" "test" {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})

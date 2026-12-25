@@ -15,6 +15,7 @@ import (
 
 func TestAccProject_LookupByTitle_FindsTheProject(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_project" "test" {
   title  = %q
@@ -25,14 +26,14 @@ data "multica_project" "test" {
   title      = multica_project.test.title
   depends_on = [multica_project.test]
 }
-`, testName("project"))
+`, multicatest.Name("project"))
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -47,6 +48,7 @@ data "multica_project" "test" {
 
 func TestAccProject_TitleSharedByTwo_FailsPlan(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	// Project titles need not be unique, so the lookup cannot pick one.
 	config := fmt.Sprintf(`
 resource "multica_project" "one" {
@@ -61,7 +63,7 @@ data "multica_project" "test" {
   title      = %[1]q
   depends_on = [multica_project.one, multica_project.two]
 }
-`, testName("project-twice"))
+`, multicatest.Name("project-twice"))
 
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
@@ -71,7 +73,7 @@ data "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ErrorCheck:               failed.Record,
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -82,6 +84,7 @@ data "multica_project" "test" {
 
 func TestAccProject_UnknownTitle_FailsPlan(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := `
 data "multica_project" "test" {
   title = "no project has this title"
@@ -96,7 +99,7 @@ data "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ErrorCheck:               failed.Record,
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

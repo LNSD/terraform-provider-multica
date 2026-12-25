@@ -64,7 +64,7 @@ func newSquadAvatarSnapshot(step string) *squadAvatarSnapshot {
 // Record captures the avatar file's URL and reads the squad.
 func (s *squadAvatarSnapshot) Record(cli *multicacli.CLI) []statecheck.StateCheck {
 	return []statecheck.StateCheck{
-		captureAttr("multica_file.avatar", "url", &s.fileURL),
+		testlib.CaptureAttribute("multica_file.avatar", "url", &s.fileURL),
 		s.squad.Record("multica_squad.test", cli.SquadGet),
 	}
 }

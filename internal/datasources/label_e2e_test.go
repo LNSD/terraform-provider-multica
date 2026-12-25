@@ -15,6 +15,7 @@ import (
 
 func TestAccLabel_LookupByNameAndType_FindsTheLabel(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	// The same name on an issue label and an agent label: the resource type
 	// picks one.
 	config := fmt.Sprintf(`
@@ -39,14 +40,14 @@ data "multica_label" "agent" {
   resource_type = "agent"
   depends_on    = [multica_label.issue, multica_label.agent]
 }
-`, testName("label"))
+`, multicatest.Name("label"))
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -63,6 +64,7 @@ data "multica_label" "agent" {
 
 func TestAccLabel_EmptyResourceType_FailsPlan(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	// The server would read "" as issue, which state would not record.
 	config := `
 data "multica_label" "test" {
@@ -79,7 +81,7 @@ data "multica_label" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ErrorCheck:               failed.Record,
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

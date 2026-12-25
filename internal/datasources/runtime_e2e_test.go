@@ -13,7 +13,7 @@ import (
 
 func TestAccRuntime_LookupByName_FindsTheRuntime(t *testing.T) {
 	//* Given
-	runtimeID := requireRuntimeID(t)
+	runtimeID := multicatest.RequireRuntimeID(t)
 	// The runtime `just test-acceptance-workspace` registers.
 	config := `
 data "multica_runtime" "test" {
@@ -26,7 +26,7 @@ data "multica_runtime" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

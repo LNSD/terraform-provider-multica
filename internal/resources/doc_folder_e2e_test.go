@@ -7,7 +7,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -40,16 +39,15 @@ resource "multica_doc_folder" "test" {
 
 func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	prefix := testName("folder")
+	multicatest.RequireServer(t)
+	prefix := multicatest.Name("folder")
 	created := multicatest.NewState("created")
-	moving := multicatest.NewPlan("moving")
 	moved := multicatest.NewState("moved")
 	unparented := multicatest.NewState("unparented")
 	steps := []resource.TestStep{
 		{Config: docFolderConfig(prefix, prefix, "a"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		{
 			Config:            docFolderConfig(prefix, prefix+"-renamed", "b"),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{moving.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{moved.Record()},
 		},
 		{Config: docFolderConfig(prefix, prefix+"-renamed", ""), ConfigStateChecks: []statecheck.StateCheck{unparented.Record()}},
@@ -59,7 +57,7 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -68,9 +66,9 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("id"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("title"), knownvalue.StringExact(prefix)),
 	)
-	moving.Check(t, plancheck.ExpectResourceAction("multica_doc_folder.test", plancheck.ResourceActionUpdate))
 	moved.Check(t, statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("title"), knownvalue.StringExact(prefix+"-renamed")))
 	unparented.Check(t, statecheck.ExpectKnownValue("multica_doc_folder.test", tfjsonpath.New("parent_id"), knownvalue.StringExact("")))
+	assertSameID(t, "multica_doc_folder.test", created, moved, unparented)
 	// Destroy leaves the folders in Multica: a token cannot delete them.
 	assertLeftInPlace(t, unparented, "multica_doc_folder", getDocFolder)
 }
@@ -78,7 +76,7 @@ func TestAccDocFolder_CreateRenameMoveImport_ConvergesWithConfig(t *testing.T) {
 func TestAccDocFolder_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
 	useOwnWorkspace(t, "folder-deleted")
-	prefix := testName("folder-deleted")
+	prefix := multicatest.Name("folder-deleted")
 	vanished := newRecreation("multica_doc_folder.test")
 	steps := vanished.steps(t, docFolderConfig(prefix, prefix, "a"),
 		func(ctx context.Context, _ *client.Client, attribute func(string) string) error {
@@ -88,7 +86,7 @@ func TestAccDocFolder_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -106,7 +104,8 @@ func getDocFolder(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccDocFolder_Query_FindsDocFolder(t *testing.T) {
 	//* Given
-	title := testName("folder-query")
+	multicatest.RequireServer(t)
+	title := multicatest.Name("folder-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -128,7 +127,7 @@ resource "multica_doc_folder" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

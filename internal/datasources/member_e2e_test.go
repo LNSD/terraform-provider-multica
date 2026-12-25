@@ -19,7 +19,7 @@ import (
 
 func TestAccMember_LookupByEmail_FindsTheOwner(t *testing.T) {
 	//* Given
-	email := requireMemberEmail(t)
+	email := multicatest.RequireMemberEmail(t)
 	// Upper case, to show the lookup ignores case.
 	config := fmt.Sprintf(`
 data "multica_member" "test" {
@@ -32,7 +32,7 @@ data "multica_member" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -48,6 +48,7 @@ data "multica_member" "test" {
 
 func TestAccMember_UnknownEmail_FailsPlan(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := `
 data "multica_member" "test" {
   email = "nobody@example.com"
@@ -60,7 +61,7 @@ data "multica_member" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		ErrorCheck:               failed.Record,
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

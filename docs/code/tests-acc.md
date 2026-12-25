@@ -1,6 +1,6 @@
 ---
 name: "tests-acc"
-description: "What an acceptance test of a resource must check: create, update and import steps, a destroy assertion wherever destroy has an outcome the API exposes, state recorded in the steps and asserted with statecheck under Then instead of the legacy Check, workspace names unique per run, and which CLI the suite runs under, with query tests skipping on OpenTofu. Load when writing or reviewing a TestAcc test or adding a resource"
+description: "What an acceptance test of a resource must check: create, update and import steps, a destroy assertion wherever destroy has an outcome the API exposes, state recorded in the steps and asserted with statecheck under Then instead of the legacy Check, workspace names unique per run, which CLI the suite runs under, with query tests skipping on OpenTofu, how a test requires its environment, and where drift of unset attributes is tested. Load when writing or reviewing a TestAcc test or adding a resource"
 type: "core"
 scope: "global"
 ---
@@ -21,6 +21,11 @@ and update steps prove the read converges with the configuration, and the import
 reads back the same state. A resource whose every attribute forces replacement replaces it instead of
 updating it.
 
+The test proves the update happened in place by comparing the object's ID across the recorded steps, with
+`assertSameID`: a replacement gives the object a new one. A resource identified by its configuration, such as
+a workspace setting or an assignment, keeps its ID through a replacement, so its test asserts that the
+planned action is an update.
+
 ```go
 // ✅ Good — create, update in place, then import
 steps := []resource.TestStep{
@@ -28,6 +33,9 @@ steps := []resource.TestStep{
 	{Config: widgetConfig(name+"-2", "#ef4444")},
 	{ResourceName: "multica_widget.test", ImportState: true, ImportStateVerify: true},
 }
+
+//* Then
+assertSameID(t, "multica_widget.test", created, updated)
 ```
 
 ## 2. Then Proves What Destroy Does
@@ -89,7 +97,7 @@ against one server, or a run after a failed one left objects behind, never colli
 
 ```go
 // ✅ Good — a rerun after a crash does not trip over its own leftovers
-name := fmt.Sprintf("tf-acc-widget-%d", os.Getpid())
+name := multicatest.Name("widget")
 ```
 
 ## 5. Both CLIs, and Tests One CLI Lacks Skip
@@ -104,14 +112,36 @@ skips below 1.14, the version OpenTofu reports.
 // ✅ Good — runs under Terraform, reported as skipped under OpenTofu
 resource.Test(t, resource.TestCase{
 	TerraformVersionChecks:   queryVersionChecks,
-	ProtoV6ProviderFactories: testProviderFactories,
+	ProtoV6ProviderFactories: providerFactories,
 	Steps:                    steps,
 })
 ```
 
+## 6. Every Test Requires Its Environment
+
+The first statement of an acceptance test is a `Require` function of `internal/multicatest`, or a helper that
+calls one, so an acceptance run with a missing variable fails by naming it. `RequireServer` is for any test,
+`RequireRuntimeID` for one that creates agents and `RequireMemberEmail` for one that needs a member; the last
+two include the first.
+
+```go
+// ✅ Good — a run without a server says which variable is missing
+//* Given
+multicatest.RequireServer(t)
+name := multicatest.Name("widget")
+```
+
+## 7. Changes Made in Multica to Unset Attributes
+
+A test that changes an unset attribute in Multica and checks that an apply keeps it lives in the e2e suite,
+which makes the change and reads the result through the `multica` CLI.
+
 ## Checklist
 
 - [ ] Every resource has a test with create, update (or replace) and `ImportStateVerify` import steps
+- [ ] That test proves the update kept the ID, or planned an update where the configuration is the identity
+- [ ] The first statement is a `multicatest.Require` function, or a helper that calls one
+- [ ] A change made in Multica to an unset attribute is tested in `e2e/`
 - [ ] Each test asserts under `//* Then` the outcome destroy exposes (gone, or cleared), or a comment says why there is none
 - [ ] No `Check`, `CheckDestroy` or `ExpectError`: steps record, and `statecheck` values run under `//* Then`
 - [ ] Values shared between steps go through `statecheck.CompareValue` or a capturing `knownvalue.Check`

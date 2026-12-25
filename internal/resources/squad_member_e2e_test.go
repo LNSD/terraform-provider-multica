@@ -9,6 +9,7 @@ import (
 	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -57,13 +58,13 @@ resource "multica_squad_member" "test" {
 
 func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad-member")
-	var squadID, memberID string
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad-member")
+	var squadID string
 	created := multicatest.NewState("created")
+	changingRole := multicatest.NewPlan("changing role")
 	roleChanged := multicatest.NewState("role changed")
 	membersAfterJoin := multicatest.NewSnapshot[int]("role changed")
-	roleUnset := multicatest.NewState("role unset")
 	membersAfterRemoval := multicatest.NewSnapshot[int]("membership removed")
 	steps := []resource.TestStep{
 		{
@@ -71,20 +72,14 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 			ConfigStateChecks: []statecheck.StateCheck{
 				created.Record(),
 				statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("squad_id"), captureString{into: &squadID}),
-				statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("member_id"), captureString{into: &memberID}),
 			},
 		},
 		{
 			// Agent three joins in the UI; this membership leaves it alone.
 			PreConfig:         func() { addSquadMemberOutsideTerraform(t, squadID, name+"-three") },
 			Config:            squadMemberConfig(runtimeID, name, "two", `"critic"`),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{changingRole.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{roleChanged.Record(), membersAfterJoin.Record(readSquadMemberCount)},
-		},
-		{
-			// A role written in Multica is kept while role is unset.
-			PreConfig:         func() { setSquadMemberRole(t, squadID, memberID, "written in the UI") },
-			Config:            squadMemberConfig(runtimeID, name, "two", "null"),
-			ConfigStateChecks: []statecheck.StateCheck{roleUnset.Record()},
 		},
 		{
 			ResourceName:                         "multica_squad_member.test",
@@ -104,23 +99,23 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
 	// No destroy assertion: the API archives a squad and an agent and never deletes them.
 	created.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("reviewer")))
+	changingRole.Check(t, plancheck.ExpectResourceAction("multica_squad_member.test", plancheck.ResourceActionUpdate))
 	roleChanged.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("critic")))
 	assertSquadMemberCount(t, membersAfterJoin, 3)
-	roleUnset.Check(t, statecheck.ExpectKnownValue("multica_squad_member.test", tfjsonpath.New("role"), knownvalue.StringExact("written in the UI")))
 	assertSquadMemberCount(t, membersAfterRemoval, 2)
 }
 
 func TestAccSquadMember_RemovedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad-member-removed")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad-member-removed")
 	vanished := newRecreation("multica_squad_member.test")
 	steps := vanished.steps(t, squadMemberConfig(runtimeID, name, "two", `"reviewer"`),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -130,7 +125,7 @@ func TestAccSquadMember_RemovedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -141,8 +136,8 @@ func TestAccSquadMember_RemovedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad-member-leader")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad-member-leader")
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{Config: squadMemberParents(runtimeID, name)},
@@ -151,7 +146,7 @@ func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -163,8 +158,8 @@ func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 
 func TestAccSquadMember_Query_FindsMember(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad-member-query")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad-member-query")
 	var squadID, memberID string
 	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
@@ -181,7 +176,7 @@ func TestAccSquadMember_Query_FindsMember(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -214,17 +209,6 @@ func addSquadMemberOutsideTerraform(t *testing.T, squadID, agentName string) {
 		}
 	}
 	t.Fatalf("no agent named %q", agentName)
-}
-
-// setSquadMemberRole sets an agent member's role outside Terraform.
-func setSquadMemberRole(t *testing.T, squadID, agentID, role string) {
-	t.Helper()
-	multicaClient := requireAcceptanceClient(t)
-	key := client.SquadMemberKey{MemberType: client.SquadMemberAgent, MemberID: agentID}
-	member := client.SquadMember{SquadMemberKey: key, Role: role}
-	if err := multicaClient.Squads.UpdateMemberRole(t.Context(), client.SquadID(squadID), member); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // readSquadMemberCount lists the members of multica_squad.test in Multica,

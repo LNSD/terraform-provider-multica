@@ -41,7 +41,7 @@ func TestAgentPlan_WithCustomEnvUnsetAndEnvSetOutsideTerraform_PlansNoChange(t *
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -70,7 +70,7 @@ func TestAgentRead_WithCustomEnvUnsetAndEnvEndpointsRefused_Succeeds(t *testing.
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -95,7 +95,7 @@ func TestAgentUpdate_WithCustomEnvRemovedFromConfig_PlansNoChangeAndWritesNothin
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -138,7 +138,7 @@ import {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -168,7 +168,7 @@ resource "multica_agent" "test" {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

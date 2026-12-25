@@ -13,7 +13,7 @@ import (
 
 func TestAccRuntimes_ProviderFilter_KeepsOnlyThatProvider(t *testing.T) {
 	//* Given
-	runtimeID := requireRuntimeID(t)
+	runtimeID := multicatest.RequireRuntimeID(t)
 	// `just test-acceptance-workspace` registers one runtime, of claude.
 	config := `
 data "multica_runtimes" "claude" {
@@ -30,7 +30,7 @@ data "multica_runtimes" "codex" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

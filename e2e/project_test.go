@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -162,6 +164,106 @@ func TestProject_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing
 	testlib.AssertDestroyed(t, final, "multica_project", cli.ProjectGet)
 }
 
+// projectLeadAgentConfig declares an agent and a project that leaves its Lead
+// Agent and check-in unset, so they are unmanaged.
+func projectLeadAgentConfig(title string) string {
+	return fmt.Sprintf(`
+resource "multica_agent" "lead" {
+  name       = "e2e-project-lead"
+  runtime_id = %q
+}
+
+resource "multica_project" "test" {
+  title = %q
+}
+`, os.Getenv(e2eRuntimeEnv), title)
+}
+
+// setLeadAgentInMultica gives the project *projectID a Lead Agent that checks
+// in every 30 minutes, as a user would in the UI. The CLI cannot set the
+// check-in, so this calls the API.
+func setLeadAgentInMultica(t *testing.T, projectID, agentID *string) func() {
+	t.Helper()
+	return func() {
+		url := os.Getenv(multicatest.EnvServerURL) + "/api/projects/" + *projectID
+		body := map[string]any{"lead_agent_id": *agentID, "checkin_enabled": true, "checkin_interval_seconds": 1800}
+		err := multicatest.SendJSON(t.Context(), multicatest.APIRequest{
+			Method:      http.MethodPut,
+			URL:         url,
+			Token:       os.Getenv(multicatest.EnvToken),
+			WorkspaceID: os.Getenv(multicatest.EnvWorkspace),
+			Body:        body,
+		}, nil)
+		if err != nil {
+			t.Fatalf("setting the Lead Agent in Multica: %v", err)
+		}
+	}
+}
+
+// expectLeadAgentKept expects the server to keep what setLeadAgentInMultica
+// set.
+func expectLeadAgentKept(agentID string) func(multicacli.Project) []testlib.Field {
+	return func(project multicacli.Project) []testlib.Field {
+		enabled, interval := false, int64(0)
+		if project.CheckinEnabled != nil {
+			enabled = *project.CheckinEnabled
+		}
+		if project.CheckinIntervalSeconds != nil {
+			interval = *project.CheckinIntervalSeconds
+		}
+		return []testlib.Field{
+			{Name: "title", Got: project.Title, Want: "e2e-lead-agent-renamed"},
+			{Name: "lead_agent_id", Got: testlib.Optional(project.LeadAgentID), Want: agentID},
+			{Name: "checkin_enabled", Got: fmt.Sprint(enabled), Want: "true"},
+			{Name: "checkin_interval_seconds", Got: fmt.Sprint(interval), Want: "1800"},
+		}
+	}
+}
+
+func TestProject_LeadAgentSetInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	var projectID, agentID string
+	final := multicatest.NewState("renamed")
+	reapplying := multicatest.NewPlan("reapplying")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.Project]("renamed")
+	steps := []resource.TestStep{
+		{
+			Config: projectLeadAgentConfig("e2e-lead-agent"),
+			ConfigStateChecks: []statecheck.StateCheck{
+				testlib.CaptureID("multica_project.test", &projectID),
+				testlib.CaptureID("multica_agent.lead", &agentID),
+			},
+		},
+		{
+			// The edits are not drift: the attributes are unmanaged.
+			PreConfig:        setLeadAgentInMultica(t, &projectID, &agentID),
+			Config:           projectLeadAgentConfig("e2e-lead-agent"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reapplying.Record()}},
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			Config:            projectLeadAgentConfig("e2e-lead-agent-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_project.test", cli.ProjectGet), final.Record()},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	reapplying.Check(t, plancheck.ExpectEmptyPlan())
+	renaming.Check(t, expectUpdateInPlace("multica_project.test")...)
+	renamed.Check(t, expectLeadAgentKept(agentID))
+	testlib.AssertDestroyed(t, final, "multica_project", cli.ProjectGet)
+}
+
 const projectPrivateWithRepoConfig = `
 resource "multica_project" "test" {
   title      = "e2e-private-project"
@@ -182,14 +284,19 @@ func TestProject_PrivateWithResource_ServerMatchesConfig(t *testing.T) {
 	cli := newCLI(t)
 	final := multicatest.NewState("created")
 	project := testlib.NewSnapshot[multicacli.Project]("created")
-	attached := &projectResourceSnapshot{step: "created"}
+	var projectID string
+	attached := testlib.NewSnapshot[multicacli.ProjectResource]("created")
 	steps := []resource.TestStep{
 		{
 			Config: projectPrivateWithRepoConfig,
-			ConfigStateChecks: append([]statecheck.StateCheck{
+			ConfigStateChecks: []statecheck.StateCheck{
+				testlib.CaptureID("multica_project.test", &projectID),
 				project.Record("multica_project.test", cli.ProjectGet),
+				attached.Record("multica_project_resource.test", func(ctx context.Context, id string) (multicacli.ProjectResource, error) {
+					return cli.ProjectResourceGet(ctx, projectID, id)
+				}),
 				final.Record(),
-			}, attached.Record(cli, "multica_project_resource.test")...),
+			},
 		},
 	}
 
@@ -203,66 +310,17 @@ func TestProject_PrivateWithResource_ServerMatchesConfig(t *testing.T) {
 	project.Check(t, func(project multicacli.Project) []testlib.Field {
 		return []testlib.Field{{Name: "visibility", Got: project.Visibility, Want: "private"}}
 	})
-	attached.checkRepo(t)
-	testlib.AssertDestroyed(t, final, "multica_project", cli.ProjectGet)
-}
-
-// projectResourceSnapshot records, at the step it is in, the project
-// resources the server lists on the project of a multica_project_resource,
-// and that resource's ID.
-type projectResourceSnapshot struct {
-	step, id, projectID string
-	resources           []multicacli.ProjectResource
-	err                 error
-}
-
-// Record captures the ID and project of the project resource at address,
-// then lists its project's resources through cli.
-func (s *projectResourceSnapshot) Record(cli *multicacli.CLI, address string) []statecheck.StateCheck {
-	return []statecheck.StateCheck{
-		testlib.CaptureID(address, &s.id),
-		captureAttr(address, "project_id", &s.projectID),
-		projectResourceRecorder{into: s, cli: cli},
-	}
-}
-
-type projectResourceRecorder struct {
-	into *projectResourceSnapshot
-	cli  *multicacli.CLI
-}
-
-func (r projectResourceRecorder) CheckState(ctx context.Context, _ statecheck.CheckStateRequest, _ *statecheck.CheckStateResponse) {
-	r.into.err = testlib.Eventually(ctx, func(ctx context.Context) error {
-		resources, err := r.cli.ProjectResourceList(ctx, r.into.projectID)
-		r.into.resources = resources
-		return err
-	})
-}
-
-// checkRepo fails t unless the recorded project resource is attached to its
-// project with the github_repo URL and label of
-// projectPrivateWithRepoConfig.
-func (s *projectResourceSnapshot) checkRepo(t *testing.T) {
-	t.Helper()
-	if s.err != nil {
-		t.Errorf("%s: %v", s.step, s.err)
-		return
-	}
-	for _, found := range s.resources {
-		if found.ID != s.id {
-			continue
-		}
+	attached.Check(t, func(attached multicacli.ProjectResource) []testlib.Field {
 		var ref struct {
 			URL string `json:"url"`
 		}
-		if err := json.Unmarshal(found.ResourceRef, &ref); err != nil {
-			t.Errorf("%s: resource_ref: %v", s.step, err)
-			return
+		if err := json.Unmarshal(attached.ResourceRef, &ref); err != nil {
+			t.Errorf("created: resource_ref: %v", err)
 		}
-		if ref.URL != "https://github.com/LNSD/terraform-provider-multica" || testlib.Optional(found.Label) != "provider" {
-			t.Errorf("%s, on the server: url = %q, label = %q, want the provider repository labelled provider", s.step, ref.URL, testlib.Optional(found.Label))
+		return []testlib.Field{
+			{Name: "resource_ref.url", Got: ref.URL, Want: "https://github.com/LNSD/terraform-provider-multica"},
+			{Name: "label", Got: testlib.Optional(attached.Label), Want: "provider"},
 		}
-		return
-	}
-	t.Errorf("%s: project resource %s is not attached to project %s on the server", s.step, s.id, s.projectID)
+	})
+	testlib.AssertDestroyed(t, final, "multica_project", cli.ProjectGet)
 }

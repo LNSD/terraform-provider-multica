@@ -75,3 +75,77 @@ func TestIssueView_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	updated.Check(t, expectIssueView("e2e-view-renamed", "", "done"))
 	testlib.AssertDestroyed(t, final, "multica_issue_view", cli.IssueViewGet)
 }
+
+// issueViewNameOnlyConfig declares a view that leaves visibility and display
+// unset, so they are unmanaged.
+func issueViewNameOnlyConfig(name string) string {
+	return fmt.Sprintf(`
+resource "multica_issue_view" "test" {
+  name       = %q
+  scope_type = "workspace"
+  query      = jsonencode({})
+}
+`, name)
+}
+
+// editIssueViewInMultica makes the view *id private and changes its layout
+// through the CLI, as a user would in the UI.
+func editIssueViewInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		if err := cli.IssueViewUpdate(t.Context(), *id, "--visibility", "private", "--view-mode", "board"); err != nil {
+			t.Fatalf("editing the view in Multica: %v", err)
+		}
+	}
+}
+
+// expectIssueViewEditsKept expects the server to keep what
+// editIssueViewInMultica set.
+func expectIssueViewEditsKept(view multicacli.IssueView) []testlib.Field {
+	return []testlib.Field{
+		{Name: "name", Got: view.Name, Want: "e2e-unmanaged-view-renamed"},
+		{Name: "visibility", Got: view.Visibility, Want: "private"},
+		{Name: "display.viewMode", Got: fmt.Sprint(view.Display["viewMode"]), Want: "board"},
+	}
+}
+
+func TestIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	var id string
+	final := multicatest.NewState("renamed")
+	reapplying := multicatest.NewPlan("reapplying")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.IssueView]("renamed")
+	steps := []resource.TestStep{
+		{
+			Config:            issueViewNameOnlyConfig("e2e-unmanaged-view"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_issue_view.test", &id)},
+		},
+		{
+			// The edits are not drift: the attributes are unmanaged.
+			PreConfig:        editIssueViewInMultica(t, cli, &id),
+			Config:           issueViewNameOnlyConfig("e2e-unmanaged-view"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reapplying.Record()}},
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			Config:            issueViewNameOnlyConfig("e2e-unmanaged-view-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_issue_view.test", cli.IssueViewGet), final.Record()},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	reapplying.Check(t, plancheck.ExpectEmptyPlan())
+	renaming.Check(t, expectUpdateInPlace("multica_issue_view.test")...)
+	renamed.Check(t, expectIssueViewEditsKept)
+	testlib.AssertDestroyed(t, final, "multica_issue_view", cli.IssueViewGet)
+}

@@ -12,23 +12,9 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
-// envWorkspace names the workspace the provider is configured for.
-const envWorkspace = "MULTICA_WORKSPACE"
-
-// requireWorkspaceID returns the test workspace, failing an acceptance run
-// that lacks it. Without TF_ACC, resource.Test skips the test.
-func requireWorkspaceID(t *testing.T) string {
-	t.Helper()
-	workspaceID := os.Getenv(envWorkspace)
-	if workspaceID == "" && os.Getenv("TF_ACC") != "" {
-		t.Fatalf("%s must be set for acceptance tests", envWorkspace)
-	}
-	return workspaceID
-}
-
 func TestAccWorkspace_OfTheProvider_ReadsTheWorkspace(t *testing.T) {
 	//* Given
-	workspaceID := requireWorkspaceID(t)
+	multicatest.RequireServer(t)
 	// The workspace `just test-acceptance-workspace` creates, with the slug
 	// "acceptance".
 	config := `data "multica_workspace" "test" {}`
@@ -38,7 +24,7 @@ func TestAccWorkspace_OfTheProvider_ReadsTheWorkspace(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -47,7 +33,7 @@ func TestAccWorkspace_OfTheProvider_ReadsTheWorkspace(t *testing.T) {
 	// The multica_workspace_settings tests may change the name, issue prefix
 	// and settings meanwhile, so only their presence is checked.
 	applied.Check(t,
-		statecheck.ExpectKnownValue("data.multica_workspace.test", tfjsonpath.New("id"), knownvalue.StringExact(workspaceID)),
+		statecheck.ExpectKnownValue("data.multica_workspace.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(multicatest.EnvWorkspace))),
 		statecheck.ExpectKnownValue("data.multica_workspace.test", tfjsonpath.New("slug"), knownvalue.StringExact("acceptance")),
 		statecheck.ExpectKnownValue("data.multica_workspace.test", tfjsonpath.New("name"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue("data.multica_workspace.test", tfjsonpath.New("issue_prefix"), knownvalue.NotNull()),

@@ -35,8 +35,8 @@ resource "multica_agent" "test" {
 
 func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("skill")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("skill")
 	// SKILL.md is the skill's content, so source_dir leaves it out.
 	sourceDir := t.TempDir()
 	for filePath, content := range map[string]string{"SKILL.md": "# Test skill", "a.md": "a3", "scripts/c.sh": "c"} {
@@ -70,7 +70,7 @@ func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -93,13 +93,14 @@ func TestAccSkill_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			"scripts/c.sh": knownvalue.StringExact("2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"),
 		})),
 	)
+	assertSameID(t, "multica_skill.test", created, updated, fromDir)
 	assertDestroyed(t, fromDir, "multica_skill", getSkill)
 }
 
 func TestAccSkill_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("skill-deleted")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("skill-deleted")
 	vanished := newRecreation("multica_skill.test")
 	steps := vanished.steps(t, skillConfig(runtimeID, name, "", "[]"),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -108,7 +109,7 @@ func TestAccSkill_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -125,7 +126,8 @@ func getSkill(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccSkill_Query_FindsSkill(t *testing.T) {
 	//* Given
-	name := testName("skill-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("skill-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -148,7 +150,7 @@ resource "multica_skill" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

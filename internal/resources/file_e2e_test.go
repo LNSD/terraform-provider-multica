@@ -46,8 +46,8 @@ resource "multica_agent" "test" {
 
 func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("file")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("file")
 	uploaded := multicatest.NewState("uploaded")
 	replacing := multicatest.NewPlan("replacing")
 	replaced := multicatest.NewState("replaced")
@@ -89,7 +89,7 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -106,13 +106,13 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 
 func TestAccFile_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_file" "test" {
   filename       = "%s.png"
   content_base64 = %q
 }
-`, testName("file-deleted"), blackPixelPNG)
+`, multicatest.Name("file-deleted"), blackPixelPNG)
 	vanished := newRecreation("multica_file.test")
 	steps := vanished.steps(t, config,
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -121,7 +121,7 @@ resource "multica_file" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

@@ -25,8 +25,8 @@ resource "multica_agent" "test" {
 
 func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-settings")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-settings")
 	// The server masks the gateway token on read; the plan after each apply
 	// must still be empty.
 	set := `
@@ -62,7 +62,7 @@ func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -83,4 +83,5 @@ func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_agent.test", at("runtime_config"), knownvalue.StringExact("{}")),
 	)
 	unsetting.Check(t, plancheck.ExpectEmptyPlan())
+	assertSameID(t, "multica_agent.test", setState, clearedState)
 }

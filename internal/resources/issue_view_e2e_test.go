@@ -2,14 +2,12 @@ package resources_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -39,9 +37,9 @@ resource "multica_issue_view" "test" {
 
 func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	name := testName("view")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("view")
 	created := multicatest.NewState("created")
-	updating := multicatest.NewPlan("updating")
 	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{
@@ -52,7 +50,6 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 			// Clearing scope_variant and changing the query is an update in
 			// place that names the revision it was planned against.
 			Config:            issueViewConfig(name+"-2", "null", `jsonencode({ statusFilters = ["todo", "in_progress"], includeNoAssignee = true })`),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_issue_view.test", ImportState: true, ImportStateVerify: true},
@@ -61,7 +58,7 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -73,19 +70,19 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.StringExact("agents")),
 		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(1)),
 	)
-	updating.Check(t, plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate))
 	updated.Check(t,
 		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
 		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("scope_variant"), knownvalue.Null()),
 		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("revision"), knownvalue.Int64Exact(2)),
 	)
+	assertSameID(t, "multica_issue_view.test", created, updated)
 	assertDestroyed(t, updated, "multica_issue_view", getIssueView)
 }
 
 func TestAccIssueView_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("view-deleted")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("view-deleted")
 	vanished := newRecreation("multica_issue_view.test")
 	steps := vanished.steps(t, issueViewConfig(name, "null", `jsonencode({ statusFilters = ["todo"] })`),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -94,94 +91,13 @@ func TestAccIssueView_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
 	vanished.assertRecreated(t)
 	assertDestroyed(t, vanished.recreated, "multica_issue_view", getIssueView)
-}
-
-// unmanagedIssueViewConfig is a workspace view that leaves visibility and
-// display unset.
-func unmanagedIssueViewConfig(name string) string {
-	return fmt.Sprintf(`
-resource "multica_issue_view" "test" {
-  name       = %q
-  scope_type = "workspace"
-  query      = jsonencode({})
-}
-`, name)
-}
-
-func TestAccIssueView_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
-	//* Given
-	name := testName("view-ui")
-	var viewID string
-	// editInMultica makes the view private and saves a layout, as a user
-	// would in the app.
-	editInMultica := func() {
-		multicaClient := requireAcceptanceClient(t)
-		id := client.IssueViewID(viewID)
-		view, err := multicaClient.IssueViews.Get(t.Context(), id)
-		if err != nil {
-			t.Fatalf("IssueViews.Get() error = %v", err)
-		}
-		_, err = multicaClient.IssueViews.Update(t.Context(), id, client.UpdateIssueViewRequest{
-			Visibility:        new(client.IssueViewPrivate),
-			Display:           json.RawMessage(`{"viewMode":"board"}`),
-			ExpectedRevision:  view.Revision,
-			DefinitionVersion: &view.DefinitionVersion,
-		})
-		if err != nil {
-			t.Fatalf("IssueViews.Update() error = %v", err)
-		}
-	}
-	created := multicatest.NewState("created")
-	editedOutside := multicatest.NewPlan("edited outside")
-	renaming := multicatest.NewPlan("renaming")
-	renamed := multicatest.NewState("renamed")
-	steps := []resource.TestStep{
-		{
-			Config: unmanagedIssueViewConfig(name),
-			ConfigStateChecks: []statecheck.StateCheck{
-				created.Record(),
-				statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("id"), captureString{&viewID}),
-			},
-		},
-		{
-			PreConfig:        editInMultica,
-			Config:           unmanagedIssueViewConfig(name),
-			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{editedOutside.Record()}},
-		},
-		{
-			// Renaming is an update in place, which must not send the
-			// attributes the configuration leaves unset.
-			Config:            unmanagedIssueViewConfig(name + "-renamed"),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
-			ConfigStateChecks: []statecheck.StateCheck{renamed.Record()},
-		},
-	}
-
-	//* When
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
-		Steps:                    steps,
-	})
-
-	//* Then
-	created.Check(t,
-		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")),
-		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact("{}")),
-	)
-	editedOutside.Check(t, plancheck.ExpectEmptyPlan())
-	renaming.Check(t, plancheck.ExpectResourceAction("multica_issue_view.test", plancheck.ResourceActionUpdate))
-	renamed.Check(t,
-		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("visibility"), knownvalue.StringExact("private")),
-		statecheck.ExpectKnownValue("multica_issue_view.test", tfjsonpath.New("display"), knownvalue.StringExact(`{"viewMode":"board"}`)),
-	)
-	assertDestroyed(t, renamed, "multica_issue_view", getIssueView)
 }
 
 // getIssueView is the lookup assertDestroyed runs for multica_issue_view.
@@ -192,6 +108,7 @@ func getIssueView(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccIssueView_ScopeIDOnWorkspaceView_FailsPlan(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	// Multica would drop the scope_id of a workspace view.
 	config := `
 resource "multica_issue_view" "test" {
@@ -209,7 +126,7 @@ resource "multica_issue_view" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -221,7 +138,8 @@ resource "multica_issue_view" "test" {
 
 func TestAccIssueView_Query_FindsView(t *testing.T) {
 	//* Given
-	name := testName("view-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("view-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -239,7 +157,7 @@ func TestAccIssueView_Query_FindsView(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

@@ -16,7 +16,7 @@ import (
 )
 
 // runtimeProfileNameOnlyConfig declares a runtime profile that leaves its
-// description unset, so it is unmanaged.
+// description and enabled unset, so they are unmanaged.
 func runtimeProfileNameOnlyConfig(displayName string) string {
 	return fmt.Sprintf(`
 resource "multica_runtime_profile" "test" {
@@ -28,12 +28,12 @@ resource "multica_runtime_profile" "test" {
 `, displayName)
 }
 
-// editRuntimeProfileInMultica changes, through the CLI, the description the
-// configuration leaves unset on the object *id, as a user would in the UI.
+// editRuntimeProfileInMultica describes and disables the runtime profile *id
+// through the CLI, as a user would in the UI.
 func editRuntimeProfileInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
 	t.Helper()
 	return func() {
-		if err := cli.RuntimeProfileUpdate(t.Context(), *id, "--description", "set in the UI"); err != nil {
+		if err := cli.RuntimeProfileUpdate(t.Context(), *id, "--description", "set in the UI", "--enabled=false"); err != nil {
 			t.Fatalf("editing multica_runtime_profile.test in Multica: %v", err)
 		}
 	}
@@ -45,6 +45,7 @@ func expectRuntimeProfileEditsKept(profile multicacli.RuntimeProfile) []testlib.
 	return []testlib.Field{
 		{Name: "display_name", Got: profile.DisplayName, Want: "e2e-unmanaged-runtime-profile-renamed"},
 		{Name: "description", Got: testlib.Optional(profile.Description), Want: "set in the UI"},
+		{Name: "enabled", Got: fmt.Sprint(profile.Enabled), Want: "false"},
 	}
 }
 

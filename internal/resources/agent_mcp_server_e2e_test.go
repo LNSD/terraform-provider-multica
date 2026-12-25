@@ -47,30 +47,25 @@ resource "multica_mcp_server" "test" {
 
 func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-mcp")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-mcp")
 	var assignment assignmentIDs
 	assigned := multicatest.NewState("assigned")
+	disabling := multicatest.NewPlan("disabling")
 	disabled := multicatest.NewState("disabled")
 	enabled := multicatest.NewState("enabled")
-	disabledInMultica := multicatest.NewState("disabled in Multica")
 	unassigned := multicatest.NewSnapshot[serverAssignment]("unassigned")
 	steps := []resource.TestStep{
 		{
 			Config:            agentMCPServerConfig(runtimeID, name, "null"),
 			ConfigStateChecks: append(assignment.capture(), assigned.Record()),
 		},
-		{Config: agentMCPServerConfig(runtimeID, name, "false"), ConfigStateChecks: []statecheck.StateCheck{disabled.Record()}},
-		{Config: agentMCPServerConfig(runtimeID, name, "true"), ConfigStateChecks: []statecheck.StateCheck{enabled.Record()}},
 		{
-			// Disable the assignment in Multica, as the UI does; an apply
-			// with enabled unset keeps it disabled.
-			Config: agentMCPServerConfig(runtimeID, name, "null"),
-			PreConfig: func() {
-				setMCPServerAssignmentEnabled(t, assignment.agentID, assignment.serverID, false)
-			},
-			ConfigStateChecks: []statecheck.StateCheck{disabledInMultica.Record()},
+			Config:            agentMCPServerConfig(runtimeID, name, "false"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{disabling.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{disabled.Record()},
 		},
+		{Config: agentMCPServerConfig(runtimeID, name, "true"), ConfigStateChecks: []statecheck.StateCheck{enabled.Record()}},
 		{
 			ResourceName:                         "multica_agent_mcp_server.test",
 			ImportState:                          true,
@@ -88,23 +83,23 @@ func TestAccAgentMCPServer_AssignToggleImport_ConvergesWithConfig(t *testing.T) 
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
 	assigned.Check(t, statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)))
+	disabling.Check(t, plancheck.ExpectResourceAction("multica_agent_mcp_server.test", plancheck.ResourceActionUpdate))
 	disabled.Check(t, statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)))
 	enabled.Check(t, statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)))
-	disabledInMultica.Check(t, statecheck.ExpectKnownValue("multica_agent_mcp_server.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)))
 	assertUnassigned(t, unassigned)
 	assertAgentMCPServerUnassigned(t, assignment)
 }
 
 func TestAccAgentMCPServer_ServerDeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-mcp-gone")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-mcp-gone")
 	var assignment assignmentIDs
 	vanished := newRecreation("multica_agent_mcp_server.test")
 	steps := vanished.steps(t, agentMCPServerConfig(runtimeID, name, "false"),
@@ -116,7 +111,7 @@ func TestAccAgentMCPServer_ServerDeletedOutsideTerraform_IsCreatedAgain(t *testi
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -128,8 +123,8 @@ func TestAccAgentMCPServer_ServerDeletedOutsideTerraform_IsCreatedAgain(t *testi
 
 func TestAccAgentMCPServer_CreateOverExistingAssignment_Refuses(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-mcp-existing")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-mcp-existing")
 	var failed multicatest.Errors
 	final := multicatest.NewState("left as it was")
 	leftAsItWas := multicatest.NewSnapshot[serverAssignment]("left as it was")
@@ -149,7 +144,7 @@ func TestAccAgentMCPServer_CreateOverExistingAssignment_Refuses(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -282,8 +277,8 @@ func assertAssignedDisabled(t *testing.T, recorded *multicatest.Snapshot[serverA
 
 func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-mcp-query")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-mcp-query")
 	var assignment assignmentIDs
 	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
@@ -294,7 +289,7 @@ func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -304,14 +299,4 @@ func TestAccAgentMCPServer_Query_FindsAgentMCPServer(t *testing.T) {
 		"server_id": expectCaptured{from: &assignment.serverID},
 	})...)
 	assertAgentMCPServerUnassigned(t, assignment)
-}
-
-// setMCPServerAssignmentEnabled toggles the agent's MCP server assignment,
-// set outside Terraform as a user would in the UI.
-func setMCPServerAssignmentEnabled(t *testing.T, agentID, serverID string, enabled bool) {
-	t.Helper()
-	multicaClient := requireAcceptanceClient(t)
-	if err := multicaClient.MCPServers.SetEnabled(t.Context(), client.AgentID(agentID), client.MCPServerID(serverID), enabled); err != nil {
-		t.Fatalf("MCPServers.SetEnabled() error = %v", err)
-	}
 }

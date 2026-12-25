@@ -56,7 +56,7 @@ func (s *triggerSnapshot) Record(cli *multicacli.CLI) []statecheck.StateCheck {
 		return cli.AutopilotTriggerGet(ctx, s.autopilotID, id)
 	}
 	return []statecheck.StateCheck{
-		captureAttr("multica_autopilot_trigger.test", "autopilot_id", &s.autopilotID),
+		testlib.CaptureAttribute("multica_autopilot_trigger.test", "autopilot_id", &s.autopilotID),
 		s.trigger.Record("multica_autopilot_trigger.test", get),
 	}
 }
@@ -75,16 +75,19 @@ func expectSecretHint(want string) func(multicacli.AutopilotTrigger) []testlib.F
 	}
 }
 
-func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) {
-	//* Given
-	cli := newCLI(t)
-	signed := func(secret string, version int) string {
-		return autopilotTriggerConfig(fmt.Sprintf(`
+// signedTriggerConfig declares a webhook trigger with a write-only signing
+// secret.
+func signedTriggerConfig(secret string, version int) string {
+	return autopilotTriggerConfig(fmt.Sprintf(`
   kind                      = "webhook"
   provider_name             = "github"
   signing_secret_wo         = %q
   signing_secret_wo_version = %d`, secret, version))
-	}
+}
+
+func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
 	schedule := newTriggerSnapshot("schedule")
 	webhook := newTriggerSnapshot("webhook")
 	secretSet := newTriggerSnapshot("secret set")
@@ -109,9 +112,9 @@ func TestAutopilotTrigger_ScheduleThenWebhook_ServerMatchesConfig(t *testing.T) 
 		},
 		// The signing secret is set in place, then sent again only on a
 		// version bump.
-		{Config: signed("e2e-signing-secret-AAAA", 1), ConfigStateChecks: secretSet.Record(cli)},
-		{Config: signed("e2e-signing-secret-BBBB", 1), ConfigStateChecks: secretChanged.Record(cli)},
-		{Config: signed("e2e-signing-secret-BBBB", 2), ConfigStateChecks: versionBumped.Record(cli)},
+		{Config: signedTriggerConfig("e2e-signing-secret-AAAA", 1), ConfigStateChecks: secretSet.Record(cli)},
+		{Config: signedTriggerConfig("e2e-signing-secret-BBBB", 1), ConfigStateChecks: secretChanged.Record(cli)},
+		{Config: signedTriggerConfig("e2e-signing-secret-BBBB", 2), ConfigStateChecks: versionBumped.Record(cli)},
 	}
 
 	//* When
@@ -193,7 +196,7 @@ func TestAutopilotTrigger_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t
 			Config: scheduleTriggerConfig("0 9 * * 1-5"),
 			ConfigStateChecks: []statecheck.StateCheck{
 				testlib.CaptureID("multica_autopilot_trigger.test", &id),
-				captureAttr("multica_autopilot_trigger.test", "autopilot_id", &autopilotID),
+				testlib.CaptureAttribute("multica_autopilot_trigger.test", "autopilot_id", &autopilotID),
 			},
 		},
 		{

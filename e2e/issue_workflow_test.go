@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
@@ -72,34 +73,6 @@ func expectWorkflowKeys(keys ...string) func(multicacli.Workflow) []testlib.Fiel
 			{Name: "status keys", Got: fmt.Sprint(got), Want: fmt.Sprint(keys)},
 		}
 	}
-}
-
-// captureAttr is a statecheck.StateCheck that stores the attribute name of
-// the resource at address, for a later step or recorder to use. It fails
-// only when the resource or attribute is not in state.
-func captureAttr(address, name string, into *string) statecheck.StateCheck {
-	return attrCapture{address: address, name: name, into: into}
-}
-
-type attrCapture struct {
-	address, name string
-	into          *string
-}
-
-func (c attrCapture) CheckState(_ context.Context, req statecheck.CheckStateRequest, resp *statecheck.CheckStateResponse) {
-	for _, r := range req.State.Values.RootModule.Resources {
-		if r.Address != c.address {
-			continue
-		}
-		value, ok := r.AttributeValues[c.name].(string)
-		if !ok {
-			resp.Error = fmt.Errorf("%s has no string attribute %s in state", c.address, c.name)
-			return
-		}
-		*c.into = value
-		return
-	}
-	resp.Error = fmt.Errorf("%s is not in state", c.address)
 }
 
 // createIssueOnReview creates an issue of the project *projectID on the
@@ -171,7 +144,7 @@ func TestIssueWorkflow_RemoveStatusInUse_MovesIssuesOnlyWhenMapped(t *testing.T)
 			ConfigStateChecks: []statecheck.StateCheck{
 				testlib.CaptureID("multica_project.test", &projectID),
 				testlib.CaptureID("multica_issue_workflow.test", &workflowID),
-				captureAttr("multica_issue_status.review", "key", &reviewKey),
+				testlib.CaptureAttribute("multica_issue_status.review", "key", &reviewKey),
 				createdWorkflow.Record("multica_issue_workflow.test", cli.WorkflowGet),
 				createdProject.Record("multica_project.test", cli.ProjectGet),
 			},
@@ -223,5 +196,70 @@ func TestIssueWorkflow_RemoveStatusInUse_MovesIssuesOnlyWhenMapped(t *testing.T)
 	restored.checkStatus(t, reviewKey)
 	mappedWorkflow.Check(t, expectWorkflowKeys("todo", "in_progress", "done", "cancelled"))
 	mappedIssue.checkStatus(t, "in_progress")
+	testlib.AssertDestroyed(t, final, "multica_issue_workflow", cli.WorkflowGet)
+}
+
+// issueWorkflowNameOnlyConfig declares a workflow that leaves its description
+// unset, so it is unmanaged.
+func issueWorkflowNameOnlyConfig(name string) string {
+	return fmt.Sprintf(`
+resource "multica_issue_workflow" "test" {
+  name  = %q
+  steps = [{ status_key = "todo" }, { status_key = "done" }, { status_key = "cancelled" }]
+}
+`, name)
+}
+
+// editIssueWorkflowInMultica changes, through the CLI, the description the
+// configuration leaves unset on the workflow *id, as a user would in the UI.
+func editIssueWorkflowInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		if err := cli.WorkflowUpdate(t.Context(), *id, "--description", "set in the UI"); err != nil {
+			t.Fatalf("editing the workflow in Multica: %v", err)
+		}
+	}
+}
+
+// expectIssueWorkflowEditsKept expects the server to keep what
+// editIssueWorkflowInMultica set.
+func expectIssueWorkflowEditsKept(workflow multicacli.Workflow) []testlib.Field {
+	return []testlib.Field{
+		{Name: "name", Got: workflow.Name, Want: "e2e-unmanaged-workflow-renamed"},
+		{Name: "description", Got: workflow.Description, Want: "set in the UI"},
+	}
+}
+
+func TestIssueWorkflow_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	var id string
+	final := multicatest.NewState("renamed")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.Workflow]("renamed")
+	steps := []resource.TestStep{
+		{
+			Config:            issueWorkflowNameOnlyConfig("e2e-unmanaged-workflow"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_issue_workflow.test", &id)},
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			PreConfig:         editIssueWorkflowInMultica(t, cli, &id),
+			Config:            issueWorkflowNameOnlyConfig("e2e-unmanaged-workflow-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_issue_workflow.test", cli.WorkflowGet), final.Record()},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	renaming.Check(t, expectUpdateInPlace("multica_issue_workflow.test")...)
+	renamed.Check(t, expectIssueWorkflowEditsKept)
 	testlib.AssertDestroyed(t, final, "multica_issue_workflow", cli.WorkflowGet)
 }

@@ -8,7 +8,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -26,10 +25,9 @@ data "multica_runtime" "machine" {
 
 func TestAccRuntimeProfile_CreateUpdateDisableImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("profile")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("profile")
 	created := multicatest.NewState("created")
-	updating := multicatest.NewPlan("updating")
 	updated := multicatest.NewState("updated")
 	unset := multicatest.NewState("unset")
 	steps := []resource.TestStep{
@@ -56,7 +54,6 @@ resource "multica_runtime_profile" "test" {
   enabled      = false
 }
 `, name+"-renamed"),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_runtime_profile.test", ImportState: true, ImportStateVerify: true},
@@ -78,7 +75,7 @@ resource "multica_runtime_profile" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -91,7 +88,6 @@ resource "multica_runtime_profile" "test" {
 		statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(0)),
 	)
-	updating.Check(t, plancheck.ExpectResourceAction("multica_runtime_profile.test", plancheck.ResourceActionUpdate))
 	updated.Check(t,
 		statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("display_name"), knownvalue.StringExact(name+"-renamed")),
 		statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("command_name"), knownvalue.StringExact("claude-wrapper")),
@@ -105,61 +101,13 @@ resource "multica_runtime_profile" "test" {
 		statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("fixed_args"), knownvalue.ListSizeExact(2)),
 		statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)),
 	)
+	assertSameID(t, "multica_runtime_profile.test", created, updated, unset)
 	assertDestroyed(t, unset, "multica_runtime_profile", getRuntimeProfile)
-}
-
-func TestAccRuntimeProfile_UnsetEnabled_KeepsChangeMadeInMultica(t *testing.T) {
-	//* Given
-	requireServerEnv(t)
-	name := testName("profile-enabled")
-	config := runtimeProfileMachine + fmt.Sprintf(`
-resource "multica_runtime_profile" "test" {
-  display_name = %q
-  runtime_type = "claude"
-  command_name = "claude"
-  daemon_id    = data.multica_runtime.machine.daemon_id
-}
-`, name)
-	var id string
-	created := multicatest.NewState("created")
-	disabled := multicatest.NewState("disabled in Multica")
-	steps := []resource.TestStep{
-		{
-			Config: config,
-			ConfigStateChecks: []statecheck.StateCheck{
-				created.Record(),
-				statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("id"), captureString{into: &id}),
-			},
-		},
-		{
-			// Disable the profile in Multica, as the UI does; an apply with
-			// enabled unset keeps it disabled.
-			Config: config,
-			PreConfig: func() {
-				disabled := false
-				if _, err := runtimeProfilesClient(t).Update(t.Context(), client.RuntimeProfileID(id), client.UpdateRuntimeProfileRequest{Enabled: &disabled}); err != nil {
-					t.Fatal(err)
-				}
-			},
-			ConfigStateChecks: []statecheck.StateCheck{disabled.Record()},
-		},
-	}
-
-	//* When
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
-		Steps:                    steps,
-	})
-
-	//* Then
-	created.Check(t, statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(true)))
-	disabled.Check(t, statecheck.ExpectKnownValue("multica_runtime_profile.test", tfjsonpath.New("enabled"), knownvalue.Bool(false)))
-	assertDestroyed(t, disabled, "multica_runtime_profile", getRuntimeProfile)
 }
 
 func TestAccRuntimeProfile_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	config := runtimeProfileMachine + fmt.Sprintf(`
 resource "multica_runtime_profile" "test" {
   display_name = %q
@@ -167,7 +115,7 @@ resource "multica_runtime_profile" "test" {
   command_name = "claude"
   daemon_id    = data.multica_runtime.machine.daemon_id
 }
-`, testName("profile-deleted"))
+`, multicatest.Name("profile-deleted"))
 	vanished := newRecreation("multica_runtime_profile.test")
 	steps := vanished.steps(t, config,
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -176,7 +124,7 @@ resource "multica_runtime_profile" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -187,7 +135,7 @@ resource "multica_runtime_profile" "test" {
 
 func TestAccRuntimeProfile_EmptyCommandName_FailsPlan(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
@@ -205,7 +153,7 @@ resource "multica_runtime_profile" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -213,13 +161,6 @@ resource "multica_runtime_profile" "test" {
 	//* Then
 	// No destroy assertion: the plan is refused, so the test creates nothing.
 	failed.Match(t, regexp.MustCompile(`The command_name is empty`))
-}
-
-// runtimeProfilesClient returns a client for changes made outside Terraform.
-func runtimeProfilesClient(t *testing.T) *client.RuntimeProfilesService {
-	t.Helper()
-	multicaClient := requireAcceptanceClient(t)
-	return multicaClient.RuntimeProfiles
 }
 
 // getRuntimeProfile is the lookup assertDestroyed runs for multica_runtime_profile.
@@ -230,8 +171,8 @@ func getRuntimeProfile(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccRuntimeProfile_Query_FindsRuntimeProfile(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("profile-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("profile-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -256,7 +197,7 @@ resource "multica_runtime_profile" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

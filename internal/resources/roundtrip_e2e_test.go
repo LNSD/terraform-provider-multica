@@ -64,16 +64,16 @@ resource "multica_project" "test" {
 // roundTripCase prepares the apply and second plan and returns their recorders.
 func roundTripCase(t *testing.T, label, text string) (resource.TestCase, *multicatest.State, *multicatest.Plan) {
 	t.Helper()
-	runtimeID := requireAcceptanceEnv(t)
+	runtimeID := multicatest.RequireRuntimeID(t)
 	file := filepath.Join(t.TempDir(), "text.md")
 	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	config := roundTripConfig(runtimeID, testName("roundtrip-"+label), text, file)
+	config := roundTripConfig(runtimeID, multicatest.Name("roundtrip-"+label), text, file)
 	applied := multicatest.NewState("applied")
 	replanned := multicatest.NewPlan("replanned")
 	return resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps: []resource.TestStep{
 			{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}},
 			{Config: config, ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{replanned.Record()}}},

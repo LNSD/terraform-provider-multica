@@ -8,7 +8,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -41,16 +40,14 @@ resource "multica_issue_workflow" "test" {
 
 func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("workflow")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("workflow")
 	created := multicatest.NewState("created")
-	updating := multicatest.NewPlan("updating")
 	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{Config: issueWorkflowConfig(name, "Implement the issue."), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		{
 			Config:            issueWorkflowConfig(name+"-renamed", "Implement and test the issue."),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_issue_workflow.test", ImportState: true, ImportStateVerify: true},
@@ -59,7 +56,7 @@ func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -69,18 +66,18 @@ func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("steps").AtSliceIndex(2).AtMapKey("handler").AtMapKey("type"), knownvalue.StringExact("project_lead")),
 	)
-	updating.Check(t, plancheck.ExpectResourceAction("multica_issue_workflow.test", plancheck.ResourceActionUpdate))
 	updated.Check(t,
 		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
 		statecheck.ExpectKnownValue("multica_issue_workflow.test", tfjsonpath.New("steps").AtSliceIndex(2).AtMapKey("instructions"), knownvalue.StringExact("Implement and test the issue.")),
 	)
+	assertSameID(t, "multica_issue_workflow.test", created, updated)
 	assertDestroyed(t, updated, "multica_issue_workflow", getIssueWorkflow)
 }
 
 func TestAccIssueWorkflow_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("workflow-deleted")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("workflow-deleted")
 	vanished := newRecreation("multica_issue_workflow.test")
 	steps := vanished.steps(t, issueWorkflowConfig(name, "Implement the issue."),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -89,7 +86,7 @@ func TestAccIssueWorkflow_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -100,7 +97,7 @@ func TestAccIssueWorkflow_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccIssueWorkflow_StepsOutOfOrder_FailsPlan(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
@@ -120,7 +117,7 @@ resource "multica_issue_workflow" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -132,7 +129,7 @@ resource "multica_issue_workflow" "test" {
 
 func TestAccIssueWorkflow_ImportDefault_Refuses(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
@@ -152,7 +149,7 @@ resource "multica_issue_workflow" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -164,7 +161,8 @@ resource "multica_issue_workflow" "test" {
 
 func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 	//* Given
-	name := testName("workflow-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("workflow-query")
 	var id string
 	defaultID := ""
 	created := multicatest.NewState("created")
@@ -179,14 +177,14 @@ func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 		},
 		queryStep("multica_issue_workflow", listed),
 	}
-	if acceptanceRun() {
+	if multicatest.AcceptanceRun() {
 		defaultID = defaultIssueWorkflowID(t)
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -198,7 +196,7 @@ func TestAccIssueWorkflow_Query_ListsWorkflowAndOmitsDefault(t *testing.T) {
 // defaultIssueWorkflowID returns the ID of the workspace's Default workflow.
 func defaultIssueWorkflowID(t *testing.T) string {
 	t.Helper()
-	if !acceptanceRun() {
+	if !multicatest.AcceptanceRun() {
 		return ""
 	}
 	multicaClient := requireAcceptanceClient(t)

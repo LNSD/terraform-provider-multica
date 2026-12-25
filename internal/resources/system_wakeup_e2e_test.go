@@ -51,9 +51,9 @@ func assertSystemWakeup(t *testing.T, recorded *multicatest.Snapshot[*client.Sys
 // Multica ships it, so run it only against a disposable workspace.
 func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	const resourceName = "multica_system_wakeup.test"
-	importID := os.Getenv(envWorkspace) + "/child_done"
+	importID := os.Getenv(multicatest.EnvWorkspace) + "/child_done"
 	var failed multicatest.Errors
 	adopted := multicatest.NewState("adopted")
 	adoptedStored := multicatest.NewSnapshot[*client.SystemWakeup]("adopted")
@@ -101,7 +101,7 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -110,7 +110,7 @@ func TestAccSystemWakeup_AdoptChangeImportForget_ConvergesWithConfig(t *testing.
 	failed.Match(t, regexp.MustCompile(`Invalid system wakeup instruction`), regexp.MustCompile(`System wakeup differs from the configuration`))
 	assertSystemWakeup(t, adoptedStored, false, "Advance the next stage.")
 	adopted.Check(t,
-		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("workspace_id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("workspace_id"), knownvalue.StringExact(os.Getenv(multicatest.EnvWorkspace))),
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("builtin_instruction"), knownvalue.NotNull()),
 	)
 	reapplying.Check(t, plancheck.ExpectEmptyPlan())

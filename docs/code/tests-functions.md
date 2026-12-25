@@ -87,7 +87,7 @@ steps := []resource.TestStep{{
 
 //* When
 resource.Test(t, resource.TestCase{
-	ProtoV6ProviderFactories: providerFactories(),
+	ProtoV6ProviderFactories: providerFactories,
 	Steps:                    steps,
 })
 
@@ -103,7 +103,7 @@ steps := []resource.TestStep{{Config: config}}
 
 //* When
 resource.Test(t, resource.TestCase{
-	ProtoV6ProviderFactories: providerFactories(),
+	ProtoV6ProviderFactories: providerFactories,
 	ErrorCheck:               failed.Record,
 	Steps:                    steps,
 })

@@ -9,7 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -19,7 +18,8 @@ import (
 
 func TestAccProject_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	title := testName("project")
+	multicatest.RequireServer(t)
+	title := multicatest.Name("project")
 	created := multicatest.NewState("created")
 	unset := multicatest.NewState("unset")
 	cleared := multicatest.NewState("cleared")
@@ -67,7 +67,7 @@ resource "multica_project" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -89,17 +89,18 @@ resource "multica_project" "test" {
 		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("start_date"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("due_date"), knownvalue.StringExact("")),
 	)
+	assertSameID(t, "multica_project.test", created, unset, cleared)
 	assertDestroyed(t, cleared, "multica_project", getProject)
 }
 
 func TestAccProject_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_project" "test" {
   title = %q
 }
-`, testName("project-deleted"))
+`, multicatest.Name("project-deleted"))
 	vanished := newRecreation("multica_project.test")
 	steps := vanished.steps(t, config,
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -108,7 +109,7 @@ resource "multica_project" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -117,32 +118,34 @@ resource "multica_project" "test" {
 	assertDestroyed(t, vanished.recreated, "multica_project", getProject)
 }
 
-func TestAccProject_RemovedBlock_RefusesDestroy(t *testing.T) {
-	//* Given
-	title := testName("protected")
-	config := func(protected bool) string {
-		return fmt.Sprintf(`
+func projectProtectionConfig(title string, protected bool) string {
+	return fmt.Sprintf(`
 resource "multica_project" "test" {
   title               = %q
   deletion_protection = %t
 }
 `, title, protected)
-	}
+}
+
+func TestAccProject_RemovedBlock_RefusesDestroy(t *testing.T) {
+	//* Given
+	multicatest.RequireServer(t)
+	title := multicatest.Name("protected")
 	var failed multicatest.Errors
 	unprotected := multicatest.NewState("unprotected")
 	steps := []resource.TestStep{
-		{Config: config(true)},
+		{Config: projectProtectionConfig(title, true)},
 		{
 			// Removing the block, as a refactor without a moved block does,
 			// plans a destroy that deletion_protection refuses.
 			Config: `# multica_project.test removed`,
 		},
-		{Config: config(false), ConfigStateChecks: []statecheck.StateCheck{unprotected.Record()}},
+		{Config: projectProtectionConfig(title, false), ConfigStateChecks: []statecheck.StateCheck{unprotected.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -160,7 +163,8 @@ func getProject(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccProject_Query_FindsProject(t *testing.T) {
 	//* Given
-	title := testName("project-query")
+	multicatest.RequireServer(t)
+	title := multicatest.Name("project-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -182,7 +186,7 @@ resource "multica_project" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -191,16 +195,10 @@ resource "multica_project" "test" {
 	assertDestroyed(t, created, "multica_project", getProject)
 }
 
-func TestAccProject_Private_NeverPlansToRemoveTokenUser(t *testing.T) {
-	//* Given
-	email := requireMemberEmail(t)
-	title := testName("project-private")
-	private := multicatest.NewState("private")
-	listed := multicatest.NewState("listed")
-	unlisted := multicatest.NewState("unlisted")
-	shared := multicatest.NewState("shared")
-	config := func(lines string) string {
-		return fmt.Sprintf(`
+// projectWithOwnerConfig is a project with the given lines, next to a lookup
+// of the workspace owner.
+func projectWithOwnerConfig(email, title, lines string) string {
+	return fmt.Sprintf(`
 data "multica_workspace_member" "owner" {
   email = %q
 }
@@ -210,17 +208,26 @@ resource "multica_project" "test" {
   %s
 }
 `, email, title, lines)
-	}
+}
+
+func TestAccProject_Private_NeverPlansToRemoveTokenUser(t *testing.T) {
+	//* Given
+	email := multicatest.RequireMemberEmail(t)
+	title := multicatest.Name("project-private")
+	private := multicatest.NewState("private")
+	listed := multicatest.NewState("listed")
+	unlisted := multicatest.NewState("unlisted")
+	shared := multicatest.NewState("shared")
 	steps := []resource.TestStep{
 		{
 			// The token's user is a member without being listed.
-			Config: config(`
+			Config: projectWithOwnerConfig(email, title, `
   visibility = "private"
   member_ids = []`),
 			ConfigStateChecks: []statecheck.StateCheck{private.Record()},
 		},
 		{
-			Config: config(`
+			Config: projectWithOwnerConfig(email, title, `
   visibility = "private"
   member_ids = [data.multica_workspace_member.owner.user_id]`),
 			ConfigStateChecks: []statecheck.StateCheck{listed.Record()},
@@ -228,13 +235,13 @@ resource "multica_project" "test" {
 		{
 			// Unlisting the token's user keeps it a member, and the plan
 			// converges.
-			Config: config(`
+			Config: projectWithOwnerConfig(email, title, `
   visibility = "private"
   member_ids = []`),
 			ConfigStateChecks: []statecheck.StateCheck{unlisted.Record()},
 		},
 		{
-			Config:            config(`visibility = "workspace"`),
+			Config:            projectWithOwnerConfig(email, title, `visibility = "workspace"`),
 			ConfigStateChecks: []statecheck.StateCheck{shared.Record()},
 		},
 		{ResourceName: "multica_project.test", ImportState: true, ImportStateVerify: true},
@@ -242,7 +249,7 @@ resource "multica_project" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -254,6 +261,7 @@ resource "multica_project" "test" {
 	listed.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("member_ids"), knownvalue.SetSizeExact(1)))
 	unlisted.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("member_ids"), knownvalue.SetSizeExact(0)))
 	shared.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("visibility"), knownvalue.StringExact("workspace")))
+	assertSameID(t, "multica_project.test", private, listed, unlisted, shared)
 	assertDestroyed(t, shared, "multica_project", getProject)
 }
 
@@ -280,9 +288,9 @@ resource "multica_project" "test" {
 
 func TestAccProject_LeadAgentSetChangedRemoved_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
+	runtimeID := multicatest.RequireRuntimeID(t)
 	requireLeadAgentSupport(t)
-	title := testName("project-lead-agent")
+	title := multicatest.Name("project-lead-agent")
 	created := multicatest.NewState("created")
 	changed := multicatest.NewState("changed")
 	paused := multicatest.NewState("paused")
@@ -327,7 +335,7 @@ func TestAccProject_LeadAgentSetChangedRemoved_ConvergesWithConfig(t *testing.T)
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -351,55 +359,8 @@ func TestAccProject_LeadAgentSetChangedRemoved_ConvergesWithConfig(t *testing.T)
 		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(false)),
 		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_interval_seconds"), knownvalue.Int64Exact(1800)),
 	)
+	assertSameID(t, "multica_project.test", created, changed, paused, resumed, removed)
 	assertDestroyed(t, removed, "multica_project", getProject)
-}
-
-func TestAccProject_LeadAgentSetInMultica_KeptWhenUnset(t *testing.T) {
-	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	requireLeadAgentSupport(t)
-	title := testName("project-lead-agent-unset")
-	var projectID, agentID string
-	refreshing := multicatest.NewPlan("refreshing")
-	kept := multicatest.NewState("kept")
-	config := leadAgentConfig(runtimeID, title, "")
-	steps := []resource.TestStep{
-		{
-			Config: config,
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("id"), captureString{into: &projectID}),
-				statecheck.ExpectKnownValue("multica_agent.lead1", tfjsonpath.New("id"), captureString{into: &agentID}),
-			},
-		},
-		{
-			PreConfig: func() {
-				enabled, interval, lead := true, int64(1800), client.AgentID(agentID)
-				_, err := requireAcceptanceClient(t).Projects.Update(t.Context(), client.ProjectID(projectID),
-					client.UpdateProjectRequest{LeadAgentID: &lead, CheckinEnabled: &enabled, CheckinIntervalSeconds: &interval})
-				if err != nil {
-					t.Fatalf("setting the Lead Agent in Multica: %v", err)
-				}
-			},
-			Config:            config,
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{refreshing.Record()}},
-			ConfigStateChecks: []statecheck.StateCheck{kept.Record()},
-		},
-	}
-
-	//* When
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
-		Steps:                    steps,
-	})
-
-	//* Then
-	refreshing.Check(t, plancheck.ExpectEmptyPlan())
-	kept.Check(t,
-		statecheck.CompareValuePairs("multica_project.test", tfjsonpath.New("lead_agent_id"), "multica_agent.lead1", tfjsonpath.New("id"), compare.ValuesSame()),
-		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_enabled"), knownvalue.Bool(true)),
-		statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("checkin_interval_seconds"), knownvalue.Int64Exact(1800)),
-	)
-	assertDestroyed(t, kept, "multica_project", getProject)
 }
 
 // TestAccProject_LeadAgentOnMinimumServer_FailsPlan runs only against a
@@ -408,11 +369,11 @@ func TestAccProject_LeadAgentSetInMultica_KeptWhenUnset(t *testing.T) {
 // and leaving it unset applies with no drift.
 func TestAccProject_LeadAgentOnMinimumServer_FailsPlan(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	if acceptanceRun() && serverHasLeadAgent(t) {
+	runtimeID := multicatest.RequireRuntimeID(t)
+	if multicatest.AcceptanceRun() && serverHasLeadAgent(t) {
 		t.Skip("the server has lead_agent_id")
 	}
-	title := testName("project-old")
+	title := multicatest.Name("project-old")
 	var failed multicatest.Errors
 	unset := multicatest.NewState("unset")
 	steps := []resource.TestStep{
@@ -425,7 +386,7 @@ func TestAccProject_LeadAgentOnMinimumServer_FailsPlan(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -438,7 +399,7 @@ func TestAccProject_LeadAgentOnMinimumServer_FailsPlan(t *testing.T) {
 
 func TestAccProject_WorkflowIDOfDefault_FailsPlan(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
@@ -447,13 +408,13 @@ resource "multica_project" "test" {
   title       = %q
   workflow_id = %q
 }
-`, testName("project-default-workflow"), defaultIssueWorkflowID(t)),
+`, multicatest.Name("project-default-workflow"), defaultIssueWorkflowID(t)),
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -463,30 +424,33 @@ resource "multica_project" "test" {
 	failed.Match(t, regexp.MustCompile(`Default workflow named by its ID`))
 }
 
-func TestAccProject_WorkflowID_SwitchesAndReturnsToDefault(t *testing.T) {
-	//* Given
-	requireServerEnv(t)
-	name := testName("workflow-project")
-	project := func(workflowID string) string {
-		return issueWorkflowConfig(name, "Implement the issue.") + fmt.Sprintf(`
+// projectWorkflowConfig is a workflow and a project whose workflow_id is the
+// HCL expression workflowID.
+func projectWorkflowConfig(name, workflowID string) string {
+	return issueWorkflowConfig(name, "Implement the issue.") + fmt.Sprintf(`
 resource "multica_project" "test" {
   title       = %q
   workflow_id = %s
 }
 `, name, workflowID)
-	}
+}
+
+func TestAccProject_WorkflowID_SwitchesAndReturnsToDefault(t *testing.T) {
+	//* Given
+	multicatest.RequireServer(t)
+	name := multicatest.Name("workflow-project")
 	onDefault := multicatest.NewState("on default")
 	switched := multicatest.NewState("switched")
 	returned := multicatest.NewState("returned")
 	steps := []resource.TestStep{
-		{Config: project(`""`), ConfigStateChecks: []statecheck.StateCheck{onDefault.Record()}},
-		{Config: project("multica_issue_workflow.test.id"), ConfigStateChecks: []statecheck.StateCheck{switched.Record()}},
-		{Config: project(`""`), ConfigStateChecks: []statecheck.StateCheck{returned.Record()}},
+		{Config: projectWorkflowConfig(name, `""`), ConfigStateChecks: []statecheck.StateCheck{onDefault.Record()}},
+		{Config: projectWorkflowConfig(name, "multica_issue_workflow.test.id"), ConfigStateChecks: []statecheck.StateCheck{switched.Record()}},
+		{Config: projectWorkflowConfig(name, `""`), ConfigStateChecks: []statecheck.StateCheck{returned.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -498,6 +462,7 @@ resource "multica_project" "test" {
 		compare.ValuesSame(),
 	))
 	returned.Check(t, statecheck.ExpectKnownValue("multica_project.test", tfjsonpath.New("workflow_id"), knownvalue.StringExact("")))
+	assertSameID(t, "multica_project.test", onDefault, switched, returned)
 	assertDestroyed(t, returned, "multica_project", getProject)
 	assertDestroyed(t, returned, "multica_issue_workflow", getIssueWorkflow)
 }

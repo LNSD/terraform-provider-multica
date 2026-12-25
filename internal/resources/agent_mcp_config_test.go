@@ -37,7 +37,7 @@ func TestAgentUpdate_WithMcpConfigUnsetAndSetOutsideTerraform_KeepsServerDocumen
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -57,7 +57,7 @@ func TestAgentUpdate_WithMcpConfigRemovedFromConfig_KeepsServerDocument(t *testi
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -79,7 +79,7 @@ func TestAgentUpdate_WithMcpConfigJsonencodeNull_ClearsServerDocument(t *testing
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -109,7 +109,7 @@ resource "multica_agent" "test" {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -141,7 +141,7 @@ func TestAgentUpdate_WithMcpConfigWOVersionUnchanged_DoesNotSendIt(t *testing.T)
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -161,7 +161,7 @@ func TestAgentUpdate_WithMcpConfigWOVersionChanged_SendsIt(t *testing.T) {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

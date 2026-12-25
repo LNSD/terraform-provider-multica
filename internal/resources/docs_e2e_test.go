@@ -47,13 +47,13 @@ resource "multica_doc" "test" {
 
 func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	prefix := testName("doc")
+	multicatest.RequireServer(t)
+	prefix := multicatest.Name("doc")
 	contentFile := filepath.Join(t.TempDir(), "doc.md")
 	if err := os.WriteFile(contentFile, []byte("# Second"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	created := multicatest.NewState("created")
-	updating := multicatest.NewPlan("updating")
 	updated := multicatest.NewState("updated")
 	moving := multicatest.NewPlan("moving")
 	moved := multicatest.NewState("moved")
@@ -62,7 +62,6 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 		{
 			// The content is uploaded from a file on disk.
 			Config:            docConfigContent(prefix, prefix+"-renamed", fmt.Sprintf("file(%q)", contentFile), false),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{
@@ -76,7 +75,7 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -86,7 +85,6 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# First")),
 		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("folder_id"), knownvalue.StringExact("")),
 	)
-	updating.Check(t, plancheck.ExpectResourceAction("multica_doc.test", plancheck.ResourceActionUpdate))
 	updated.Check(t,
 		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("title"), knownvalue.StringExact(prefix+"-renamed")),
 		statecheck.ExpectKnownValue("multica_doc.test", tfjsonpath.New("content"), knownvalue.StringExact("# Second")),
@@ -98,6 +96,7 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 		"multica_doc_folder.test", tfjsonpath.New("id"),
 		compare.ValuesSame(),
 	))
+	assertSameID(t, "multica_doc.test", created, updated, moved)
 	// Destroy leaves the doc in Multica: a token cannot delete it.
 	assertLeftInPlace(t, moved, "multica_doc", getDoc)
 }
@@ -105,7 +104,7 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 func TestAccDoc_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
 	useOwnWorkspace(t, "doc-deleted")
-	prefix := testName("doc-deleted")
+	prefix := multicatest.Name("doc-deleted")
 	vanished := newRecreation("multica_doc.test")
 	steps := vanished.steps(t, docConfig(prefix, prefix, "# First", false),
 		func(ctx context.Context, _ *client.Client, attribute func(string) string) error {
@@ -115,7 +114,7 @@ func TestAccDoc_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -127,7 +126,8 @@ func TestAccDoc_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 	//* Given
-	prefix := testName("doc-edit")
+	multicatest.RequireServer(t)
+	prefix := multicatest.Name("doc-edit")
 	planned := "# Doc\n\nIntro.\n\nBody."
 	fromApp := "# Doc\n\nIntro from the app.\n\nBody."
 	fromTerraform := "# Doc\n\nIntro.\n\nBody from Terraform."
@@ -153,7 +153,7 @@ func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -169,7 +169,8 @@ func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 
 func TestAccDoc_EditedBeforeMove_NextPlanShowsEdit(t *testing.T) {
 	//* Given
-	prefix := testName("doc-move")
+	multicatest.RequireServer(t)
+	prefix := multicatest.Name("doc-move")
 	restored := multicatest.NewState("restored")
 	steps := []resource.TestStep{
 		{
@@ -193,7 +194,7 @@ func TestAccDoc_EditedBeforeMove_NextPlanShowsEdit(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -241,7 +242,8 @@ func getDoc(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccDoc_Query_FindsDoc(t *testing.T) {
 	//* Given
-	prefix := testName("doc-query")
+	multicatest.RequireServer(t)
+	prefix := multicatest.Name("doc-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -259,7 +261,7 @@ func TestAccDoc_Query_FindsDoc(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

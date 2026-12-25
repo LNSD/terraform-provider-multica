@@ -106,7 +106,7 @@ func TestRuntimeProfilePlan_WithFixedArgsUnsetAndArgsSetOutsideTerraform_PlansNo
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -129,7 +129,7 @@ func TestRuntimeProfileUpdate_WithFixedArgsUnset_SendsNoFixedArgs(t *testing.T) 
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -157,7 +157,7 @@ func TestRuntimeProfileUpdate_WithFixedArgsEmpty_RemovesArgsSetOutsideTerraform(
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

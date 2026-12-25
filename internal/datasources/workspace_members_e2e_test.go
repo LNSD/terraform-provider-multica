@@ -13,7 +13,7 @@ import (
 
 func TestAccWorkspaceMembers_NoFilter_ListsTheOwner(t *testing.T) {
 	//* Given
-	email := requireMemberEmail(t)
+	email := multicatest.RequireMemberEmail(t)
 	config := `data "multica_workspace_members" "test" {}`
 
 	applied := multicatest.NewState("applied")
@@ -21,7 +21,7 @@ func TestAccWorkspaceMembers_NoFilter_ListsTheOwner(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -35,7 +35,7 @@ func TestAccWorkspaceMembers_NoFilter_ListsTheOwner(t *testing.T) {
 
 func TestAccWorkspaceMembers_RoleFilter_KeepsOnlyThatRole(t *testing.T) {
 	//* Given
-	email := requireMemberEmail(t)
+	email := multicatest.RequireMemberEmail(t)
 	config := `
 data "multica_workspace_members" "owners" {
   role = "owner"
@@ -51,7 +51,7 @@ data "multica_workspace_members" "admins" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
