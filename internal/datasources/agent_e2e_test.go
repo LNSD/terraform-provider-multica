@@ -14,7 +14,7 @@ import (
 
 func TestAccAgent_LookupByName_FindsTheAgent(t *testing.T) {
 	//* Given
-	runtimeID := requireRuntimeID(t)
+	runtimeID := multicatest.RequireRuntimeID(t)
 	config := fmt.Sprintf(`
 resource "multica_agent" "test" {
   name        = %q
@@ -26,14 +26,14 @@ data "multica_agent" "test" {
   name       = multica_agent.test.name
   depends_on = [multica_agent.test]
 }
-`, testName("agent"), runtimeID)
+`, multicatest.Name("agent"), runtimeID)
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

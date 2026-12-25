@@ -89,7 +89,7 @@ func TestMCPServerUpdate_WithConfigWOVersionUnchanged_DoesNotSendIt(t *testing.T
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -109,7 +109,7 @@ func TestMCPServerUpdate_WithConfigWOVersionChanged_SendsIt(t *testing.T) {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

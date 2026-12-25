@@ -52,7 +52,7 @@ const squadProposedV010 = `{
 func TestSquadPlan_WithStateFromV010_PlansNoChange(t *testing.T) {
 	//* Given
 	ctx := t.Context()
-	server, err := testProviderFactories["multica"]()
+	server, err := providerFactories["multica"]()
 	if err != nil {
 		t.Fatal(err)
 	}

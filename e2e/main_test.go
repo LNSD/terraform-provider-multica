@@ -3,9 +3,7 @@
 package e2e
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -21,6 +19,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/LNSD/terraform-provider-multica/e2e/multicacli"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 	"github.com/LNSD/terraform-provider-multica/internal/provider"
 )
 
@@ -28,6 +27,7 @@ import (
 // APP_ENV=test accepts, so sign-in needs no email.
 const verificationCode = "888888"
 
+// providerFactories serves the provider in-process to the test framework.
 var providerFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"multica": providerserver.NewProtocol6WithError(provider.New("e2e")()),
 }
@@ -66,10 +66,10 @@ func run(ctx context.Context, m *testing.M) int {
 	// terraform-plugin-testing runs only with TF_ACC set. newCLI reads them
 	// too, so the CLI talks to the same workspace.
 	env := map[string]string{
-		"MULTICA_SERVER_URL": serverURL,
-		"MULTICA_TOKEN":      workspace.Token,
-		"MULTICA_WORKSPACE":  workspace.ID,
-		"TF_ACC":             "1",
+		multicatest.EnvServerURL: serverURL,
+		multicatest.EnvToken:     workspace.Token,
+		multicatest.EnvWorkspace: workspace.ID,
+		"TF_ACC":                 "1",
 		// Not read by the provider: tests put agents on this runtime.
 		e2eRuntimeEnv: workspace.RuntimeID,
 	}
@@ -89,9 +89,9 @@ func newCLI(t *testing.T) *multicacli.CLI {
 	t.Helper()
 	return &multicacli.CLI{
 		Path:        os.Getenv("MULTICA_E2E_CLI"),
-		ServerURL:   os.Getenv("MULTICA_SERVER_URL"),
-		Token:       os.Getenv("MULTICA_TOKEN"),
-		WorkspaceID: os.Getenv("MULTICA_WORKSPACE"),
+		ServerURL:   os.Getenv(multicatest.EnvServerURL),
+		Token:       os.Getenv(multicatest.EnvToken),
+		WorkspaceID: os.Getenv(multicatest.EnvWorkspace),
 		Home:        t.TempDir(),
 	}
 }
@@ -267,34 +267,8 @@ func signIn(ctx context.Context, serverURL, email string) (string, error) {
 	return session.Token, nil
 }
 
-// post sends body as JSON to url and decodes the response into out, unless
-// out is nil. A non-2xx answer is an error naming the URL.
+// post sends body as JSON to url, in no workspace, and decodes the response
+// into out, unless out is nil.
 func post(ctx context.Context, url, bearer string, body any, out any) error {
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if bearer != "" {
-		req.Header.Set("Authorization", "Bearer "+bearer)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("POST %s: %w", url, err)
-	}
-	// Closed after the status check and any decode; a close error adds nothing to that result.
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("POST %s: %s", url, resp.Status)
-	}
-	if out == nil {
-		return nil
-	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return multicatest.SendJSON(ctx, multicatest.APIRequest{Method: http.MethodPost, URL: url, Token: bearer, Body: body}, out)
 }

@@ -14,11 +14,10 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
-func TestAccProjectResource_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
-	//* Given
-	title := testName("project-resource")
-	config := func(ref, extra string) string {
-		return fmt.Sprintf(`
+// projectResourceConfig is a project and a repository attached to it. ref is
+// the HCL object of resource_ref.
+func projectResourceConfig(title, ref, extra string) string {
+	return fmt.Sprintf(`
 resource "multica_project" "test" {
   title = %q
 }
@@ -30,30 +29,35 @@ resource "multica_project_resource" "test" {
   %s
 }
 `, title, ref, extra)
-	}
+}
+
+func TestAccProjectResource_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
+	//* Given
+	multicatest.RequireServer(t)
+	title := multicatest.Name("project-resource")
 	created := multicatest.NewState("created")
 	labelled := multicatest.NewState("labelled")
 	unlabelled := multicatest.NewState("unlabelled")
 	movedFirst := multicatest.NewState("moved first")
 	steps := []resource.TestStep{
 		{
-			Config:            config(`{ url = "https://github.com/LNSD/terraform-provider-multica" }`, ""),
+			Config:            projectResourceConfig(title, `{ url = "https://github.com/LNSD/terraform-provider-multica" }`, ""),
 			ConfigStateChecks: []statecheck.StateCheck{created.Record()},
 		},
 		{
-			Config: config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `
+			Config: projectResourceConfig(title, `{ url = "https://github.com/LNSD/infra", ref = "main" }`, `
   label    = "infra"
   position = 3`),
 			ConfigStateChecks: []statecheck.StateCheck{labelled.Record()},
 		},
 		{
 			// Removing the label clears it on the server.
-			Config:            config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 3`),
+			Config:            projectResourceConfig(title, `{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 3`),
 			ConfigStateChecks: []statecheck.StateCheck{unlabelled.Record()},
 		},
 		{
 			// 0 is a position to send, not an unset one.
-			Config:            config(`{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 0`),
+			Config:            projectResourceConfig(title, `{ url = "https://github.com/LNSD/infra", ref = "main" }`, `position = 0`),
 			ConfigStateChecks: []statecheck.StateCheck{movedFirst.Record()},
 		},
 		{
@@ -67,7 +71,7 @@ resource "multica_project_resource" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -83,12 +87,13 @@ resource "multica_project_resource" "test" {
 	)
 	unlabelled.Check(t, statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("label"), knownvalue.Null()))
 	movedFirst.Check(t, statecheck.ExpectKnownValue("multica_project_resource.test", tfjsonpath.New("position"), knownvalue.Int64Exact(0)))
+	assertSameID(t, "multica_project_resource.test", created, labelled, unlabelled, movedFirst)
 	assertDestroyed(t, movedFirst, "multica_project_resource", getProjectResource)
 }
 
 func TestAccProjectResource_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_project" "test" {
   title = %q
@@ -99,7 +104,7 @@ resource "multica_project_resource" "test" {
   resource_type = "github_repo"
   resource_ref  = jsonencode({ url = "https://github.com/LNSD/terraform-provider-multica" })
 }
-`, testName("project-resource-deleted"))
+`, multicatest.Name("project-resource-deleted"))
 	vanished := newRecreation("multica_project_resource.test")
 	steps := vanished.steps(t, config,
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -108,7 +113,7 @@ resource "multica_project_resource" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -140,6 +145,7 @@ func getProjectResource(ctx context.Context, c *client.Client, id string) error 
 
 func TestAccProjectResource_Query_FindsProjectResource(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_project" "test" {
   title = %q
@@ -150,7 +156,7 @@ resource "multica_project_resource" "test" {
   resource_type = "github_repo"
   resource_ref  = jsonencode({ url = "https://github.com/LNSD/terraform-provider-multica" })
 }
-`, testName("project-resource-query"))
+`, multicatest.Name("project-resource-query"))
 	var projectID, id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -169,7 +175,7 @@ resource "multica_project_resource" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

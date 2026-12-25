@@ -47,8 +47,8 @@ resource "multica_squad" "test" {
 
 func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad")
 	created := multicatest.NewState("created")
 	swapped := multicatest.NewState("swapped")
 	dropped := multicatest.NewState("dropped")
@@ -70,7 +70,7 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -87,12 +87,13 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("id"), "multica_agent.one", tfjsonpath.New("id"), compare.ValuesSame()),
 	)
 	dropped.Check(t, statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)))
+	assertSameID(t, "multica_squad.test", created, swapped, dropped)
 }
 
 func TestAccSquad_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad-archived")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad-archived")
 	vanished := newRecreation("multica_squad.test")
 	steps := vanished.steps(t, squadConfig(runtimeID, name, "one", true),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -101,7 +102,7 @@ func TestAccSquad_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -139,8 +140,8 @@ resource "multica_squad" "test" {
 
 func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad-avatar")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad-avatar")
 	set := multicatest.NewState("set")
 	changed := multicatest.NewState("changed")
 	unset := multicatest.NewState("unset")
@@ -161,7 +162,7 @@ func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -170,6 +171,7 @@ func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 	set.Check(t, statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()))
 	changed.Check(t, statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("avatar_url"), "multica_file.avatar", tfjsonpath.New("url"), compare.ValuesSame()))
 	unset.Check(t, statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("avatar_url"), knownvalue.Null()))
+	assertSameID(t, "multica_squad.test", set, changed, unset)
 }
 
 // TestAccSquad_HandoffModeOnMinimumServer_FailsPlan runs only against a
@@ -179,8 +181,8 @@ func TestAccSquad_SetChangeUnsetAvatar_ConvergesWithConfig(t *testing.T) {
 // so the name must contain MinimumServer.
 func TestAccSquad_HandoffModeOnMinimumServer_FailsPlan(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	if acceptanceRun() {
+	runtimeID := multicatest.RequireRuntimeID(t)
+	if multicatest.AcceptanceRun() {
 		multicaClient := requireAcceptanceClient(t)
 		if err := multicaClient.ServerConfig.LoadVersion(t.Context()); err != nil {
 			t.Fatal(err)
@@ -189,7 +191,7 @@ func TestAccSquad_HandoffModeOnMinimumServer_FailsPlan(t *testing.T) {
 			t.Skipf("the server (%q) has handoff_mode", multicaClient.ServerVersion())
 		}
 	}
-	name := testName("squad-old")
+	name := multicatest.Name("squad-old")
 	withMode := fmt.Sprintf(`
 resource "multica_agent" "leader" {
   name       = "%[2]s-leader"
@@ -215,7 +217,7 @@ resource "multica_squad" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -228,8 +230,8 @@ resource "multica_squad" "test" {
 
 func TestAccSquad_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("squad-query")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("squad-query")
 	kept := fmt.Sprintf(`
 resource "multica_agent" "leader" {
   name       = "%[2]s-leader"
@@ -267,7 +269,7 @@ resource "multica_squad" "archived" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

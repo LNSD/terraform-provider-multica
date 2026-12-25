@@ -14,6 +14,7 @@ import (
 
 func TestAccSkill_LookupByName_FindsTheSkill(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_skill" "test" {
   name        = %q
@@ -25,14 +26,14 @@ data "multica_skill" "test" {
   name       = multica_skill.test.name
   depends_on = [multica_skill.test]
 }
-`, testName("skill"))
+`, multicatest.Name("skill"))
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

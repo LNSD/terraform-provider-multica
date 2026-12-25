@@ -13,6 +13,7 @@ import (
 
 func TestAccSystemWakeup_LookupByRule_ReadsTheDefault(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := `
 data "multica_system_wakeup" "test" {
   rule = "child_done"
@@ -24,7 +25,7 @@ data "multica_system_wakeup" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

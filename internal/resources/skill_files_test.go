@@ -118,7 +118,7 @@ func TestSkillPlan_WithFilesUnsetAndFileAddedOutsideTerraform_PlansNoChange(t *t
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -141,7 +141,7 @@ func TestSkillUpdate_WithFilesUnset_SendsNoFilesAndKeepsThem(t *testing.T) {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -167,7 +167,7 @@ func TestSkillUpdate_WithEmptyFiles_DeletesFileAddedOutsideTerraform(t *testing.
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -194,7 +194,7 @@ func TestSkillUpdate_RemovingSourceDirWithFilesUnset_KeepsFiles(t *testing.T) {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

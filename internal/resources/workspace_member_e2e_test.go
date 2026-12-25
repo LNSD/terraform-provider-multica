@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -27,12 +28,13 @@ resource "multica_workspace_member" "test" {
   role        = %q
   project_ids = %s
 }
-`, testName("guest-project"), email, role, projects)
+`, multicatest.Name("guest-project"), email, role, projects)
 }
 
 func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	email := testName("member") + "@example.com"
+	multicatest.RequireServer(t)
+	email := multicatest.Name("member") + "@example.com"
 	address := "multica_workspace_member.test"
 	var invitationID string
 	invited := multicatest.NewState("invited")
@@ -40,7 +42,6 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 	reinvited := multicatest.NewState("reinvited")
 	accepting := multicatest.NewPlan("accepting")
 	accepted := multicatest.NewState("accepted")
-	guesting := multicatest.NewPlan("made guest")
 	guest := multicatest.NewState("made guest")
 	member := multicatest.NewState("made member")
 	steps := []resource.TestStep{
@@ -72,7 +73,6 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 		},
 		{
 			Config:            workspaceMemberConfig(email, "guest", "[multica_project.test.id]"),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{guesting.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{guest.Record()},
 		},
 		{Config: workspaceMemberConfig(email, "member", "null"), ConfigStateChecks: []statecheck.StateCheck{member.Record()}},
@@ -80,7 +80,7 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -97,7 +97,6 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("member_id"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("invitation_id"), knownvalue.Null()),
 	)
-	guesting.Check(t, plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate))
 	guest.Check(t,
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("guest")),
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("project_ids"), knownvalue.SetSizeExact(1)),
@@ -106,13 +105,18 @@ func TestAccWorkspaceMember_InviteAcceptChangeRemove_ConvergesWithConfig(t *test
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("role"), knownvalue.StringExact("member")),
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("project_ids"), knownvalue.Null()),
 	)
+	// The resource has no id of its own; a new membership would have a new ID.
+	sameMembership := statecheck.CompareValue(compare.ValuesSame())
+	for _, joined := range []*multicatest.State{accepted, guest, member} {
+		joined.Check(t, sameMembership.AddStateValue(address, tfjsonpath.New("member_id")))
+	}
 	assertNotInWorkspace(t, email)
 }
 
 func TestAccWorkspaceMember_InvitationRevokedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	email := testName("member-revoked") + "@example.com"
+	multicatest.RequireServer(t)
+	email := multicatest.Name("member-revoked") + "@example.com"
 	vanished := newRecreation("multica_workspace_member.test")
 	steps := vanished.steps(t, workspaceMemberConfig(email, "member", "null"),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -121,7 +125,7 @@ func TestAccWorkspaceMember_InvitationRevokedOutsideTerraform_IsCreatedAgain(t *
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -132,7 +136,8 @@ func TestAccWorkspaceMember_InvitationRevokedOutsideTerraform_IsCreatedAgain(t *
 
 func TestAccWorkspaceMember_Query_FindsInvitation(t *testing.T) {
 	//* Given
-	email := testName("member-query") + "@example.com"
+	multicatest.RequireServer(t)
+	email := multicatest.Name("member-query") + "@example.com"
 	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
 		{
@@ -149,7 +154,7 @@ resource "multica_workspace_member" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

@@ -14,6 +14,7 @@ import (
 
 func TestAccAgents_RuntimeFilter_ListsTheAgent(t *testing.T) {
 	//* Given
+	runtimeID := multicatest.RequireRuntimeID(t)
 	config := fmt.Sprintf(`
 resource "multica_agent" "test" {
   name       = %q
@@ -33,14 +34,14 @@ data "multica_agents" "other_runtime" {
 output "listed" {
   value = contains(data.multica_agents.on_runtime.agents[*].id, multica_agent.test.id)
 }
-`, testName("agents"), requireRuntimeID(t))
+`, multicatest.Name("agents"), runtimeID)
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

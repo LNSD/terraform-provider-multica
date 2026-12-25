@@ -9,7 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
-	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -31,10 +30,9 @@ resource "multica_issue_status" "test" {
 
 func TestAccIssueStatus_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("status")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("status")
 	created := multicatest.NewState("created")
-	updating := multicatest.NewPlan("updating")
 	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{Config: issueStatusConfig(name, "half"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
@@ -46,7 +44,6 @@ resource "multica_issue_status" "test" {
   color    = "#ef4444"
 }
 `, name+"-renamed"),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
 		},
 		{ResourceName: "multica_issue_status.test", ImportState: true, ImportStateVerify: true},
@@ -55,7 +52,7 @@ resource "multica_issue_status" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -67,7 +64,6 @@ resource "multica_issue_status" "test" {
 		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("category"), knownvalue.StringExact("started")),
 		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
 	)
-	updating.Check(t, plancheck.ExpectResourceAction("multica_issue_status.test", plancheck.ResourceActionUpdate))
 	updated.Check(t,
 		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
 		// Left unset, description and icon keep what the server holds.
@@ -75,12 +71,13 @@ resource "multica_issue_status" "test" {
 		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("color"), knownvalue.StringExact("#ef4444")),
 		statecheck.ExpectKnownValue("multica_issue_status.test", tfjsonpath.New("icon"), knownvalue.StringExact("half")),
 	)
+	assertSameID(t, "multica_issue_status.test", created, updated)
 }
 
 func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("status-again")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("status-again")
 	created := multicatest.NewState("created")
 	recreated := multicatest.NewState("recreated")
 	steps := []resource.TestStep{
@@ -92,7 +89,7 @@ func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -109,8 +106,8 @@ func TestAccIssueStatus_DestroyThenCreateSameName_Succeeds(t *testing.T) {
 
 func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("status-archived")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("status-archived")
 	vanished := newRecreation("multica_issue_status.test")
 	steps := vanished.steps(t, issueStatusConfig(name, ""),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -119,7 +116,7 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -130,7 +127,7 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccIssueStatus_ImportBuiltIn_Refuses(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
@@ -151,7 +148,7 @@ resource "multica_issue_status" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -171,7 +168,7 @@ func issueStatusesClient(t *testing.T) *client.IssueStatusesService {
 // builtInIssueStatusID returns the ID of the built-in status with the given key.
 func builtInIssueStatusID(t *testing.T, key string) string {
 	t.Helper()
-	if !acceptanceRun() {
+	if !multicatest.AcceptanceRun() {
 		return ""
 	}
 	statuses, err := issueStatusesClient(t).List(t.Context())
@@ -189,7 +186,8 @@ func builtInIssueStatusID(t *testing.T, key string) string {
 
 func TestAccIssueStatus_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
-	name := testName("status-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("status-query")
 	kept := fmt.Sprintf(`
 resource "multica_issue_status" "kept" {
   name     = "%[1]s-kept"
@@ -222,7 +220,7 @@ resource "multica_issue_status" "archived" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -233,9 +231,9 @@ resource "multica_issue_status" "archived" {
 
 func TestAccIssueStatus_Query_OmitsBuiltInStatuses(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	builtIn := builtInIssueStatuses(t)
-	name := testName("status-builtin-query")
+	name := multicatest.Name("status-builtin-query")
 	var id string
 	listed := multicatest.NewQuery("listed")
 	steps := []resource.TestStep{
@@ -256,7 +254,7 @@ resource "multica_issue_status" "test" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -270,7 +268,7 @@ resource "multica_issue_status" "test" {
 func builtInIssueStatuses(t *testing.T) []map[string]knownvalue.Check {
 	t.Helper()
 	// This runs before resource.Test can skip, so skip the server call here.
-	if !acceptanceRun() {
+	if !multicatest.AcceptanceRun() {
 		return nil
 	}
 	multicaClient := requireAcceptanceClient(t)

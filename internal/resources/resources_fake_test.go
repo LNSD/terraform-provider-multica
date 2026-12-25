@@ -12,8 +12,8 @@ import (
 	"github.com/LNSD/terraform-provider-multica/internal/provider"
 )
 
-// testProviderFactories serves the provider in-process to the test framework.
-var testProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
+// providerFactories serves the provider in-process to the test framework.
+var providerFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"multica": providerserver.NewProtocol6WithError(provider.New("test")()),
 }
 
@@ -25,9 +25,9 @@ const fakeWorkspaceID = "f51e759f-3104-4e9c-8d9c-15d12aef3087"
 func startFakeMultica(t *testing.T) *multicatest.Server {
 	t.Helper()
 	server := multicatest.Start(t)
-	t.Setenv(envServerURL, server.URL)
-	t.Setenv(envToken, "mul_test")
-	t.Setenv(envWorkspace, fakeWorkspaceID)
+	t.Setenv(multicatest.EnvServerURL, server.URL)
+	t.Setenv(multicatest.EnvToken, "mul_test")
+	t.Setenv(multicatest.EnvWorkspace, fakeWorkspaceID)
 	return server
 }
 

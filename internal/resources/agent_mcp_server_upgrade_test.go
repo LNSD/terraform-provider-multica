@@ -17,7 +17,7 @@ const agentMCPServerIdentityV010 = `{
 func TestAgentMCPServerUpgradeIdentity_FromV010_NamesServerID(t *testing.T) {
 	//* Given
 	ctx := t.Context()
-	server, err := testProviderFactories["multica"]()
+	server, err := providerFactories["multica"]()
 	if err != nil {
 		t.Fatal(err)
 	}

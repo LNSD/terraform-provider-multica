@@ -39,7 +39,8 @@ resource "multica_property" "select" {
 
 func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	name := testName("text")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("text")
 	created := multicatest.NewState("created")
 	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
@@ -51,7 +52,7 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -67,12 +68,13 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("description"), knownvalue.StringExact("second")),
 		statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("icon"), knownvalue.StringExact("bug")),
 	)
+	assertSameID(t, "multica_property.text", created, updated)
 }
 
 func TestAccProperty_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("archived")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("archived")
 	vanished := newRecreation("multica_property.text")
 	steps := vanished.steps(t, propertyTextConfig(name, "", ""),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -84,7 +86,7 @@ func TestAccProperty_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -95,7 +97,8 @@ func TestAccProperty_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 	//* Given
-	name := testName("select")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("select")
 	low := `{ name = "Low", color = "#22c55e" }`
 	high := `{ name = "High", color = "#ef4444" }`
 	created := multicatest.NewState("created")
@@ -110,7 +113,7 @@ func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -131,10 +134,12 @@ func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_property.select", tfjsonpath.New("options"), knownvalue.ListSizeExact(1)),
 		lowIDSame.AddStateValue("multica_property.select", tfjsonpath.New("options").AtSliceIndex(0).AtMapKey("id")),
 	)
+	assertSameID(t, "multica_property.select", created, added, removed)
 }
 
 func TestAccProperty_OptionsOnTextType_FailsPlan(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := `
 resource "multica_property" "text" {
   name    = "tf-acc-invalid"
@@ -147,7 +152,7 @@ resource "multica_property" "text" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -176,7 +181,8 @@ func checkPropertyArchived(ctx context.Context, id string) error {
 
 func TestAccProperty_TypeChangeUnderSameName_FailsPlan(t *testing.T) {
 	//* Given
-	name := testName("retype")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("retype")
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
@@ -195,7 +201,7 @@ resource "multica_property" "text" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -209,14 +215,15 @@ resource "multica_property" "text" {
 // again under the same name is refused.
 func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 	//* Given
-	name := testName("reuse")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("reuse")
 	var id string
 	var failed multicatest.Errors
 	steps := []resource.TestStep{
 		{
 			Config: propertyTextConfig(name, "", ""),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("id"), captureString{&id}),
+				statecheck.ExpectKnownValue("multica_property.text", tfjsonpath.New("id"), captureString{into: &id}),
 			},
 		},
 		{
@@ -229,7 +236,7 @@ func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -243,7 +250,8 @@ func TestAccProperty_RecreateSameNameAfterDestroy_IsRefused(t *testing.T) {
 
 func TestAccProperty_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
-	name := testName("propq")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("propq")
 	kept := fmt.Sprintf(`
 resource "multica_property" "kept" {
   name = "%[1]s-kept"
@@ -276,7 +284,7 @@ resource "multica_property" "archived" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

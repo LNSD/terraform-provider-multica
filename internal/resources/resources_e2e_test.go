@@ -1,75 +1,34 @@
 package resources_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/querycheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
 	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
-// The variables that name the server, token and workspace the acceptance
-// tests run against, and the runtime they create agents on.
-const (
-	envServerURL = "MULTICA_SERVER_URL"
-	envToken     = "MULTICA_TOKEN"
-	envWorkspace = "MULTICA_WORKSPACE"
-	envRuntimeID = "MULTICA_TEST_RUNTIME_ID"
-)
-
-// acceptanceRun reports whether this is an acceptance run, one with TF_ACC set.
-func acceptanceRun() bool {
-	return os.Getenv("TF_ACC") != ""
-}
-
-// testName returns a name unique to this test process, so runs against a
-// shared server do not see each other's objects.
-func testName(object string) string {
-	return fmt.Sprintf("tf-acc-%s-%d", object, os.Getpid())
-}
-
-// requireAcceptanceEnv skips the test unless the variables it needs are set.
-// TF_ACC itself is checked by resource.Test.
-func requireAcceptanceEnv(t *testing.T) string {
-	t.Helper()
-	requireServerEnv(t)
-	if os.Getenv(envRuntimeID) == "" && acceptanceRun() {
-		t.Fatalf("%s must be set for acceptance tests", envRuntimeID)
-	}
-	return os.Getenv(envRuntimeID)
-}
-
-// requireServerEnv is requireAcceptanceEnv for a test that needs no runtime.
-func requireServerEnv(t *testing.T) {
-	t.Helper()
-	for _, name := range []string{envServerURL, envToken, envWorkspace} {
-		if os.Getenv(name) == "" && acceptanceRun() {
-			t.Fatalf("%s must be set for acceptance tests", name)
-		}
-	}
-}
-
 // acceptanceClient is a client for the server and workspace the acceptance
 // tests run against.
 func acceptanceClient() (*client.Client, error) {
 	return client.New(client.Config{
-		ServerURL:   os.Getenv(envServerURL),
-		Token:       os.Getenv(envToken),
-		WorkspaceID: client.WorkspaceID(os.Getenv(envWorkspace)),
+		ServerURL:   os.Getenv(multicatest.EnvServerURL),
+		Token:       os.Getenv(multicatest.EnvToken),
+		WorkspaceID: client.WorkspaceID(os.Getenv(multicatest.EnvWorkspace)),
 	})
 }
 
@@ -88,7 +47,7 @@ func requireAcceptanceClient(t *testing.T) *client.Client {
 // project's Lead Agent.
 func requireLeadAgentSupport(t *testing.T) {
 	t.Helper()
-	if acceptanceRun() && !serverHasLeadAgent(t) {
+	if multicatest.AcceptanceRun() && !serverHasLeadAgent(t) {
 		t.Skipf("the server is older than Multica %s", client.ProjectLeadAgentSince.Original())
 	}
 }
@@ -131,6 +90,18 @@ func assertDestroyed(t *testing.T, final *multicatest.State, resourceType string
 		if err := get(t.Context(), multicaClient, id); !client.IsNotFound(err) {
 			t.Errorf("%s %s after destroy: err = %v, want 404", resourceType, id, err)
 		}
+	}
+}
+
+// assertSameID fails t unless the resource at address has one ID in every
+// recorded state, so each step between them updated it in place. It proves
+// nothing for a resource identified by its configuration, which keeps its ID
+// through a replacement: test the planned action there.
+func assertSameID(t *testing.T, address string, states ...*multicatest.State) {
+	t.Helper()
+	sameID := statecheck.CompareValue(compare.ValuesSame())
+	for _, state := range states {
+		state.Check(t, sameID.AddStateValue(address, tfjsonpath.New("id")))
 	}
 }
 
@@ -214,18 +185,18 @@ func (r *recreation) assertRecreated(t *testing.T) {
 // show up in the member lists other tests read.
 func useOwnWorkspace(t *testing.T, object string) {
 	t.Helper()
-	requireServerEnv(t)
-	if !acceptanceRun() {
+	multicatest.RequireServer(t)
+	if !multicatest.AcceptanceRun() {
 		return
 	}
-	name := testName(object)
+	name := multicatest.Name(object)
 	token := signIn(t.Context(), t, name+"@example.com")
 	var workspace struct {
 		ID string `json:"id"`
 	}
 	sendJSON(t.Context(), t, apiRequest{method: http.MethodPost, path: "/api/workspaces", token: token, body: map[string]string{"name": name, "slug": name}}, &workspace)
-	t.Setenv(envToken, token)
-	t.Setenv(envWorkspace, workspace.ID)
+	t.Setenv(multicatest.EnvToken, token)
+	t.Setenv(multicatest.EnvWorkspace, workspace.ID)
 	t.Cleanup(func() {
 		sendJSON(context.WithoutCancel(t.Context()), t, apiRequest{method: http.MethodDelete, path: "/api/workspaces/" + workspace.ID, token: token}, nil)
 	})
@@ -234,7 +205,7 @@ func useOwnWorkspace(t *testing.T, object string) {
 // deleteInOwnWorkspace sends DELETE path as the person of useOwnWorkspace.
 func deleteInOwnWorkspace(ctx context.Context, t *testing.T, path string) {
 	t.Helper()
-	sendJSON(ctx, t, apiRequest{method: http.MethodDelete, path: path, token: os.Getenv(envToken)}, nil)
+	sendJSON(ctx, t, apiRequest{method: http.MethodDelete, path: path, token: os.Getenv(multicatest.EnvToken)}, nil)
 }
 
 // testVerificationCode is the fixed sign-in code a server started with
@@ -263,36 +234,19 @@ type apiRequest struct {
 	body  any
 }
 
-// sendJSON sends r to the acceptance server and decodes the response into
-// out when not nil. It fails t on any error.
+// sendJSON sends r to the acceptance server, in the acceptance workspace, and
+// decodes the response into out when not nil. It fails t on any error.
 func sendJSON(ctx context.Context, t *testing.T, r apiRequest, out any) {
 	t.Helper()
-	encoded, err := json.Marshal(r.body)
+	err := multicatest.SendJSON(ctx, multicatest.APIRequest{
+		Method:      r.method,
+		URL:         strings.TrimRight(os.Getenv(multicatest.EnvServerURL), "/") + r.path,
+		Token:       r.token,
+		WorkspaceID: os.Getenv(multicatest.EnvWorkspace),
+		Body:        r.body,
+	}, out)
 	if err != nil {
-		t.Fatalf("encode %s request: %v", r.path, err)
-	}
-	url := strings.TrimRight(os.Getenv(envServerURL), "/") + r.path
-	request, err := http.NewRequestWithContext(ctx, r.method, url, bytes.NewReader(encoded))
-	if err != nil {
-		t.Fatalf("build %s request: %v", r.path, err)
-	}
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-Workspace-ID", os.Getenv(envWorkspace))
-	if r.token != "" {
-		request.Header.Set("Authorization", "Bearer "+r.token)
-	}
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		t.Fatalf("%s %s: %v", r.method, r.path, err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode < 200 || response.StatusCode > 299 {
-		t.Fatalf("%s %s: HTTP %d", r.method, r.path, response.StatusCode)
-	}
-	if out != nil {
-		if err := json.NewDecoder(response.Body).Decode(out); err != nil {
-			t.Fatalf("decode %s response: %v", r.path, err)
-		}
+		t.Fatal(err)
 	}
 }
 

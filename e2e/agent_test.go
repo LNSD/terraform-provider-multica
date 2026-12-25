@@ -38,11 +38,17 @@ func editAgentInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
 	t.Helper()
 	return func() {
 		ctx := t.Context()
-		_, err := cli.AgentUpdate(ctx, *id,
+		members, err := cli.WorkspaceMemberList(ctx)
+		if err != nil || len(members) == 0 {
+			t.Fatalf("listing the workspace's members: %d found, err = %v", len(members), err)
+		}
+		_, err = cli.AgentUpdate(ctx, *id,
 			"--description", "set in the UI",
 			"--instructions", "prompt set in the UI",
 			"--model", "claude-opus-4-1",
 			"--thinking-level", "high",
+			"--permission-mode", "public_to",
+			"--public-to-member", members[0].UserID,
 		)
 		if err != nil {
 			t.Fatalf("editing the agent in Multica: %v", err)
@@ -67,6 +73,10 @@ func expectAgentEditsKept(agent multicacli.Agent) []testlib.Field {
 	if avatar != "" && !strings.HasPrefix(avatar, "emoji:") {
 		avatar = "uploaded"
 	}
+	targets := make([]string, len(agent.InvocationTargets))
+	for i, target := range agent.InvocationTargets {
+		targets[i] = target.TargetType
+	}
 	return []testlib.Field{
 		{Name: "name", Got: agent.Name, Want: "e2e-agent-renamed"},
 		{Name: "description", Got: agent.Description, Want: "set in the UI"},
@@ -74,6 +84,8 @@ func expectAgentEditsKept(agent multicacli.Agent) []testlib.Field {
 		{Name: "model", Got: agent.Model, Want: "claude-opus-4-1"},
 		{Name: "thinking_level", Got: agent.ThinkingLevel, Want: "high"},
 		{Name: "avatar_url", Got: avatar, Want: "uploaded"},
+		{Name: "permission_mode", Got: agent.PermissionMode, Want: "public_to"},
+		{Name: "invocation_targets", Got: fmt.Sprint(targets), Want: "[member]"},
 	}
 }
 

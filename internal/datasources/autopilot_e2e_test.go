@@ -14,6 +14,7 @@ import (
 
 func TestAccAutopilot_LookupByTitle_FindsTheAutopilot(t *testing.T) {
 	//* Given
+	runtimeID := multicatest.RequireRuntimeID(t)
 	config := fmt.Sprintf(`
 resource "multica_agent" "worker" {
   name       = "%[1]s-worker"
@@ -32,14 +33,14 @@ data "multica_autopilot" "test" {
   title      = multica_autopilot.test.title
   depends_on = [multica_autopilot.test]
 }
-`, testName("autopilot"), requireRuntimeID(t))
+`, multicatest.Name("autopilot"), runtimeID)
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

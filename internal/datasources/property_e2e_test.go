@@ -14,8 +14,9 @@ import (
 
 func TestAccProperty_LookupByName_FindsTheProperty(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	// Property names are at most 32 characters.
-	name := testName("property")
+	name := multicatest.Name("property")
 	config := fmt.Sprintf(`
 resource "multica_property" "test" {
   name = %q
@@ -33,7 +34,7 @@ data "multica_property" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

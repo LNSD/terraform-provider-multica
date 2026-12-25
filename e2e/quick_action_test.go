@@ -82,3 +82,87 @@ func TestQuickAction_CreateUpdateDestroy_ServerMatchesConfig(t *testing.T) {
 	updated.Check(t, expectQuickAction("e2e-qa-renamed", "archived"))
 	testlib.AssertDestroyed(t, final, "multica_quick_action", cli.QuickActionGet)
 }
+
+// quickActionNameOnlyConfig declares a quick action that leaves description,
+// visibility and status unset, so they are unmanaged.
+func quickActionNameOnlyConfig(name string) string {
+	return fmt.Sprintf(`
+resource "multica_agent" "test" {
+  name               = "e2e-unmanaged-quick-action-agent"
+  runtime_id         = %q
+  invocation_targets = [{ type = "workspace" }]
+}
+
+resource "multica_quick_action" "test" {
+  name          = %q
+  assignee_type = "agent"
+  assignee_id   = multica_agent.test.id
+  prompt        = "Review this issue."
+}
+`, os.Getenv(e2eRuntimeEnv), name)
+}
+
+// editQuickActionInMultica describes the quick action *id, makes it private
+// and archives it through the CLI, as a user would in the UI.
+func editQuickActionInMultica(t *testing.T, cli *multicacli.CLI, id *string) func() {
+	t.Helper()
+	return func() {
+		err := cli.QuickActionUpdate(t.Context(), *id,
+			"--description", "set in the UI", "--visibility", "private", "--status", "archived")
+		if err != nil {
+			t.Fatalf("editing the quick action in Multica: %v", err)
+		}
+	}
+}
+
+// expectQuickActionEditsKept expects the server to keep what
+// editQuickActionInMultica set.
+func expectQuickActionEditsKept(action multicacli.QuickAction) []testlib.Field {
+	return []testlib.Field{
+		{Name: "name", Got: action.Name, Want: "e2e-unmanaged-qa-renamed"},
+		{Name: "description", Got: action.Description, Want: "set in the UI"},
+		{Name: "visibility", Got: action.Visibility, Want: "private"},
+		{Name: "status", Got: action.Status, Want: "archived"},
+	}
+}
+
+func TestQuickAction_UnsetAttributesChangedInMultica_KeptByUnrelatedApply(t *testing.T) {
+	//* Given
+	cli := newCLI(t)
+	var id string
+	final := multicatest.NewState("renamed")
+	reapplying := multicatest.NewPlan("reapplying")
+	renaming := multicatest.NewPlan("renaming")
+	renamed := testlib.NewSnapshot[multicacli.QuickAction]("renamed")
+	steps := []resource.TestStep{
+		{
+			Config:            quickActionNameOnlyConfig("e2e-unmanaged-qa"),
+			ConfigStateChecks: []statecheck.StateCheck{testlib.CaptureID("multica_quick_action.test", &id)},
+		},
+		{
+			// The edits are not drift: the attributes are unmanaged.
+			PreConfig:        editQuickActionInMultica(t, cli, &id),
+			Config:           quickActionNameOnlyConfig("e2e-unmanaged-qa"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{reapplying.Record()}},
+		},
+		{
+			// Renaming is an update in place, which must not send the
+			// attributes the configuration leaves unset.
+			Config:            quickActionNameOnlyConfig("e2e-unmanaged-qa-renamed"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{renaming.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{renamed.Record("multica_quick_action.test", cli.QuickActionGet), final.Record()},
+		},
+	}
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: providerFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	reapplying.Check(t, plancheck.ExpectEmptyPlan())
+	renaming.Check(t, expectUpdateInPlace("multica_quick_action.test")...)
+	renamed.Check(t, expectQuickActionEditsKept)
+	testlib.AssertDestroyed(t, final, "multica_quick_action", cli.QuickActionGet)
+}

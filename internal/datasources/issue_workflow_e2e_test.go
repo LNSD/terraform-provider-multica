@@ -14,6 +14,7 @@ import (
 
 func TestAccIssueWorkflow_LookupByName_FindsTheWorkflow(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_issue_workflow" "test" {
   name  = %q
@@ -28,14 +29,14 @@ data "multica_issue_workflow" "test" {
 data "multica_issue_workflow" "default" {
   name = "Default"
 }
-`, testName("workflow"))
+`, multicatest.Name("workflow"))
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

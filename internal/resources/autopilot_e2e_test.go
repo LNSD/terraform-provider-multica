@@ -33,8 +33,8 @@ resource "multica_autopilot" "test" {
 
 func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	title := testName("autopilot")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	title := multicatest.Name("autopilot")
 	created := multicatest.NewState("created")
 	unmanaged := multicatest.NewState("unmanaged")
 	cleared := multicatest.NewState("cleared")
@@ -68,7 +68,7 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -88,12 +88,13 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("")),
 	)
+	assertSameID(t, "multica_autopilot.test", created, unmanaged, cleared)
 }
 
 func TestAccAutopilot_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	title := testName("autopilot-archived")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	title := multicatest.Name("autopilot-archived")
 	vanished := newRecreation("multica_autopilot.test")
 	steps := vanished.steps(t, autopilotConfig(runtimeID, title, ""),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -102,7 +103,7 @@ func TestAccAutopilot_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -113,8 +114,8 @@ func TestAccAutopilot_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccAutopilot_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("autopilot-query")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("autopilot-query")
 	kept := fmt.Sprintf(`
 resource "multica_agent" "leader" {
   name       = "%[2]s-leader"
@@ -154,7 +155,7 @@ resource "multica_autopilot" "archived" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -163,13 +164,10 @@ resource "multica_autopilot" "archived" {
 	listed.Check(t, expectFinds("multica_autopilot", idOf(&keptID), idOf(&archivedID))...)
 }
 
-func TestAccAutopilot_ChatTurnMovedToAnotherProject_ConvergesWithConfig(t *testing.T) {
-	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	requireLeadAgentSupport(t)
-	title := testName("autopilot-chat-turn")
-	config := func(project string) string {
-		return fmt.Sprintf(`
+// autopilotChatTurnConfig declares two projects led by the autopilot's agent
+// and an autopilot that chats in the one project names.
+func autopilotChatTurnConfig(runtimeID, title, project string) string {
+	return fmt.Sprintf(`
 resource "multica_project" "one" {
   title         = "%[1]s-one"
   lead_agent_id = multica_agent.test.id
@@ -183,17 +181,23 @@ resource "multica_project" "two" {
   execution_mode = "chat_turn"
   project_id     = multica_project.`+project+`.id
 `)
-	}
+}
+
+func TestAccAutopilot_ChatTurnMovedToAnotherProject_ConvergesWithConfig(t *testing.T) {
+	//* Given
+	runtimeID := multicatest.RequireRuntimeID(t)
+	requireLeadAgentSupport(t)
+	title := multicatest.Name("autopilot-chat-turn")
 	created := multicatest.NewState("created")
 	moved := multicatest.NewState("moved")
 	steps := []resource.TestStep{
-		{Config: config("one"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
-		{Config: config("two"), ConfigStateChecks: []statecheck.StateCheck{moved.Record()}},
+		{Config: autopilotChatTurnConfig(runtimeID, title, "one"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
+		{Config: autopilotChatTurnConfig(runtimeID, title, "two"), ConfigStateChecks: []statecheck.StateCheck{moved.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -207,4 +211,5 @@ resource "multica_project" "two" {
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("execution_mode"), knownvalue.StringExact("chat_turn")),
 		statecheck.CompareValuePairs("multica_autopilot.test", tfjsonpath.New("project_id"), "multica_project.two", tfjsonpath.New("id"), compare.ValuesSame()),
 	)
+	assertSameID(t, "multica_autopilot.test", created, moved)
 }

@@ -29,7 +29,8 @@ resource "multica_label" "test" {
 
 func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	name := testName("label")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("label")
 	created := multicatest.NewState("created")
 	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
@@ -41,7 +42,7 @@ func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -55,13 +56,14 @@ func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_label.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
 		statecheck.ExpectKnownValue("multica_label.test", tfjsonpath.New("color"), knownvalue.StringExact("#ef4444")),
 	)
+	assertSameID(t, "multica_label.test", created, updated)
 	assertDestroyed(t, updated, "multica_label", getLabel)
 }
 
 func TestAccLabel_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("label-deleted")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("label-deleted")
 	vanished := newRecreation("multica_label.test")
 	steps := vanished.steps(t, labelConfig(name, "#3b82f6"),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -70,7 +72,7 @@ func TestAccLabel_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -87,7 +89,8 @@ func getLabel(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccLabel_Query_FindsLabel(t *testing.T) {
 	//* Given
-	name := testName("label-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("label-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -105,7 +108,7 @@ func TestAccLabel_Query_FindsLabel(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -116,7 +119,8 @@ func TestAccLabel_Query_FindsLabel(t *testing.T) {
 
 func TestAccLabel_QueryWithIncludeResource_ReturnsState(t *testing.T) {
 	//* Given
-	name := testName("label-state-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("label-state-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -138,7 +142,7 @@ func TestAccLabel_QueryWithIncludeResource_ReturnsState(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

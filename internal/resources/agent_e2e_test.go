@@ -55,8 +55,8 @@ resource "multica_agent" "test" {
 
 func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent")
 	created := multicatest.NewState("created")
 	updated := multicatest.NewState("updated")
 	avatarRemoved := multicatest.NewState("avatar removed")
@@ -116,7 +116,7 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -139,12 +139,13 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/two.png")),
 	)
 	avatarRemoved.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null()))
+	assertSameID(t, "multica_agent.test", created, updated, avatarRemoved)
 }
 
 func TestAccAgent_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-archived")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-archived")
 	vanished := newRecreation("multica_agent.test")
 	steps := vanished.steps(t, agentConfig(agentFixture{runtimeID: runtimeID, name: name, visibility: "private", envValue: "one", maxTasks: 2}),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -153,7 +154,7 @@ func TestAccAgent_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -162,19 +163,20 @@ func TestAccAgent_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	vanished.assertRecreated(t)
 }
 
-func TestAccAgent_ToggleDeletionProtection_ConvergesWithConfig(t *testing.T) {
-	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-protected")
-	config := func(protected bool) string {
-		return fmt.Sprintf(`
+func agentProtectionConfig(runtimeID, name string, protected bool) string {
+	return fmt.Sprintf(`
 resource "multica_agent" "test" {
   name                = %q
   runtime_id          = %q
   deletion_protection = %t
 }
 `, name, runtimeID, protected)
-	}
+}
+
+func TestAccAgent_ToggleDeletionProtection_ConvergesWithConfig(t *testing.T) {
+	//* Given
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-protected")
 	protection := func(want bool) statecheck.StateCheck {
 		return statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("deletion_protection"), knownvalue.Bool(want))
 	}
@@ -184,14 +186,14 @@ resource "multica_agent" "test" {
 	// Agent Update saves the state it built itself, not the plan, so both
 	// transitions on an existing agent are checked.
 	steps := []resource.TestStep{
-		{Config: config(false), ConfigStateChecks: []statecheck.StateCheck{unprotected.Record()}},
-		{Config: config(true), ConfigStateChecks: []statecheck.StateCheck{protected.Record()}},
-		{Config: config(false), ConfigStateChecks: []statecheck.StateCheck{unprotectedAgain.Record()}},
+		{Config: agentProtectionConfig(runtimeID, name, false), ConfigStateChecks: []statecheck.StateCheck{unprotected.Record()}},
+		{Config: agentProtectionConfig(runtimeID, name, true), ConfigStateChecks: []statecheck.StateCheck{protected.Record()}},
+		{Config: agentProtectionConfig(runtimeID, name, false), ConfigStateChecks: []statecheck.StateCheck{unprotectedAgain.Record()}},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -200,6 +202,7 @@ resource "multica_agent" "test" {
 	unprotected.Check(t, protection(false))
 	protected.Check(t, protection(true))
 	unprotectedAgain.Check(t, protection(false))
+	assertSameID(t, "multica_agent.test", unprotected, protected, unprotectedAgain)
 }
 
 func agentWriteOnlyConfig(runtimeID, name, secret string, version int) string {
@@ -219,8 +222,8 @@ resource "multica_agent" "test" {
 
 func TestAccAgent_WriteOnlySecrets_ReachServerNotState(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-wo")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-wo")
 	secrets := []string{"wo-secret-one", "wo-secret-two"}
 	states := []*multicatest.State{multicatest.NewState("first secret"), multicatest.NewState("second secret")}
 	servers := []*multicatest.Snapshot[agentSecrets]{multicatest.NewSnapshot[agentSecrets]("first secret"), multicatest.NewSnapshot[agentSecrets]("second secret")}
@@ -234,7 +237,7 @@ func TestAccAgent_WriteOnlySecrets_ReachServerNotState(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -294,8 +297,8 @@ func assertAgentHoldsSecret(t *testing.T, server *multicatest.Snapshot[agentSecr
 
 func TestAccAgent_Query_ListsLiveAndOmitsArchived(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("agent-query")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("agent-query")
 	kept := fmt.Sprintf(`
 resource "multica_agent" "kept" {
   name       = "%[2]s-kept"
@@ -328,7 +331,7 @@ resource "multica_agent" "archived" {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

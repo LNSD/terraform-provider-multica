@@ -40,7 +40,7 @@ func TestAgentPlan_WithCustomArgsUnsetAndArgsSetOutsideTerraform_PlansNoChange(t
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -61,7 +61,7 @@ func TestAgentUpdate_WithCustomArgsUnset_SendsNoCustomArgs(t *testing.T) {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -86,7 +86,7 @@ func TestAgentUpdate_WithEmptyCustomArgs_RemovesArgsSetOutsideTerraform(t *testi
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -114,7 +114,7 @@ func TestAgentCreate_WithCustomArgsUnsetAndRedacted_StoresNull(t *testing.T) {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -153,7 +153,7 @@ import {
 
 	//* When
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

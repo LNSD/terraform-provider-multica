@@ -13,6 +13,7 @@ import (
 
 func TestAccSkills_NoFilter_ListsTheSkill(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_skill" "test" {
   name    = %q
@@ -26,14 +27,14 @@ data "multica_skills" "all" {
 output "listed" {
   value = contains(data.multica_skills.all.skills[*].id, multica_skill.test.id)
 }
-`, testName("skills"))
+`, multicatest.Name("skills"))
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -58,13 +59,18 @@ func assertWorkspaceAvatarCleared(t *testing.T) {
 // disposable workspace.
 func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	set := multicatest.NewState("set")
+	changing := multicatest.NewPlan("changing")
 	changed := multicatest.NewState("changed")
 	uploaded := multicatest.NewState("uploaded")
 	steps := []resource.TestStep{
 		{Config: workspaceAvatarConfig("https://example.com/tf-acc/one.png"), ConfigStateChecks: []statecheck.StateCheck{set.Record()}},
-		{Config: workspaceAvatarConfig("https://example.com/tf-acc/two.png"), ConfigStateChecks: []statecheck.StateCheck{changed.Record()}},
+		{
+			Config:            workspaceAvatarConfig("https://example.com/tf-acc/two.png"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{changing.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{changed.Record()},
+		},
 		{ResourceName: "multica_workspace_avatar.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_workspace_avatar.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 		{
@@ -77,15 +83,16 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
 	set.Check(t,
-		statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(multicatest.EnvWorkspace))),
 		statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/one.png")),
 	)
+	changing.Check(t, plancheck.ExpectResourceAction("multica_workspace_avatar.test", plancheck.ResourceActionUpdate))
 	changed.Check(t, statecheck.ExpectKnownValue("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), knownvalue.StringExact("https://example.com/tf-acc/two.png")))
 	uploaded.Check(t, statecheck.CompareValuePairs("multica_workspace_avatar.test", tfjsonpath.New("avatar_url"), "multica_file.logo", tfjsonpath.New("url"), compare.ValuesSame()))
 	assertWorkspaceAvatarCleared(t)
@@ -95,7 +102,7 @@ func TestAccWorkspaceAvatar_SetChangeImportClear_ConvergesWithConfig(t *testing.
 // disposable workspace.
 func TestAccWorkspaceAvatar_ClearedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	vanished := newRecreation("multica_workspace_avatar.test")
 	steps := vanished.steps(t, workspaceAvatarConfig("https://example.com/tf-acc/cleared.png"),
 		func(ctx context.Context, c *client.Client, _ func(string) string) error {
@@ -104,7 +111,7 @@ func TestAccWorkspaceAvatar_ClearedOutsideTerraform_IsCreatedAgain(t *testing.T)
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -135,6 +142,7 @@ import {
 // disposable workspace.
 func TestAccWorkspaceAvatar_CreateOverExistingAvatar_RefusesThenImportKeepsIt(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	existingURL := "https://example.com/tf-acc/existing.png"
 	var failed multicatest.Errors
 	imported := multicatest.NewState("imported")
@@ -147,14 +155,14 @@ func TestAccWorkspaceAvatar_CreateOverExistingAvatar_RefusesThenImportKeepsIt(t 
 		// ImportState step fails in the harness with an inconsistent
 		// dependency lock file.
 		{
-			Config:            workspaceAvatarImportExistingConfig(os.Getenv(envWorkspace), existingURL),
+			Config:            workspaceAvatarImportExistingConfig(os.Getenv(multicatest.EnvWorkspace), existingURL),
 			ConfigStateChecks: []statecheck.StateCheck{imported.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})

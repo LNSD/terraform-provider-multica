@@ -40,7 +40,7 @@ resource "multica_workspace_settings" "test" {
   pr_merge_status              = "none"
   agent_git_identity_mode      = %q
 }
-`, testName("workspace"), agentContext, issuePrefix, gitIdentityMode)
+`, multicatest.Name("workspace"), agentContext, issuePrefix, gitIdentityMode)
 }
 
 // setWorkspaceSettingsDocument replaces the workspace's settings document.
@@ -108,9 +108,9 @@ func jsonEqual(a, b json.RawMessage) bool {
 // disposable workspace.
 func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
+	multicatest.RequireServer(t)
 	// The original values are read before resource.Test, which would skip.
-	if !acceptanceRun() {
+	if !multicatest.AcceptanceRun() {
 		t.Skip("acceptance tests need TF_ACC")
 	}
 	multicaClient := requireAcceptanceClient(t)
@@ -141,6 +141,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 	oneSet := multicatest.NewState("one setting set")
 	oneSetStored := multicatest.NewSnapshot[*client.Workspace]("one setting set")
 	oneSetAgain := multicatest.NewPlan("one setting set again")
+	settingAll := multicatest.NewPlan("setting every setting")
 	allSet := multicatest.NewState("every setting set")
 	allSetStored := multicatest.NewSnapshot[*client.Workspace]("every setting set")
 	allSetAgain := multicatest.NewPlan("every setting set again")
@@ -176,6 +177,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		},
 		{
 			Config:            workspaceSettingsFullConfig("TFACC", agentContext, "bot"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{settingAll.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{allSet.Record(), allSetStored.Record(readWorkspace)},
 		},
 		{
@@ -195,7 +197,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -212,7 +214,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		"github_pr_sidebar_enabled": json.RawMessage(`false`),
 	})
 	oneSet.Check(t,
-		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(multicatest.EnvWorkspace))),
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("name"), knownvalue.StringExact(original.Name)),
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("github_enabled"), knownvalue.Bool(true)),
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("pr_merge_status"), knownvalue.StringExact("done")),
@@ -224,6 +226,7 @@ func TestAccWorkspaceSettings_SetChangeImport_KeepsUnmanagedSettings(t *testing.
 		"pr_merge_status":         json.RawMessage(`"none"`),
 		"agent_git_identity_mode": json.RawMessage(`"bot"`),
 	})
+	settingAll.Check(t, plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate))
 	allSet.Check(t,
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("description"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("context"), knownvalue.StringExact(agentContext)),

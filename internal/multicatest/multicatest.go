@@ -1,7 +1,9 @@
-// Package multicatest is a fake Multica server for the tests that run
-// without a real one.
+// Package multicatest holds what the tests of several packages share: a fake
+// Multica server for the tests that run without a real one, recorders for
+// the tests that drive Terraform, and the environment of the acceptance
+// tests.
 //
-// A test registers the routes it needs, with the patterns of
+// A test of the fake server registers the routes it needs, with the patterns of
 // [http.ServeMux], and reads back the requests the server received. Every
 // other route answers 404, so a request sent to the wrong endpoint fails
 // instead of passing on a default answer.

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -26,8 +25,8 @@ resource "multica_mcp_server" "test" {
 
 func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("mcp")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("mcp")
 	created := multicatest.NewState("created")
 	renamed := multicatest.NewState("renamed")
 	reconfigured := multicatest.NewState("reconfigured")
@@ -56,31 +55,28 @@ func TestAccMCPServer_CreateRenameReconfigureImport_ConvergesWithConfig(t *testi
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
-	sameID := statecheck.CompareValue(compare.ValuesSame())
 	created.Check(t,
-		sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
 		statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("http")),
 	)
 	renamed.Check(t,
-		sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
 		statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("name"), knownvalue.StringExact(name+"-2")),
 	)
 	reconfigured.Check(t,
-		sameID.AddStateValue("multica_mcp_server.test", tfjsonpath.New("id")),
 		statecheck.ExpectKnownValue("multica_mcp_server.test", tfjsonpath.New("transport"), knownvalue.StringExact("stdio")),
 	)
+	assertSameID(t, "multica_mcp_server.test", created, renamed, reconfigured)
 	assertDestroyed(t, reconfigured, "multica_mcp_server", getMCPServer)
 }
 
 func TestAccMCPServer_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("mcp-deleted")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("mcp-deleted")
 	vanished := newRecreation("multica_mcp_server.test")
 	steps := vanished.steps(t, mcpServerConfig(name, `{ url = "https://example.com/mcp" }`),
 		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
@@ -89,7 +85,7 @@ func TestAccMCPServer_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -106,8 +102,8 @@ func getMCPServer(ctx context.Context, c *client.Client, id string) error {
 
 func TestAccMCPServer_WriteOnlyConfig_StaysOutOfState(t *testing.T) {
 	//* Given
-	requireServerEnv(t)
-	name := testName("mcp-wo")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("mcp-wo")
 	secrets := []string{"wo-secret-one", "wo-secret-two"}
 	applied := []*multicatest.State{multicatest.NewState("version 1"), multicatest.NewState("version 2")}
 	steps := []resource.TestStep{}
@@ -126,7 +122,7 @@ resource "multica_mcp_server" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -142,7 +138,8 @@ resource "multica_mcp_server" "test" {
 
 func TestAccMCPServer_Query_FindsMCPServer(t *testing.T) {
 	//* Given
-	name := testName("mcp-query")
+	multicatest.RequireServer(t)
+	name := multicatest.Name("mcp-query")
 	var id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -160,7 +157,7 @@ func TestAccMCPServer_Query_FindsMCPServer(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

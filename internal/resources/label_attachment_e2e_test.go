@@ -64,8 +64,8 @@ resource "multica_skill_label" "test" {
 
 func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("lbl")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("lbl")
 	var attachments attachedLabels
 	attached := multicatest.NewSnapshot[map[string]bool]("attached")
 	detached := multicatest.NewSnapshot[map[string]bool]("detached")
@@ -96,7 +96,7 @@ func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T)
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -108,8 +108,8 @@ func TestAccLabelAttachment_AttachImportDetach_ConvergesWithConfig(t *testing.T)
 
 func TestAccAgentLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("lbl-agent-off")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("lbl-agent-off")
 	var attachments attachedLabels
 	reattached := multicatest.NewSnapshot[map[string]bool]("reattached")
 	vanished := newRecreation("multica_agent_label.test")
@@ -121,7 +121,7 @@ func TestAccAgentLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -134,8 +134,8 @@ func TestAccAgentLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccSkillLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("lbl-skill-off")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("lbl-skill-off")
 	var attachments attachedLabels
 	reattached := multicatest.NewSnapshot[map[string]bool]("reattached")
 	vanished := newRecreation("multica_skill_label.test")
@@ -147,7 +147,7 @@ func TestAccSkillLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -160,8 +160,8 @@ func TestAccSkillLabel_DetachedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 
 func TestAccLabelAttachment_LabelOfOtherResourceType_FailsPlan(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("lbl-type")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("lbl-type")
 	var failed multicatest.Errors
 	parents := multicatest.NewState("parents")
 	steps := []resource.TestStep{
@@ -180,7 +180,7 @@ resource "multica_agent_label" "test" {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -193,8 +193,8 @@ resource "multica_agent_label" "test" {
 
 func TestAccLabelAttachment_Query_FindsAttachments(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("lbl-query")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("lbl-query")
 	var attachments attachedLabels
 	agentLabels := multicatest.NewQuery("agent labels listed")
 	skillLabels := multicatest.NewQuery("skill labels listed")
@@ -210,7 +210,7 @@ func TestAccLabelAttachment_Query_FindsAttachments(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -318,8 +318,8 @@ func readLabelsAttached(ctx context.Context, state *tfjson.State) (map[string]bo
 
 func TestAccLabelAttachment_AttachedOutside_FailsCreateUntilImported(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	name := testName("lbl-adopt")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	name := multicatest.Name("lbl-adopt")
 	var agentID, agentLabelID, skillID, skillLabelID string
 	imported := multicatest.NewPlan("imported")
 	attachOutside := func() {
@@ -368,7 +368,7 @@ func TestAccLabelAttachment_AttachedOutside_FailsCreateUntilImported(t *testing.
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

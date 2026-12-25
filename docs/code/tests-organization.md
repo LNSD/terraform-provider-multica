@@ -93,7 +93,9 @@ server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *htt
 
 A helper about one object lives in that object's test file. A helper the acceptance tests of a package
 share lives in `<package>_e2e_test.go`, so the next author finds it without knowing which test needed it
-first.
+first. A helper two test packages need lives in `internal/multicatest`, never copied. The exception is
+`providerFactories`, which each package declares under that name: `multicatest` cannot import the provider,
+whose own tests use it.
 
 ## Checklist
 
@@ -103,7 +105,7 @@ first.
 - [ ] No test outside `TF_ACC=1`, the upstream contract and the e2e suite needs a server it did not start
 - [ ] A fake Multica server comes from `internal/multicatest`, its answers from the client's types
 - [ ] Helpers that receive `t` call `t.Helper()` and clean up with `t.Cleanup`; framework callbacks return errors
-- [ ] Shared acceptance helpers live in `<package>_e2e_test.go`
+- [ ] Shared acceptance helpers live in `<package>_e2e_test.go`, those of several packages in `internal/multicatest`
 
 ## References
 

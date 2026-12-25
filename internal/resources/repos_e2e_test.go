@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
@@ -30,27 +31,34 @@ resource "multica_repos" "test" {
 // a disposable workspace.
 func TestAccRepos_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	created := multicatest.NewState("created")
+	updating := multicatest.NewPlan("updating")
 	updated := multicatest.NewState("updated")
 	steps := []resource.TestStep{
 		{Config: reposConfig("first"), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
-		{Config: reposConfig("second"), ConfigStateChecks: []statecheck.StateCheck{updated.Record()}},
+		{
+			Config:            reposConfig("second"),
+			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{updating.Record()}},
+			ConfigStateChecks: []statecheck.StateCheck{updated.Record()},
+		},
 		{ResourceName: "multica_repos.test", ImportState: true, ImportStateVerify: true},
 		{ResourceName: "multica_repos.test", ImportState: true, ImportStateKind: resource.ImportBlockWithResourceIdentity},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
 	//* Then
 	created.Check(t,
-		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(envWorkspace))),
+		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("id"), knownvalue.StringExact(os.Getenv(multicatest.EnvWorkspace))),
 		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos"), knownvalue.ListSizeExact(2)),
 		statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(1).AtMapKey("description"), knownvalue.StringExact("")),
 	)
+	updating.Check(t, plancheck.ExpectResourceAction("multica_repos.test", plancheck.ResourceActionUpdate))
 	updated.Check(t, statecheck.ExpectKnownValue("multica_repos.test", tfjsonpath.New("repos").AtSliceIndex(0).AtMapKey("description"), knownvalue.StringExact("second")))
 	assertWorkspaceReposCleared(t)
 }
@@ -85,6 +93,7 @@ resource "multica_repos" "test" {
 // a disposable workspace.
 func TestAccRepos_CreateOverExistingRepos_RefusesThenImportKeepsThem(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	existingURL := "https://example.com/tf-acc/existing.git"
 	addedURL := "https://example.com/tf-acc/added.git"
 	existing := []client.WorkspaceRepo{{URL: existingURL}}
@@ -99,14 +108,14 @@ func TestAccRepos_CreateOverExistingRepos_RefusesThenImportKeepsThem(t *testing.
 		// ImportState step fails in the harness with an inconsistent
 		// dependency lock file.
 		{
-			Config:            reposImportExistingConfig(os.Getenv(envWorkspace), existingURL, addedURL),
+			Config:            reposImportExistingConfig(os.Getenv(multicatest.EnvWorkspace), existingURL, addedURL),
 			ConfigStateChecks: []statecheck.StateCheck{imported.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})

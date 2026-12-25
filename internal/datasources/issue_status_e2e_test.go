@@ -14,6 +14,7 @@ import (
 
 func TestAccIssueStatus_LookupByName_FindsTheStatus(t *testing.T) {
 	//* Given
+	multicatest.RequireServer(t)
 	config := fmt.Sprintf(`
 resource "multica_issue_status" "test" {
   name     = %q
@@ -26,14 +27,14 @@ data "multica_issue_status" "test" {
   name       = multica_issue_status.test.name
   depends_on = [multica_issue_status.test]
 }
-`, testName("status"))
+`, multicatest.Name("status"))
 
 	applied := multicatest.NewState("applied")
 	steps := []resource.TestStep{{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}}}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

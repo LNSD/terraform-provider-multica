@@ -27,11 +27,10 @@ resource "multica_autopilot_trigger" "test" {
 
 func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	title := testName("autopilot-trigger")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	title := multicatest.Name("autopilot-trigger")
 	address := "multica_autopilot_trigger.test"
 	created := multicatest.NewState("created")
-	unsetting := multicatest.NewPlan("unsetting")
 	unset := multicatest.NewState("unset")
 	cleared := multicatest.NewState("cleared")
 	steps := []resource.TestStep{
@@ -50,7 +49,6 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 			Config: autopilotTriggerConfig(runtimeID, title, `
   kind            = "schedule"
   cron_expression = "30 8 * * *"`),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{unsetting.Record()}},
 			ConfigStateChecks: []statecheck.StateCheck{unset.Record()},
 		},
 		{
@@ -74,7 +72,7 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -86,7 +84,6 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("provider_name"), knownvalue.Null()),
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("webhook_path"), knownvalue.Null()),
 	)
-	unsetting.Check(t, plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate))
 	unset.Check(t,
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("cron_expression"), knownvalue.StringExact("30 8 * * *")),
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("enabled"), knownvalue.Bool(false)),
@@ -98,13 +95,14 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("timezone"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("label"), knownvalue.StringExact("")),
 	)
+	assertSameID(t, address, created, unset, cleared)
 	assertDestroyed(t, cleared, "multica_autopilot_trigger", getAutopilotTrigger)
 }
 
 func TestAccAutopilotTrigger_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	title := testName("autopilot-trigger-deleted")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	title := multicatest.Name("autopilot-trigger-deleted")
 	config := autopilotTriggerConfig(runtimeID, title, `
   kind            = "schedule"
   cron_expression = "0 9 * * 1-5"`)
@@ -116,7 +114,7 @@ func TestAccAutopilotTrigger_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 
@@ -127,8 +125,8 @@ func TestAccAutopilotTrigger_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T
 
 func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	title := testName("autopilot-webhook")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	title := multicatest.Name("autopilot-webhook")
 	address := "multica_autopilot_trigger.test"
 	filters := tfjsonpath.New("event_filters")
 	var failed multicatest.Errors
@@ -175,7 +173,7 @@ func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -189,24 +187,26 @@ func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 	)
 	unsetting.Check(t, plancheck.ExpectEmptyPlan())
 	emptied.Check(t, statecheck.ExpectKnownValue(address, filters, knownvalue.ListSizeExact(0)))
+	assertSameID(t, address, created, emptied)
 	assertDestroyed(t, emptied, "multica_autopilot_trigger", getAutopilotTrigger)
 }
 
-func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
-	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	title := testName("autopilot-secret")
-	address := "multica_autopilot_trigger.test"
-	webhook := func(secret string, version int) string {
-		return autopilotTriggerConfig(runtimeID, title, fmt.Sprintf(`
+// signedWebhookConfig is a webhook trigger that checks signatures with secret.
+func signedWebhookConfig(runtimeID, title, secret string, version int) string {
+	return autopilotTriggerConfig(runtimeID, title, fmt.Sprintf(`
   kind                      = "webhook"
   provider_name             = "github"
   signing_secret_wo         = %q
   signing_secret_wo_version = %d`, secret, version))
-	}
+}
+
+func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
+	//* Given
+	runtimeID := multicatest.RequireRuntimeID(t)
+	title := multicatest.Name("autopilot-secret")
+	address := "multica_autopilot_trigger.test"
 	var failed multicatest.Errors
 	created := multicatest.NewState("created")
-	rotating := multicatest.NewPlan("rotating")
 	rotated := multicatest.NewState("rotated")
 	steps := []resource.TestStep{
 		// A schedule trigger has no signing secret.
@@ -219,20 +219,19 @@ func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
 			PlanOnly: true,
 		},
 		// The server would refuse a short one.
-		{Config: webhook("too-short", 1), PlanOnly: true},
+		{Config: signedWebhookConfig(runtimeID, title, "too-short", 1), PlanOnly: true},
 		// Set on create.
-		{Config: webhook("acc-signing-secret-1111", 1), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
+		{Config: signedWebhookConfig(runtimeID, title, "acc-signing-secret-1111", 1), ConfigStateChecks: []statecheck.StateCheck{created.Record()}},
 		// A version bump sends it again, in place.
 		{
-			Config:            webhook("acc-signing-secret-2222", 2),
-			ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{rotating.Record()}},
+			Config:            signedWebhookConfig(runtimeID, title, "acc-signing-secret-2222", 2),
 			ConfigStateChecks: []statecheck.StateCheck{rotated.Record()},
 		},
 	}
 
 	//* When
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		ErrorCheck:               failed.Record,
 		Steps:                    steps,
 	})
@@ -241,11 +240,11 @@ func TestAccAutopilotTrigger_SigningSecret_ReachesServerNotState(t *testing.T) {
 	// The e2e suite checks the secret on the server.
 	failed.Match(t, regexp.MustCompile(`only applies to a webhook trigger`), regexp.MustCompile(`at least 16 characters`))
 	created.Check(t, expectNotInState{address, "acc-signing-secret-1111"})
-	rotating.Check(t, plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate))
 	rotated.Check(t,
 		expectNotInState{address, "acc-signing-secret-2222"},
 		statecheck.ExpectKnownValue(address, tfjsonpath.New("signing_secret_wo_version"), knownvalue.Int64Exact(2)),
 	)
+	assertSameID(t, address, created, rotated)
 	assertDestroyed(t, rotated, "multica_autopilot_trigger", getAutopilotTrigger)
 }
 
@@ -272,8 +271,8 @@ func getAutopilotTrigger(ctx context.Context, c *client.Client, id string) error
 
 func TestAccAutopilotTrigger_Query_FindsAutopilotTrigger(t *testing.T) {
 	//* Given
-	runtimeID := requireAcceptanceEnv(t)
-	title := testName("autopilot-trigger-query")
+	runtimeID := multicatest.RequireRuntimeID(t)
+	title := multicatest.Name("autopilot-trigger-query")
 	var autopilotID, id string
 	created := multicatest.NewState("created")
 	listed := multicatest.NewQuery("listed")
@@ -294,7 +293,7 @@ func TestAccAutopilotTrigger_Query_FindsAutopilotTrigger(t *testing.T) {
 	//* When
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks:   queryVersionChecks,
-		ProtoV6ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: providerFactories,
 		Steps:                    steps,
 	})
 

@@ -57,6 +57,10 @@ type Project struct {
 	DueDate     *string `json:"due_date"`
 	Visibility  string  `json:"visibility"`
 	WorkflowID  *string `json:"workflow_id"`
+	LeadAgentID *string `json:"lead_agent_id"`
+	// CheckinEnabled and CheckinIntervalSeconds are the Lead Agent's check-in.
+	CheckinEnabled         *bool  `json:"checkin_enabled"`
+	CheckinIntervalSeconds *int64 `json:"checkin_interval_seconds"`
 }
 
 // ProjectResource is one entry the CLI prints for `multica project resource
@@ -66,6 +70,7 @@ type ProjectResource struct {
 	ResourceType string          `json:"resource_type"`
 	ResourceRef  json.RawMessage `json:"resource_ref"`
 	Label        *string         `json:"label"`
+	Position     int             `json:"position"`
 }
 
 // Squad is the JSON the CLI prints for `multica squad get`. AvatarURL is nil
@@ -122,6 +127,28 @@ func (c *CLI) ProjectResourceList(ctx context.Context, projectID string) ([]Proj
 	return resources, err
 }
 
+// ProjectResourceGet finds the resource with the ID in `multica project
+// resource list <project-id>`; the CLI has no command that reads one.
+func (c *CLI) ProjectResourceGet(ctx context.Context, projectID, id string) (ProjectResource, error) {
+	resources, err := c.ProjectResourceList(ctx, projectID)
+	if err != nil {
+		return ProjectResource{}, err
+	}
+	for _, resource := range resources {
+		if resource.ID == id {
+			return resource, nil
+		}
+	}
+	return ProjectResource{}, fmt.Errorf("project resource %s: %w", id, ErrNotFound)
+}
+
+// ProjectResourceUpdate runs `multica project resource update <project-id>
+// <id>` with flags, such as "--position", "3".
+func (c *CLI) ProjectResourceUpdate(ctx context.Context, projectID, id string, flags ...string) error {
+	args := append([]string{"project", "resource", "update", projectID, id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
 // SquadGet runs `multica squad get <id>`.
 func (c *CLI) SquadGet(ctx context.Context, id string) (Squad, error) {
 	var squad Squad
@@ -138,6 +165,34 @@ func (c *CLI) SquadUpdate(ctx context.Context, id string, flags ...string) (Squa
 	return squad, err
 }
 
+// SquadMember is one entry the CLI prints for `multica squad member list`.
+type SquadMember struct {
+	MemberType string `json:"member_type"`
+	MemberID   string `json:"member_id"`
+	Role       string `json:"role"`
+}
+
+// SquadMemberGet finds the member with the ID in `multica squad member list
+// <squad-id>`; the CLI has no command that reads one member.
+func (c *CLI) SquadMemberGet(ctx context.Context, squadID, memberID string) (SquadMember, error) {
+	var members []SquadMember
+	if err := c.runJSON(ctx, &members, "squad", "member", "list", squadID, "--output", "json"); err != nil {
+		return SquadMember{}, err
+	}
+	for _, member := range members {
+		if member.MemberID == memberID {
+			return member, nil
+		}
+	}
+	return SquadMember{}, fmt.Errorf("member %s of squad %s: %w", memberID, squadID, ErrNotFound)
+}
+
+// SquadMemberSetRole runs `multica squad member set-role <squad-id>` for an
+// agent member.
+func (c *CLI) SquadMemberSetRole(ctx context.Context, squadID, agentID, role string) error {
+	return c.runJSON(ctx, nil, "squad", "member", "set-role", squadID, "--member-id", agentID, "--role", role, "--output", "json")
+}
+
 // Agent is the JSON the CLI prints for `multica agent get`. AvatarURL is nil
 // when the server has no avatar.
 type Agent struct {
@@ -148,6 +203,16 @@ type Agent struct {
 	AvatarURL     *string `json:"avatar_url"`
 	Model         string  `json:"model"`
 	ThinkingLevel string  `json:"thinking_level"`
+	// PermissionMode and InvocationTargets are who may invoke the agent.
+	PermissionMode    string             `json:"permission_mode"`
+	InvocationTargets []InvocationTarget `json:"invocation_targets"`
+}
+
+// InvocationTarget is one entry of an agent's allow-list. TargetID is nil for
+// the whole workspace.
+type InvocationTarget struct {
+	TargetType string  `json:"target_type"`
+	TargetID   *string `json:"target_id"`
 }
 
 // AgentGet runs `multica agent get <id>`.
@@ -184,6 +249,7 @@ type IssueView struct {
 	ScopeVariant *string        `json:"scope_variant"`
 	Visibility   string         `json:"visibility"`
 	Query        map[string]any `json:"query"`
+	Display      map[string]any `json:"display"`
 }
 
 // IssueViewGet runs `multica view get <id>`.
@@ -191,6 +257,13 @@ func (c *CLI) IssueViewGet(ctx context.Context, id string) (IssueView, error) {
 	var view IssueView
 	err := c.runJSON(ctx, &view, "view", "get", id, "--output", "json")
 	return view, err
+}
+
+// IssueViewUpdate runs `multica view update <id>` with flags, such as
+// "--visibility", "private".
+func (c *CLI) IssueViewUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"view", "update", id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
 }
 
 // QuickAction is the JSON the CLI prints for `multica quick-action get`.
@@ -215,6 +288,62 @@ func (c *CLI) QuickActionGet(ctx context.Context, id string) (QuickAction, error
 		err = fmt.Errorf("%w: %w", ErrNotFound, err)
 	}
 	return action, err
+}
+
+// QuickActionUpdate runs `multica quick-action update <id>` with flags, such
+// as "--status", "archived".
+func (c *CLI) QuickActionUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"quick-action", "update", id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
+// MCPServer is one entry the CLI prints for `multica workspace mcp list`,
+// which never shows the server's configuration, and for `multica agent mcp
+// list`, which alone sets Enabled.
+type MCPServer struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Transport string `json:"transport"`
+	Enabled   bool   `json:"enabled"`
+}
+
+// MCPServerGet finds the server with the ID in `multica workspace mcp list`;
+// the CLI has no command that reads one server.
+func (c *CLI) MCPServerGet(ctx context.Context, id string) (MCPServer, error) {
+	return c.findMCPServer(ctx, id, "workspace", "mcp", "list")
+}
+
+// MCPServerUpdate runs `multica workspace mcp update <id>` with flags, such
+// as "--name", "n".
+func (c *CLI) MCPServerUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"workspace", "mcp", "update", id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
+// AgentMCPServerGet finds the server with the ID in `multica agent mcp list
+// <agent-id>`.
+func (c *CLI) AgentMCPServerGet(ctx context.Context, agentID, serverID string) (MCPServer, error) {
+	return c.findMCPServer(ctx, serverID, "agent", "mcp", "list", agentID)
+}
+
+// AgentMCPServerDisable runs `multica agent mcp disable <agent-id>
+// <server-id>`.
+func (c *CLI) AgentMCPServerDisable(ctx context.Context, agentID, serverID string) error {
+	return c.runJSON(ctx, nil, "agent", "mcp", "disable", agentID, serverID, "--output", "json")
+}
+
+// findMCPServer finds the server with the ID in what the list command prints.
+func (c *CLI) findMCPServer(ctx context.Context, id string, list ...string) (MCPServer, error) {
+	var servers []MCPServer
+	if err := c.runJSON(ctx, &servers, append(list, "--output", "json")...); err != nil {
+		return MCPServer{}, err
+	}
+	for _, server := range servers {
+		if server.ID == id {
+			return server, nil
+		}
+	}
+	return MCPServer{}, fmt.Errorf("MCP server %s: %w", id, ErrNotFound)
 }
 
 // runJSON runs the CLI with args and decodes its stdout into out, unless out
@@ -374,6 +503,13 @@ func (c *CLI) WorkflowGet(ctx context.Context, id string) (Workflow, error) {
 	return workflow, err
 }
 
+// WorkflowUpdate runs `multica workflow update <id>` with flags, such as
+// "--description", "d".
+func (c *CLI) WorkflowUpdate(ctx context.Context, id string, flags ...string) error {
+	args := append([]string{"workflow", "update", id, "--output", "json"}, flags...)
+	return c.runJSON(ctx, nil, args...)
+}
+
 // Issue is the JSON the CLI prints for `multica issue get`, reduced to what
 // the suite checks.
 type Issue struct {
@@ -486,6 +622,7 @@ type RuntimeProfile struct {
 	ID          string  `json:"id"`
 	DisplayName string  `json:"display_name"`
 	Description *string `json:"description"`
+	Enabled     bool    `json:"enabled"`
 }
 
 // RuntimeProfileGet finds the profile with the ID in `multica runtime
