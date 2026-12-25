@@ -1,6 +1,22 @@
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
+resource "multica_agent" "triager" {
+  name       = "Triager"
+  runtime_id = data.multica_runtime.laptop.id
+}
+
+resource "multica_autopilot" "triage" {
+  title          = "Daily triage"
+  assignee_type  = "agent"
+  assignee_id    = multica_agent.triager.id
+  execution_mode = "create_issue"
+}
+
 # Run the autopilot every weekday morning.
 resource "multica_autopilot_trigger" "weekdays" {
-  autopilot_id    = multica_autopilot.example.id
+  autopilot_id    = multica_autopilot.triage.id
   kind            = "schedule"
   cron_expression = "0 9 * * 1-5"
   timezone        = "Europe/Madrid"
@@ -9,7 +25,7 @@ resource "multica_autopilot_trigger" "weekdays" {
 
 # Run it when a pull request is opened on GitHub.
 resource "multica_autopilot_trigger" "pull_requests" {
-  autopilot_id  = multica_autopilot.example.id
+  autopilot_id  = multica_autopilot.triage.id
   kind          = "webhook"
   provider_name = "github"
   event_filters = [
@@ -30,7 +46,7 @@ resource "random_password" "webhook_secret" {
 }
 
 resource "multica_autopilot_trigger" "pushes" {
-  autopilot_id  = multica_autopilot.example.id
+  autopilot_id  = multica_autopilot.triage.id
   kind          = "webhook"
   provider_name = "github"
 

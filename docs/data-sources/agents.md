@@ -13,6 +13,10 @@ Lists the active (not archived) agents in the workspace.
 ## Example Usage
 
 ```terraform
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
 data "multica_agents" "on_laptop" {
   runtime_id = data.multica_runtime.laptop.id
 }

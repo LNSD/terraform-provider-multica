@@ -1,7 +1,7 @@
-data "multica_agent" "lead" {
-  name = "Dev Lead"
+data "multica_agent" "dispatcher" {
+  name = "Dispatcher"
 }
 
-output "lead_runtime_id" {
-  value = data.multica_agent.lead.runtime_id
+output "dispatcher_runtime_id" {
+  value = data.multica_agent.dispatcher.runtime_id
 }

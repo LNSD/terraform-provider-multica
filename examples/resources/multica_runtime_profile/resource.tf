@@ -1,5 +1,5 @@
 data "multica_runtime" "laptop" {
-  name = "Claude (laptop)"
+  name = "laptop"
 }
 
 resource "multica_runtime_profile" "claude_sandboxed" {

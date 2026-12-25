@@ -31,7 +31,7 @@ The provider talks to one workspace on one Multica server. Each argument falls b
 | Argument | Environment variable | Value |
 |---|---|---|
 | `server_url` | `MULTICA_SERVER_URL` | Base URL of the Multica server. |
-| `workspace` | `MULTICA_WORKSPACE` | Workspace to manage. |
+| `workspace` | `MULTICA_WORKSPACE` | UUID of the workspace to manage; its slug is not accepted. |
 | `token` | `MULTICA_TOKEN` | Personal access token (`mul_...`). |
 | `max_retries` | `MULTICA_MAX_RETRIES` | Retries of a read, update or delete after HTTP 429, 502, 503 or 504. Defaults to 3. |
 

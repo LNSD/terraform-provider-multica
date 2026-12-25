@@ -16,6 +16,22 @@ At run time Multica adds every enabled assigned server to the agent's own `mcp_c
 ## Example Usage
 
 ```terraform
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
+resource "multica_agent" "reviewer" {
+  name       = "Reviewer"
+  runtime_id = data.multica_runtime.laptop.id
+}
+
+resource "multica_mcp_server" "docs" {
+  name = "docs"
+  config = jsonencode({
+    url = "https://docs.example.com/mcp"
+  })
+}
+
 resource "multica_agent_mcp_server" "reviewer_docs" {
   agent_id  = multica_agent.reviewer.id
   server_id = multica_mcp_server.docs.id
@@ -44,8 +60,8 @@ In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp
 import {
   to = multica_agent_mcp_server.reviewer_docs
   identity = {
-    agent_id      = "00000000-0000-0000-0000-000000000000"
-    server_id     = "11111111-1111-1111-1111-111111111111"
+    agent_id  = "00000000-0000-0000-0000-000000000000"
+    server_id = "11111111-1111-1111-1111-111111111111"
   }
 }
 ```

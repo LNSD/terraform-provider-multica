@@ -1,3 +1,8 @@
+variable "docs_token" {
+  type      = string
+  sensitive = true
+}
+
 resource "multica_mcp_server" "docs" {
   name = "docs"
   config = jsonencode({

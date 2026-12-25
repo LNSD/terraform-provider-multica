@@ -25,7 +25,7 @@ terraform {
 ```terraform
 provider "multica" {
   server_url = "https://multica.example.com"
-  workspace  = "my-workspace"
+  workspace  = "11111111-1111-1111-1111-111111111111" # workspace UUID
   # token is read from MULTICA_TOKEN.
 }
 ```
@@ -37,7 +37,7 @@ The provider talks to one workspace on one Multica server. Each argument falls b
 | Argument | Environment variable | Value |
 |---|---|---|
 | `server_url` | `MULTICA_SERVER_URL` | Base URL of the Multica server. |
-| `workspace` | `MULTICA_WORKSPACE` | Workspace to manage. |
+| `workspace` | `MULTICA_WORKSPACE` | UUID of the workspace to manage; its slug is not accepted. |
 | `token` | `MULTICA_TOKEN` | Personal access token (`mul_...`). |
 | `max_retries` | `MULTICA_MAX_RETRIES` | Retries of a read, update or delete after HTTP 429, 502, 503 or 504. Defaults to 3. |
 
@@ -66,4 +66,4 @@ Licensed under either of the Apache License 2.0 or the MIT license, at your opti
 - `max_retries` (Number) How many times a read, update or delete is retried after HTTP 429, 502, 503 or 504, waiting as `Retry-After` asks or backing off exponentially. Creates are never retried. `0` disables retries. Defaults to 3. Falls back to the `MULTICA_MAX_RETRIES` environment variable.
 - `server_url` (String) Base URL of the Multica server. Falls back to the `MULTICA_SERVER_URL` environment variable.
 - `token` (String, Sensitive) Personal access token (`mul_...`). Falls back to the `MULTICA_TOKEN` environment variable.
-- `workspace` (String) Workspace to manage. Falls back to the `MULTICA_WORKSPACE` environment variable.
+- `workspace` (String) UUID of the workspace to manage; its slug is not accepted. Falls back to the `MULTICA_WORKSPACE` environment variable.

@@ -31,7 +31,7 @@ terraform {
 
 provider "multica" {
   server_url = "https://multica.example.com"
-  workspace  = "my-workspace"
+  workspace  = "11111111-1111-1111-1111-111111111111" # workspace UUID
   # token is read from MULTICA_TOKEN.
 }
 
@@ -46,12 +46,14 @@ resource "multica_agent" "reviewer" {
 }
 ```
 
-The documentation is on the [Terraform Registry](https://registry.terraform.io/providers/LNSD/multica/latest/docs)
-and the [OpenTofu Registry](https://search.opentofu.org/provider/lnsd/multica/latest). Changes are listed in
-[CHANGELOG.md](CHANGELOG.md).
+The provider is not published to the Terraform Registry or the OpenTofu Registry yet. Until it is, install a build
+through a `filesystem_mirror` in your CLI configuration (`TF_CLI_CONFIG_FILE`);
+[`examples/terragrunt/ci/multica.yml`](examples/terragrunt/ci/multica.yml) shows how.
+
+The documentation is in [`docs/`](docs/index.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 The supported Multica, Terraform and OpenTofu versions are listed on the
-[Registry index page](https://registry.terraform.io/providers/LNSD/multica/latest/docs#supported-versions).
+[documentation's index page](docs/index.md#supported-versions).
 
 ## Development
 

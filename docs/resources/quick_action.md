@@ -13,6 +13,25 @@ An issue quick action: a saved prompt that a member runs on an issue from the ap
 ## Example Usage
 
 ```terraform
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
+resource "multica_agent" "reviewer" {
+  name       = "Reviewer"
+  runtime_id = data.multica_runtime.laptop.id
+}
+
+resource "multica_agent" "dispatcher" {
+  name       = "Dispatcher"
+  runtime_id = data.multica_runtime.laptop.id
+}
+
+resource "multica_squad" "dev" {
+  name      = "Dev"
+  leader_id = multica_agent.dispatcher.id
+}
+
 # A button on every issue that asks the reviewer agent for a review. A public
 # action needs an assignee every member may invoke.
 resource "multica_quick_action" "review" {

@@ -16,6 +16,15 @@ Creating the resource fails when the label is already attached to the agent; imp
 ## Example Usage
 
 ```terraform
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
+resource "multica_agent" "reviewer" {
+  name       = "Reviewer"
+  runtime_id = data.multica_runtime.laptop.id
+}
+
 resource "multica_label" "agent_reviewed" {
   resource_type = "agent"
   name          = "reviewed"

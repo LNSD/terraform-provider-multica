@@ -13,12 +13,12 @@ Looks up one active (not archived) agent in the workspace by name. Fails when no
 ## Example Usage
 
 ```terraform
-data "multica_agent" "lead" {
-  name = "Dev Lead"
+data "multica_agent" "dispatcher" {
+  name = "Dispatcher"
 }
 
-output "lead_runtime_id" {
-  value = data.multica_agent.lead.runtime_id
+output "dispatcher_runtime_id" {
+  value = data.multica_agent.dispatcher.runtime_id
 }
 ```
 

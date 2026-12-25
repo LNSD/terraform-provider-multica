@@ -16,14 +16,19 @@ Creating the resource fails when the label is already attached to the skill; imp
 ## Example Usage
 
 ```terraform
+resource "multica_skill" "release_notes" {
+  name    = "release-notes"
+  content = "Write release notes from merged pull requests."
+}
+
 resource "multica_label" "skill_reviewed" {
   resource_type = "skill"
   name          = "reviewed"
   color         = "#22c55e"
 }
 
-resource "multica_skill_label" "reviewer_reviewed" {
-  skill_id = multica_skill.reviewer.id
+resource "multica_skill_label" "release_notes_reviewed" {
+  skill_id = multica_skill.release_notes.id
   label_id = multica_label.skill_reviewed.id
 }
 ```
@@ -44,7 +49,7 @@ In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp
 
 ```terraform
 import {
-  to = multica_skill_label.reviewer_reviewed
+  to = multica_skill_label.release_notes_reviewed
   identity = {
     skill_id = "00000000-0000-0000-0000-000000000000"
     label_id = "11111111-1111-1111-1111-111111111111"
@@ -64,5 +69,5 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 # Import an attachment by <skill_id>/<label_id>.
-terraform import multica_skill_label.reviewer_reviewed 00000000-0000-0000-0000-000000000000/11111111-1111-1111-1111-111111111111
+terraform import multica_skill_label.release_notes_reviewed 00000000-0000-0000-0000-000000000000/11111111-1111-1111-1111-111111111111
 ```

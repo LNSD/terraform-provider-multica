@@ -2,7 +2,7 @@ data "multica_workspace_member" "reviewer" {
   email = "reviewer@example.com"
 }
 
-resource "multica_project" "example" {
+resource "multica_project" "provider" {
   title       = "Provider"
   description = "Manage the workspace as code."
   icon        = "🧱"
