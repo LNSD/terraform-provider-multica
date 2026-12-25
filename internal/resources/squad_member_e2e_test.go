@@ -117,6 +117,28 @@ func TestAccSquadMember_AddRoleImport_KeepsOtherMembers(t *testing.T) {
 	// No destroy assertion: the API archives a squad and an agent and never deletes them.
 }
 
+func TestAccSquadMember_RemovedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("squad-member-removed")
+	vanished := newRecreation("multica_squad_member.test")
+	steps := vanished.steps(t, squadMemberConfig(runtimeID, name, "two", `"reviewer"`),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			key := client.SquadMemberKey{MemberType: client.SquadMemberAgent, MemberID: attribute("member_id")}
+			return c.Squads.RemoveMember(ctx, client.SquadID(attribute("squad_id")), key)
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	// No destroy assertion: the API archives a squad and an agent and never deletes them.
+}
+
 func TestAccSquadMember_Leader_FailsPlan(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)

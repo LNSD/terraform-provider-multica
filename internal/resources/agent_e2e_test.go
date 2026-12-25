@@ -141,6 +141,27 @@ func TestAccAgent_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	avatarRemoved.Check(t, statecheck.ExpectKnownValue("multica_agent.test", tfjsonpath.New("avatar_url"), knownvalue.Null()))
 }
 
+func TestAccAgent_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("agent-archived")
+	vanished := newRecreation("multica_agent.test")
+	steps := vanished.steps(t, agentConfig(agentFixture{runtimeID: runtimeID, name: name, visibility: "private", envValue: "one", maxTasks: 2}),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Agents.Archive(ctx, client.AgentID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	// No destroy assertion: the API archives an agent and never deletes it.
+}
+
 func TestAccAgent_ToggleDeletionProtection_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)

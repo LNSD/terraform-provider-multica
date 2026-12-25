@@ -102,6 +102,29 @@ func TestAccDoc_CreateUpdateMoveImport_ConvergesWithConfig(t *testing.T) {
 	assertLeftInPlace(t, moved, "multica_doc", getDoc)
 }
 
+func TestAccDoc_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	useOwnWorkspace(t, "doc-deleted")
+	prefix := testName("doc-deleted")
+	vanished := newRecreation("multica_doc.test")
+	steps := vanished.steps(t, docConfig(prefix, prefix, "# First", false),
+		func(ctx context.Context, _ *client.Client, attribute func(string) string) error {
+			deleteInOwnWorkspace(ctx, t, "/api/docs/"+attribute("id"))
+			return nil
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	// Destroy leaves the doc in Multica: a token cannot delete it.
+	assertLeftInPlace(t, vanished.recreated, "multica_doc", getDoc)
+}
+
 func TestAccDoc_EditedBetweenPlanAndApply_FailsApply(t *testing.T) {
 	//* Given
 	prefix := testName("doc-edit")

@@ -104,6 +104,32 @@ func TestAccFile_UploadAsAvatarThenReplace_ConvergesWithConfig(t *testing.T) {
 	assertDestroyed(t, replaced, "multica_file", getFile)
 }
 
+func TestAccFile_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	config := fmt.Sprintf(`
+resource "multica_file" "test" {
+  filename       = "%s.png"
+  content_base64 = %q
+}
+`, testName("file-deleted"), blackPixelPNG)
+	vanished := newRecreation("multica_file.test")
+	steps := vanished.steps(t, config,
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Files.Delete(ctx, client.FileID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_file", getFile)
+}
+
 // getFile is the lookup assertDestroyed runs for multica_file.
 func getFile(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Files.Get(ctx, client.FileID(id))

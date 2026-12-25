@@ -58,6 +58,27 @@ func TestAccLabel_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	assertDestroyed(t, updated, "multica_label", getLabel)
 }
 
+func TestAccLabel_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := testName("label-deleted")
+	vanished := newRecreation("multica_label.test")
+	steps := vanished.steps(t, labelConfig(name, "#3b82f6"),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Labels.Delete(ctx, client.LabelID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_label", getLabel)
+}
+
 // getLabel is the lookup assertDestroyed runs for multica_label.
 func getLabel(ctx context.Context, c *client.Client, id string) error {
 	_, err := c.Labels.Get(ctx, client.LabelID(id))

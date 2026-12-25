@@ -69,6 +69,30 @@ func TestAccProperty_TextCreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	)
 }
 
+func TestAccProperty_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := testName("archived")
+	vanished := newRecreation("multica_property.text")
+	steps := vanished.steps(t, propertyTextConfig(name, "", ""),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Properties.Archive(ctx, client.PropertyID(attribute("id")))
+		})
+	// An archived property keeps its name, so the new one needs another. On a
+	// property still in state this would plan an update, not a create.
+	steps[1].Config = propertyTextConfig(name+"-2", "", "")
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	// No destroy assertion: the API archives a property and never deletes it.
+}
+
 func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 	//* Given
 	name := testName("select")

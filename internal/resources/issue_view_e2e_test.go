@@ -82,6 +82,27 @@ func TestAccIssueView_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	assertDestroyed(t, updated, "multica_issue_view", getIssueView)
 }
 
+func TestAccIssueView_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := testName("view-deleted")
+	vanished := newRecreation("multica_issue_view.test")
+	steps := vanished.steps(t, issueViewConfig(name, "null", `jsonencode({ statusFilters = ["todo"] })`),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.IssueViews.Delete(ctx, client.IssueViewID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_issue_view", getIssueView)
+}
+
 // unmanagedIssueViewConfig is a workspace view that leaves visibility and
 // display unset.
 func unmanagedIssueViewConfig(name string) string {

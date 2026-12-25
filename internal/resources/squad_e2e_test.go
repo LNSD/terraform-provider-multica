@@ -1,6 +1,7 @@
 package resources_test
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -86,6 +87,27 @@ func TestAccSquad_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.CompareValuePairs("multica_squad.test", tfjsonpath.New("members").AtSliceIndex(0).AtMapKey("id"), "multica_agent.one", tfjsonpath.New("id"), compare.ValuesSame()),
 	)
 	dropped.Check(t, statecheck.ExpectKnownValue("multica_squad.test", tfjsonpath.New("members"), knownvalue.ListSizeExact(0)))
+}
+
+func TestAccSquad_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	name := testName("squad-archived")
+	vanished := newRecreation("multica_squad.test")
+	steps := vanished.steps(t, squadConfig(runtimeID, name, "one", true),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Squads.Delete(ctx, client.SquadID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	// No destroy assertion: the API archives a squad and never deletes it.
 }
 
 // squadWithAvatar declares a squad led by a new agent, its avatar the

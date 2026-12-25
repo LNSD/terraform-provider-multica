@@ -78,6 +78,27 @@ func TestAccIssueWorkflow_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	assertDestroyed(t, updated, "multica_issue_workflow", getIssueWorkflow)
 }
 
+func TestAccIssueWorkflow_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	requireServerEnv(t)
+	name := testName("workflow-deleted")
+	vanished := newRecreation("multica_issue_workflow.test")
+	steps := vanished.steps(t, issueWorkflowConfig(name, "Implement the issue."),
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.IssueWorkflows.Delete(ctx, client.IssueWorkflowID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_issue_workflow", getIssueWorkflow)
+}
+
 func TestAccIssueWorkflow_StepsOutOfOrder_FailsPlan(t *testing.T) {
 	//* Given
 	requireServerEnv(t)

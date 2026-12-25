@@ -101,6 +101,30 @@ func TestAccAutopilotTrigger_Schedule_ConvergesWithConfig(t *testing.T) {
 	assertDestroyed(t, cleared, "multica_autopilot_trigger", getAutopilotTrigger)
 }
 
+func TestAccAutopilotTrigger_DeletedOutsideTerraform_IsCreatedAgain(t *testing.T) {
+	//* Given
+	runtimeID := requireAcceptanceEnv(t)
+	title := testName("autopilot-trigger-deleted")
+	config := autopilotTriggerConfig(runtimeID, title, `
+  kind            = "schedule"
+  cron_expression = "0 9 * * 1-5"`)
+	vanished := newRecreation("multica_autopilot_trigger.test")
+	steps := vanished.steps(t, config,
+		func(ctx context.Context, c *client.Client, attribute func(string) string) error {
+			return c.Autopilots.DeleteTrigger(ctx, client.AutopilotID(attribute("autopilot_id")), client.AutopilotTriggerID(attribute("id")))
+		})
+
+	//* When
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps:                    steps,
+	})
+
+	//* Then
+	vanished.assertRecreated(t)
+	assertDestroyed(t, vanished.recreated, "multica_autopilot_trigger", getAutopilotTrigger)
+}
+
 func TestAccAutopilotTrigger_Webhook_ConvergesWithConfig(t *testing.T) {
 	//* Given
 	runtimeID := requireAcceptanceEnv(t)
