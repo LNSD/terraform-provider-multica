@@ -113,18 +113,11 @@ go-fmt:
     golangci-lint fmt ./...
 
 
-# Check formatting without writing, listing the files gofmt would change
+# Check formatting without writing, printing what `just go-fmt` would change
 [group: 'format']
 go-fmt-check:
-    #!/usr/bin/env bash
-    set -e # Exit on error
-    echo "✨ Checking formatting..."
-    unformatted="$(gofmt -s -l .)"
-    if [ -n "$unformatted" ]; then
-        >&2 echo "Not gofmt-clean (run 'just go-fmt'):"
-        >&2 echo "$unformatted"
-        exit 1
-    fi
+    @echo "✨ Checking formatting..."
+    golangci-lint fmt --diff ./...
 
 # Lint Go code, formatting and import grouping included (golangci-lint, .golangci.yml)
 [group: 'check']
@@ -142,6 +135,11 @@ lint:
 go-vet:
     @echo "🔍 Vetting code..."
     go vet ./...
+
+# Check the agent-facing docs and the agent skills (lorecraft)
+[group: 'check']
+docs-check:
+    lorecraft check
 
 
 # Fail on a breaking schema difference from a commit, by default the last release

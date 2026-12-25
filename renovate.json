@@ -7,7 +7,22 @@
   "enabledManagers": [
     "gomod",
     "github-actions",
-    "nix"
+    "nix",
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "description": "Update the lorecraft release the dev shell runs",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^flake\\.nix$/"
+      ],
+      "matchStrings": [
+        "lorecraftVersion = \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "lorecraft",
+      "datasourceTemplate": "pypi"
+    }
   ],
   "postUpdateOptions": [
     "gomodTidy"

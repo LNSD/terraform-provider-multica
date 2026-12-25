@@ -57,17 +57,14 @@ jobs:
           restore-keys: go-${{ runner.os }}-
       - name: Build, vet, and test
         run: |
-          nix develop --command sh -c '
-            go version
-            go build ./...
-            go vet ./...
-            go test ./...
-          '
+          nix develop --command just go-build
+          nix develop --command just go-vet
+          nix develop --command just test-unit
       - name: Lint
         run: nix develop --command just lint
       - name: Check generated docs are up to date
         run: |
-          nix develop --command go generate ./...
+          nix develop --command just go-generate
           git diff --exit-code
 
   acceptance:
