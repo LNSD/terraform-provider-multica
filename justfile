@@ -69,6 +69,89 @@ test-acceptance-workspace SERVER_URL:
     echo "MULTICA_TEST_RUNTIME_ID=$runtime"
     echo "MULTICA_TEST_MEMBER_EMAIL=$email"
 
+# Start a disposable Multica server that belongs to this run alone, on a free local
+# port that Docker picks, and prepare it with test-acceptance-workspace. Prints the
+# same KEY=VALUE lines plus MULTICA_TEST_SERVER_RUN, the name to pass to
+# test-acceptance-server-stop. VERSION is a Multica release, by default the one in
+# internal/client/UPSTREAM_VERSION. A failed start removes what it created. Needs
+# Docker, curl, jq and openssl.
+[doc('Start a disposable Multica server that belongs to this run alone')]
+[group: 'test']
+test-acceptance-server-start VERSION="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="{{VERSION}}"
+    if [ -z "$version" ]; then
+      version="$(tr -d '[:space:]' < internal/client/UPSTREAM_VERSION)"
+    fi
+    run="multica-acceptance-$(openssl rand -hex 6)"
+    label="multica-acceptance-run=$run"
+    echo "Starting $run (Multica $version)" >&2
+    trap 'just test-acceptance-server-stop "$run"' EXIT
+
+    docker network create --label "$label" "$run" > /dev/null
+    # Named, so that the database storage can be traced to this run.
+    docker volume create --label "$label" "$run" > /dev/null
+    docker run -d --name "$run-postgres" --label "$label" \
+      --network "$run" --network-alias postgres \
+      -v "$run:/var/lib/postgresql/data" \
+      -e POSTGRES_DB=multica -e POSTGRES_USER=multica -e POSTGRES_PASSWORD=multica \
+      pgvector/pgvector:pg17 > /dev/null
+    # APP_ENV=test enables the fixed verification code used to sign in.
+    # The Composio flag lets the server store an agent's toolkit allow-list.
+    # The Multica 1.0 flag lets it store a project's Lead Agent and check-in.
+    docker run -d --name "$run-backend" --label "$label" \
+      --network "$run" -p 127.0.0.1::8080 \
+      -e DATABASE_URL='postgres://multica:multica@postgres:5432/multica?sslmode=disable' \
+      -e JWT_SECRET="$(openssl rand -hex 32)" \
+      -e APP_ENV=test \
+      -e MULTICA_DEV_VERIFICATION_CODE=888888 \
+      -e FF_COMPOSIO_MCP_APPS=true \
+      -e FF_MULTICA_V1=true \
+      "ghcr.io/multica-ai/multica-backend:$version" > /dev/null
+    server="http://$(docker port "$run-backend" 8080/tcp)"
+
+    ready=
+    for _ in $(seq 60); do
+      if curl -sf --max-time 5 "$server/healthz" > /dev/null; then ready=1; fi
+      # Checked after the request: a stopped container frees its port, so another
+      # server could have answered. just reads four opening braces as two.
+      if [ "$(docker inspect -f '{{{{.State.Running}}' "$run-backend")" != true ]; then
+        ready=
+        break
+      fi
+      if [ -n "$ready" ]; then break; fi
+      sleep 2
+    done
+    if [ -z "$ready" ]; then
+      docker logs "$run-backend" >&2
+      echo "$run did not become ready" >&2
+      exit 1
+    fi
+
+    variables="$(just test-acceptance-workspace "$server")"
+    trap - EXIT
+    echo "$variables"
+    echo "MULTICA_TEST_SERVER_RUN=$run"
+
+# Remove one server's containers, network and database volume, and nothing else.
+# RUN is the MULTICA_TEST_SERVER_RUN that test-acceptance-server-start printed.
+[doc("Remove one server's containers, network and database volume, and nothing else")]
+[group: 'test']
+test-acceptance-server-stop RUN:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    run="{{RUN}}"
+    if ! [[ "$run" =~ ^multica-acceptance-[0-9a-f]{12}$ ]]; then
+      echo "Not a MULTICA_TEST_SERVER_RUN value: '$run'" >&2
+      exit 1
+    fi
+    filter="label=multica-acceptance-run=$run"
+    docker ps -aq --filter "$filter" | xargs -r docker rm -f -v > /dev/null
+    docker network ls -q --filter "$filter" | xargs -r docker network rm > /dev/null
+    docker volume ls -q --filter "$filter" | xargs -r docker volume rm > /dev/null
+    echo "Removed $run" >&2
+
 # Run the e2e suite (e2e/): Testcontainers starts a disposable Multica server and
 # the tests check its state through the upstream `multica` CLI. Needs Docker. The
 # CLI release matching internal/client/UPSTREAM_VERSION is downloaded once into
