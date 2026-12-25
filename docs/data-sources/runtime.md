@@ -3,12 +3,12 @@
 page_title: "multica_runtime Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one runtime in the workspace by name, and optionally runtime_provider. Fails unless exactly one visible runtime matches.
+  Looks up one runtime the token can see by name, and optionally runtime_provider. Fails when no runtime or several runtimes match.
 ---
 
 # multica_runtime (Data Source)
 
-Looks up one runtime in the workspace by name, and optionally runtime_provider. Fails unless exactly one visible runtime matches.
+Looks up one runtime the token can see by name, and optionally `runtime_provider`. Fails when no runtime or several runtimes match.
 
 ## Example Usage
 
@@ -30,11 +30,11 @@ resource "multica_agent" "reviewer" {
 
 ### Required
 
-- `name` (String) Name of the runtime as Multica shows it: the name a user set, otherwise the one its daemon reported.
+- `name` (String) Name of the runtime as Multica shows it: the name a user set, otherwise the one its daemon reported. Compared exactly, case included.
 
 ### Optional
 
-- `runtime_provider` (String) Agent CLI behind the runtime, for example `claude` or `codex`. Set it to pick one of several runtimes with the same name.
+- `runtime_provider` (String) Agent CLI behind the runtime, for example `claude` or `codex`. Set it to pick one of several runtimes with the same name. Compared exactly, case included.
 
 ### Read-Only
 

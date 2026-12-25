@@ -38,7 +38,7 @@ func (d *issueStatusDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 	resp.Schema = schema.Schema{
 		Description: "Looks up one active (not archived) issue status in the workspace by name, built-in or custom. Fails when no status or several statuses match.",
 		Attributes: map[string]schema.Attribute{
-			"name":     schema.StringAttribute{Description: "Name of the status, as Multica shows it.", Required: true},
+			"name":     schema.StringAttribute{Description: "Name of the status, as Multica shows it. Compared exactly, case included.", Required: true},
 			"id":       schema.StringAttribute{Description: "UUID of the status.", Computed: true},
 			"key":      schema.StringAttribute{Description: "Key that issues and workflows store, for example `in_progress`.", Computed: true},
 			"category": schema.StringAttribute{Description: "Lifecycle category: `unstarted`, `started`, `done` or `closed`.", Computed: true},

@@ -37,9 +37,9 @@ func (d *systemWakeupDataSource) Metadata(_ context.Context, req datasource.Meta
 
 func (d *systemWakeupDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads the workspace default of a platform wakeup rule. Fails when Multica has no rule of that key.",
+		Description: "Reads the workspace default of a platform wakeup rule. Fails when no rule or several rules match.",
 		Attributes: map[string]schema.Attribute{
-			"rule":                schema.StringAttribute{Description: "Key of the rule, such as `child_done`.", Required: true},
+			"rule":                schema.StringAttribute{Description: "Key of the rule, such as `child_done`. Compared exactly, case included.", Required: true},
 			"enabled":             schema.BoolAttribute{Description: "Whether the rule wakes anyone.", Computed: true},
 			"instruction":         schema.StringAttribute{Description: "The workspace's instruction; null when runs receive `builtin_instruction`.", Computed: true},
 			"builtin_instruction": schema.StringAttribute{Description: "The platform's instruction.", Computed: true},

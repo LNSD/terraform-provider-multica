@@ -39,9 +39,9 @@ func (d *quickActionDataSource) Metadata(_ context.Context, req datasource.Metad
 func (d *quickActionDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Looks up one issue quick action by name, among the workspace's public actions and the private actions of the token's user, archived ones included. " +
-			"Fails when no action or several actions have the name.",
+			"Fails when no action or several actions match.",
 		Attributes: map[string]schema.Attribute{
-			"name":          schema.StringAttribute{Description: "Name of the action.", Required: true},
+			"name":          schema.StringAttribute{Description: "Name of the action. Compared exactly, case included.", Required: true},
 			"id":            schema.StringAttribute{Description: "UUID of the action.", Computed: true},
 			"assignee_type": schema.StringAttribute{Description: "What `assignee_id` names: `agent` or `squad`. Null for an action with no assignee.", Computed: true},
 			"assignee_id":   schema.StringAttribute{Description: "UUID of the agent or squad the action calls, or null for none.", Computed: true},

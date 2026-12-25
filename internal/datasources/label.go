@@ -39,9 +39,9 @@ func (d *labelDataSource) Metadata(_ context.Context, req datasource.MetadataReq
 
 func (d *labelDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one label in the workspace by name and resource type. Fails when no label matches, or when several do.",
+		Description: "Looks up one label in the workspace by name and resource type. Fails when no label or several labels match.",
 		Attributes: map[string]schema.Attribute{
-			"name": schema.StringAttribute{Description: "Name of the label.", Required: true},
+			"name": schema.StringAttribute{Description: "Name of the label. Compared exactly, case included.", Required: true},
 			"resource_type": schema.StringAttribute{Description: "What the label attaches to: `issue` (the default), `agent` or `skill`.", Optional: true, Computed: true,
 				Validators: []validator.String{stringvalidator.OneOf(client.LabelResourceTypeNames()...)}},
 			"id":    schema.StringAttribute{Description: "UUID of the label.", Computed: true},

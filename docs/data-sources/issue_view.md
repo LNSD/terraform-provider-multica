@@ -3,12 +3,12 @@
 page_title: "multica_issue_view Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one saved issue view by name, among the workspace's shared views and the private views of the token's user. Fails when no view or several views have the name.
+  Looks up one saved issue view by name, among the workspace's shared views and the private views of the token's user. Fails when no view or several views match.
 ---
 
 # multica_issue_view (Data Source)
 
-Looks up one saved issue view by name, among the workspace's shared views and the private views of the token's user. Fails when no view or several views have the name.
+Looks up one saved issue view by name, among the workspace's shared views and the private views of the token's user. Fails when no view or several views match.
 
 ## Example Usage
 
@@ -27,7 +27,7 @@ output "triage_view_id" {
 
 ### Required
 
-- `name` (String) Name of the view.
+- `name` (String) Name of the view. Compared exactly, case included.
 
 ### Read-Only
 

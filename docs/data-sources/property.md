@@ -3,12 +3,12 @@
 page_title: "multica_property Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property matches, or when several do.
+  Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property or several properties match.
 ---
 
 # multica_property (Data Source)
 
-Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property matches, or when several do.
+Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property or several properties match.
 
 ## Example Usage
 
@@ -27,7 +27,7 @@ output "severity_id" {
 
 ### Required
 
-- `name` (String) Name of the property. Compared case-insensitively, as the server does.
+- `name` (String) Name of the property. Compared case-insensitively, as Multica does.
 
 ### Read-Only
 

@@ -3,12 +3,12 @@
 page_title: "multica_system_wakeup Data Source - multica"
 subcategory: ""
 description: |-
-  Reads the workspace default of a platform wakeup rule. Fails when Multica has no rule of that key.
+  Reads the workspace default of a platform wakeup rule. Fails when no rule or several rules match.
 ---
 
 # multica_system_wakeup (Data Source)
 
-Reads the workspace default of a platform wakeup rule. Fails when Multica has no rule of that key.
+Reads the workspace default of a platform wakeup rule. Fails when no rule or several rules match.
 
 ## Example Usage
 
@@ -23,7 +23,7 @@ data "multica_system_wakeup" "child_done" {
 
 ### Required
 
-- `rule` (String) Key of the rule, such as `child_done`.
+- `rule` (String) Key of the rule, such as `child_done`. Compared exactly, case included.
 
 ### Read-Only
 

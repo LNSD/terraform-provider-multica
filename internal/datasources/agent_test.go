@@ -1,9 +1,15 @@
 package datasources
 
 import (
+	"net/http"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
 	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 func TestAgentModel_AgainstSchema_HasAFieldPerAttribute(t *testing.T) {
@@ -72,4 +78,64 @@ func TestAgentModel_WithNoOwnerID_ReadsNull(t *testing.T) {
 
 	//* Then
 	assertNull(t, "owner_id", got.OwnerID)
+}
+
+func TestAgentRead_WithOneMatch_ReadsIt(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/agents", http.StatusOK, []client.Agent{{ID: "a1", Name: "Reviewer"}, {ID: "a2", Name: "Builder"}})
+	object := &agentDataSource{}
+	req := configureLookup(t, object, server, map[string]string{"name": "Builder"})
+	resp := datasource.ReadResponse{State: nullState(t, object)}
+
+	//* When
+	object.Read(t.Context(), req, &resp)
+
+	//* Then
+	if len(resp.Diagnostics) != 0 {
+		t.Fatalf("Read() reported %v, want no diagnostics", resp.Diagnostics)
+	}
+	var id types.String
+	if diags := resp.State.GetAttribute(t.Context(), path.Root("id"), &id); diags.HasError() {
+		t.Fatalf("reading id from the state reported %v, want no error", diags)
+	}
+	if id.ValueString() != "a2" {
+		t.Errorf("id = %s, want a2", id)
+	}
+}
+
+func TestAgentRead_WithNoMatch_ReportsNotFound(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/agents", http.StatusOK, []client.Agent{{ID: "a1", Name: "Builder"}})
+	object := &agentDataSource{}
+	req := configureLookup(t, object, server, map[string]string{"name": "builder"})
+	var resp datasource.ReadResponse
+
+	//* When
+	object.Read(t.Context(), req, &resp)
+
+	//* Then
+	assertLookupError(t, resp.Diagnostics,
+		"No agent found",
+		`No agent with name "builder" is in the configured workspace. Check the exact value in Multica. Archived agents are not listed.`,
+	)
+}
+
+func TestAgentRead_WithSeveralMatches_ReportsThem(t *testing.T) {
+	//* Given
+	server := multicatest.Start(t)
+	server.AnswerJSON("GET /api/agents", http.StatusOK, []client.Agent{{ID: "a1", Name: "Builder"}, {ID: "a2", Name: "Builder"}})
+	object := &agentDataSource{}
+	req := configureLookup(t, object, server, map[string]string{"name": "Builder"})
+	var resp datasource.ReadResponse
+
+	//* When
+	object.Read(t.Context(), req, &resp)
+
+	//* Then
+	assertLookupError(t, resp.Diagnostics,
+		"Several agents found",
+		`2 agents have name "Builder" in the configured workspace. Rename one of them in Multica so the lookup names exactly one.`,
+	)
 }

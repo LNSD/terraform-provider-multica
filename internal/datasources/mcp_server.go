@@ -37,7 +37,7 @@ func (d *mcpServerDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "Looks up one MCP server in the workspace library by name. Fails when no server or several servers match.",
 		Attributes: map[string]schema.Attribute{
-			"name":      schema.StringAttribute{Description: "Name of the MCP server in the workspace library.", Required: true},
+			"name":      schema.StringAttribute{Description: "Name of the MCP server in the workspace library. Compared exactly, case included.", Required: true},
 			"id":        schema.StringAttribute{Description: "UUID of the MCP server. Pass it to `multica_agent_mcp_server.server_id`.", Computed: true},
 			"transport": schema.StringAttribute{Description: "How the server is reached, for example `stdio` or `http`.", Computed: true},
 		},

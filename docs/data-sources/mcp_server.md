@@ -29,7 +29,7 @@ resource "multica_agent_mcp_server" "reviewer_docs" {
 
 ### Required
 
-- `name` (String) Name of the MCP server in the workspace library.
+- `name` (String) Name of the MCP server in the workspace library. Compared exactly, case included.
 
 ### Read-Only
 

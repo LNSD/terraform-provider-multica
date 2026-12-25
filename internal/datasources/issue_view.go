@@ -38,9 +38,9 @@ func (d *issueViewDataSource) Metadata(_ context.Context, req datasource.Metadat
 func (d *issueViewDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Looks up one saved issue view by name, among the workspace's shared views and the private views of the token's user. " +
-			"Fails when no view or several views have the name.",
+			"Fails when no view or several views match.",
 		Attributes: map[string]schema.Attribute{
-			"name":       schema.StringAttribute{Description: "Name of the view.", Required: true},
+			"name":       schema.StringAttribute{Description: "Name of the view. Compared exactly, case included.", Required: true},
 			"id":         schema.StringAttribute{Description: "UUID of the view.", Computed: true},
 			"scope_type": schema.StringAttribute{Description: "Which issues the view starts from: `workspace`, `project` or `my`.", Computed: true},
 			"scope_id":   schema.StringAttribute{Description: "UUID of the project of a `project` view, null otherwise.", Computed: true},

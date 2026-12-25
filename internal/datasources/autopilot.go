@@ -39,7 +39,7 @@ func (d *autopilotDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "Looks up one autopilot in the workspace by title. Fails when no autopilot or several autopilots match.",
 		Attributes: map[string]schema.Attribute{
-			"title":         schema.StringAttribute{Description: "Title of the autopilot.", Required: true},
+			"title":         schema.StringAttribute{Description: "Title of the autopilot. Compared exactly, case included.", Required: true},
 			"id":            schema.StringAttribute{Description: "UUID of the autopilot.", Computed: true},
 			"status":        schema.StringAttribute{Description: "Whether the autopilot fires: `active` or `paused`.", Computed: true},
 			"assignee_type": schema.StringAttribute{Description: "What `assignee_id` names: `agent` or `squad`.", Computed: true},

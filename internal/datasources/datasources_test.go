@@ -12,9 +12,13 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+
+	"github.com/LNSD/terraform-provider-multica/internal/client"
+	"github.com/LNSD/terraform-provider-multica/internal/multicatest"
 )
 
 type namedItem struct {
@@ -93,10 +97,53 @@ func assertSummary(t *testing.T, diagnostics diag.Diagnostics, summary string) {
 	}
 }
 
+// assertLookupError checks that diagnostics holds exactly one error, on the
+// name attribute, with the given summary and detail.
+func assertLookupError(t *testing.T, diagnostics diag.Diagnostics, summary, detail string) {
+	t.Helper()
+	want := diag.Diagnostics{diag.NewAttributeErrorDiagnostic(path.Root("name"), summary, detail)}
+	if !diagnostics.Equal(want) {
+		t.Errorf("diagnostics = %v, want %v", diagnostics, want)
+	}
+}
+
+// configureLookup points d at server and returns a read request that sets
+// the given string attributes and leaves every other one null.
+func configureLookup(t *testing.T, d datasource.DataSourceWithConfigure, server *multicatest.Server, set map[string]string) datasource.ReadRequest {
+	t.Helper()
+	ctx := t.Context()
+	multicaClient, err := client.New(client.Config{ServerURL: server.URL, Token: "mul_test", WorkspaceID: "w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var configureResp datasource.ConfigureResponse
+	d.Configure(ctx, datasource.ConfigureRequest{ProviderData: multicaClient}, &configureResp)
+	if configureResp.Diagnostics.HasError() {
+		t.Fatalf("Configure() reported %v; want no error", configureResp.Diagnostics)
+	}
+
+	state := nullState(t, d)
+	attributes := map[string]tftypes.Value{}
+	if err := state.Raw.As(&attributes); err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range set {
+		attributes[name] = tftypes.NewValue(tftypes.String, value)
+	}
+	return datasource.ReadRequest{Config: tfsdk.Config{Schema: state.Schema, Raw: tftypes.NewValue(state.Raw.Type(), attributes)}}
+}
+
 // readNullStateInto reads a state of d's schema, every attribute null, into
 // model. A tfsdk tag that names no attribute, or an attribute with no field,
 // is an error diagnostic.
 func readNullStateInto(t *testing.T, d datasource.DataSource, model any) diag.Diagnostics {
+	t.Helper()
+	state := nullState(t, d)
+	return state.Get(t.Context(), model)
+}
+
+// nullState returns a state of d's schema with every attribute null.
+func nullState(t *testing.T, d datasource.DataSource) tfsdk.State {
 	t.Helper()
 	ctx := t.Context()
 	var schemaResp datasource.SchemaResponse
@@ -110,8 +157,7 @@ func readNullStateInto(t *testing.T, d datasource.DataSource, model any) diag.Di
 	for name, attributeType := range object.AttributeTypes {
 		attributes[name] = tftypes.NewValue(attributeType, nil)
 	}
-	state := tfsdk.State{Schema: s, Raw: tftypes.NewValue(object, attributes)}
-	return state.Get(ctx, model)
+	return tfsdk.State{Schema: s, Raw: tftypes.NewValue(object, attributes)}
 }
 
 // assertNull checks that a data source reads a value Multica does not hold

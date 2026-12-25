@@ -47,7 +47,7 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 	resp.Schema = schema.Schema{
 		Description: "Looks up one active (not archived) project the token can see by title. Fails when no project or several projects match.",
 		Attributes: map[string]schema.Attribute{
-			"title":       schema.StringAttribute{Description: "Title of the project.", Required: true},
+			"title":       schema.StringAttribute{Description: "Title of the project. Compared exactly, case included.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the project. Pass it where a project is expected, for example `multica_autopilot.project_id`.", Computed: true},
 			"description": schema.StringAttribute{Description: "Free-text description. Null when unset.", Computed: true},
 			"status":      schema.StringAttribute{Description: "Where the project stands, for example `planned` or `in_progress`.", Computed: true},

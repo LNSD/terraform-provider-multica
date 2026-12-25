@@ -30,7 +30,7 @@ resource "multica_agent" "writer" {
 
 ### Required
 
-- `name` (String) Name of the skill, unique within the workspace.
+- `name` (String) Name of the skill, unique within the workspace. Compared exactly, case included.
 
 ### Read-Only
 

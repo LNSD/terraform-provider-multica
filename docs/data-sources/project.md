@@ -32,7 +32,7 @@ resource "multica_autopilot" "triage" {
 
 ### Required
 
-- `title` (String) Title of the project.
+- `title` (String) Title of the project. Compared exactly, case included.
 
 ### Read-Only
 

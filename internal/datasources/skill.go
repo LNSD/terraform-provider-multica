@@ -41,7 +41,7 @@ func (d *skillDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 		Attributes:  skillAttributes(),
 	}
 	// The lookup key is an input here; every other attribute is computed.
-	resp.Schema.Attributes["name"] = schema.StringAttribute{Description: "Name of the skill, unique within the workspace.", Required: true}
+	resp.Schema.Attributes["name"] = schema.StringAttribute{Description: "Name of the skill, unique within the workspace. Compared exactly, case included.", Required: true}
 }
 
 func (d *skillDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
