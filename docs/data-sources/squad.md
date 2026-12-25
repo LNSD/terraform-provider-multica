@@ -31,7 +31,7 @@ resource "multica_autopilot" "triage" {
 
 ### Required
 
-- `name` (String) Name of the squad.
+- `name` (String) Name of the squad. Compared exactly, case included.
 
 ### Read-Only
 

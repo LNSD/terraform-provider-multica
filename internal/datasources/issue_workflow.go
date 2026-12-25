@@ -36,10 +36,10 @@ func (d *issueWorkflowDataSource) Metadata(_ context.Context, req datasource.Met
 
 func (d *issueWorkflowDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow matches, or when several do. " +
+		Description: "Looks up one issue workflow in the workspace by name, the Default workflow included. Fails when no workflow or several workflows match. " +
 			"A project uses the Default workflow with `workflow_id = \"\"`, not with its ID.",
 		Attributes: map[string]schema.Attribute{
-			"name":        schema.StringAttribute{Description: "Name of the workflow; the workspace's own is `Default`.", Required: true},
+			"name":        schema.StringAttribute{Description: "Name of the workflow; the workspace's own is `Default`. Compared exactly, case included.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the workflow.", Computed: true},
 			"is_default":  schema.BoolAttribute{Description: "Whether this is the workspace's Default workflow, which projects without a workflow use.", Computed: true},
 			"status_keys": schema.ListAttribute{Description: "Keys of the workflow's statuses, in board order.", ElementType: types.StringType, Computed: true},

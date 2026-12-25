@@ -27,7 +27,7 @@ output "human_review_key" {
 
 ### Required
 
-- `name` (String) Name of the status, as Multica shows it.
+- `name` (String) Name of the status, as Multica shows it. Compared exactly, case included.
 
 ### Read-Only
 

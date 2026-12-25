@@ -113,7 +113,13 @@ type lookup struct {
 	Plural string
 	// Value is the configured lookup value.
 	Value string
+	// Qualifier is a second condition of the lookup, for example
+	// ` and runtime_provider "claude"`, or "" when there is none.
+	Qualifier string
 }
+
+// renameFix tells the user how to make an ambiguous lookup match one object.
+const renameFix = "Rename one of them in Multica so the lookup names exactly one."
 
 // findOne returns the only item that matches. When none or several match it
 // reports an error on the lookup attribute instead, so a lookup never picks
@@ -129,20 +135,36 @@ func findOne[T any](items []T, matches func(T) bool, key lookup, diagnostics *di
 	case 1:
 		return found[0], true
 	case 0:
-		diagnostics.AddAttributeError(
-			path.Root(key.Attribute),
-			"No "+key.Kind+" found",
-			fmt.Sprintf("No %s with %s %q is in the configured workspace. Check the exact value in Multica.", key.Kind, key.Attribute, key.Value),
-		)
+		noneFoundError(key, "", diagnostics)
 	default:
-		diagnostics.AddAttributeError(
-			path.Root(key.Attribute),
-			"Several "+key.Plural+" found",
-			fmt.Sprintf("%d %s have %s %q in the configured workspace. Rename one of them in Multica so the lookup names exactly one.", len(found), key.Plural, key.Attribute, key.Value),
-		)
+		severalFoundError(key, len(found), renameFix, diagnostics)
 	}
 	var zero T
 	return zero, false
+}
+
+// noneFoundError reports a lookup that matched nothing. The note, "" when
+// there is none, names a case where Multica hides an object that exists.
+func noneFoundError(key lookup, note string, diagnostics *diag.Diagnostics) {
+	detail := fmt.Sprintf("No %s with %s %q%s is in the configured workspace. Check the exact value in Multica.", key.Kind, key.Attribute, key.Value, key.Qualifier)
+	if note != "" {
+		detail += " " + note
+	}
+	diagnostics.AddAttributeError(
+		path.Root(key.Attribute),
+		"No "+key.Kind+" found",
+		detail,
+	)
+}
+
+// severalFoundError reports a lookup that matched count objects, and the fix
+// that makes it match one.
+func severalFoundError(key lookup, count int, fix string, diagnostics *diag.Diagnostics) {
+	diagnostics.AddAttributeError(
+		path.Root(key.Attribute),
+		"Several "+key.Plural+" found",
+		fmt.Sprintf("%d %s have %s %q%s in the configured workspace. %s", count, key.Plural, key.Attribute, key.Value, key.Qualifier, fix),
+	)
 }
 
 // listError reports a failed list call the same way in every data source.

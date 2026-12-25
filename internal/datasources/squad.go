@@ -39,7 +39,7 @@ func (d *squadDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	resp.Schema = schema.Schema{
 		Description: "Looks up one active (not archived) squad in the workspace by name. Fails when no squad or several squads match.",
 		Attributes: map[string]schema.Attribute{
-			"name":        schema.StringAttribute{Description: "Name of the squad.", Required: true},
+			"name":        schema.StringAttribute{Description: "Name of the squad. Compared exactly, case included.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the squad.", Computed: true},
 			"description": schema.StringAttribute{Description: "Free-text description. Null when unset.", Computed: true},
 			"leader_id":   schema.StringAttribute{Description: "UUID of the agent that leads the squad.", Computed: true},

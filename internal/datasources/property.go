@@ -37,9 +37,9 @@ func (d *propertyDataSource) Metadata(_ context.Context, req datasource.Metadata
 
 func (d *propertyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property matches, or when several do.",
+		Description: "Looks up one active (not archived) custom issue property in the workspace by name. Fails when no property or several properties match.",
 		Attributes: map[string]schema.Attribute{
-			"name":        schema.StringAttribute{Description: "Name of the property. Compared case-insensitively, as the server does.", Required: true},
+			"name":        schema.StringAttribute{Description: "Name of the property. Compared case-insensitively, as Multica does.", Required: true},
 			"id":          schema.StringAttribute{Description: "UUID of the property.", Computed: true},
 			"type":        schema.StringAttribute{Description: "Value type, for example `text` or `select`.", Computed: true},
 			"description": schema.StringAttribute{Description: "Short free-text summary. Null when unset.", Computed: true},

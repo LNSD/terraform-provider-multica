@@ -49,13 +49,13 @@ func (d *memberDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 
 func (d *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description:        deprecationNote(d.deprecation) + "Looks up one member of the workspace by email. Fails when no member matches, or when several do. " + guestsNote,
+		Description:        deprecationNote(d.deprecation) + "Looks up one member of the workspace by email. Fails when no member or several members match. " + guestsNote,
 		Attributes:         memberAttributes(),
 		DeprecationMessage: d.deprecation,
 	}
 	// The lookup key is an input here; every other attribute is computed.
 	resp.Schema.Attributes["email"] = schema.StringAttribute{
-		Description: "Email address of the member. Compared case-insensitively.",
+		Description: "Email address of the member. Compared case-insensitively, because Multica stores emails in lower case.",
 		Required:    true,
 	}
 }

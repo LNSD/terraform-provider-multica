@@ -3,12 +3,12 @@
 page_title: "multica_member Data Source - multica"
 subcategory: ""
 description: |-
-  Deprecated. Use multica_workspace_member instead. multica_member will be removed in a future release. Looks up one member of the workspace by email. Fails when no member matches, or when several do. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
+  Deprecated. Use multica_workspace_member instead. multica_member will be removed in a future release. Looks up one member of the workspace by email. Fails when no member or several members match. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
 ---
 
 # multica_member (Data Source)
 
-**Deprecated.** Use multica_workspace_member instead. multica_member will be removed in a future release. Looks up one member of the workspace by email. Fails when no member matches, or when several do. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
+**Deprecated.** Use multica_workspace_member instead. multica_member will be removed in a future release. Looks up one member of the workspace by email. Fails when no member or several members match. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
 
 
 
@@ -17,7 +17,7 @@ description: |-
 
 ### Required
 
-- `email` (String) Email address of the member. Compared case-insensitively.
+- `email` (String) Email address of the member. Compared case-insensitively, because Multica stores emails in lower case.
 
 ### Read-Only
 

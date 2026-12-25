@@ -2,11 +2,9 @@ package datasources
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -44,11 +42,11 @@ func (d *agentDataSource) Metadata(_ context.Context, req datasource.MetadataReq
 
 func (d *agentDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one active (not archived) agent in the workspace by name.",
+		Description: "Looks up one active (not archived) agent in the workspace by name. Fails when no agent or several agents match.",
 		Attributes:  agentAttributes(),
 	}
 	// The lookup key is an input here; every other attribute is computed.
-	resp.Schema.Attributes["name"] = schema.StringAttribute{Description: "Name of the agent, unique within the workspace.", Required: true}
+	resp.Schema.Attributes["name"] = schema.StringAttribute{Description: "Name of the agent, unique within the workspace. Compared exactly, case included.", Required: true}
 }
 
 func (d *agentDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -69,19 +67,25 @@ func (d *agentDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
+	key := lookup{Attribute: "name", Kind: "agent", Plural: "agents", Value: name}
+
 	// The loop stays instead of findOne because the not-found detail names the
-	// archived-agent case, which findOne cannot carry. Agent names are unique
-	// within a workspace, so the first match is the only one.
+	// archived-agent case, which findOne cannot carry.
+	var matches []client.Agent
 	for _, agent := range agents {
 		if agent.Name == name {
-			resp.Diagnostics.Append(resp.State.Set(ctx, newAgentModel(agent))...)
-			return
+			matches = append(matches, agent)
 		}
 	}
 
-	resp.Diagnostics.AddAttributeError(
-		path.Root("name"),
-		"Agent not found",
-		fmt.Sprintf("No active agent named %q is in the configured workspace. Check the exact name of an active agent in Multica; archived agents are not listed.", name),
-	)
+	if len(matches) == 0 {
+		noneFoundError(key, "Archived agents are not listed.", &resp.Diagnostics)
+		return
+	}
+	if len(matches) > 1 {
+		severalFoundError(key, len(matches), renameFix, &resp.Diagnostics)
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.Set(ctx, newAgentModel(matches[0]))...)
 }

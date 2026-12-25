@@ -3,12 +3,12 @@
 page_title: "multica_agent Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one active (not archived) agent in the workspace by name.
+  Looks up one active (not archived) agent in the workspace by name. Fails when no agent or several agents match.
 ---
 
 # multica_agent (Data Source)
 
-Looks up one active (not archived) agent in the workspace by name.
+Looks up one active (not archived) agent in the workspace by name. Fails when no agent or several agents match.
 
 ## Example Usage
 
@@ -27,7 +27,7 @@ output "lead_runtime_id" {
 
 ### Required
 
-- `name` (String) Name of the agent, unique within the workspace.
+- `name` (String) Name of the agent, unique within the workspace. Compared exactly, case included.
 
 ### Read-Only
 

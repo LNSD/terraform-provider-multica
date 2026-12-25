@@ -3,12 +3,12 @@
 page_title: "multica_quick_action Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one issue quick action by name, among the workspace's public actions and the private actions of the token's user, archived ones included. Fails when no action or several actions have the name.
+  Looks up one issue quick action by name, among the workspace's public actions and the private actions of the token's user, archived ones included. Fails when no action or several actions match.
 ---
 
 # multica_quick_action (Data Source)
 
-Looks up one issue quick action by name, among the workspace's public actions and the private actions of the token's user, archived ones included. Fails when no action or several actions have the name.
+Looks up one issue quick action by name, among the workspace's public actions and the private actions of the token's user, archived ones included. Fails when no action or several actions match.
 
 ## Example Usage
 
@@ -27,7 +27,7 @@ output "review_quick_action_id" {
 
 ### Required
 
-- `name` (String) Name of the action.
+- `name` (String) Name of the action. Compared exactly, case included.
 
 ### Read-Only
 

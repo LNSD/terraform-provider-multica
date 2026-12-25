@@ -3,12 +3,12 @@
 page_title: "multica_workspace_member Data Source - multica"
 subcategory: ""
 description: |-
-  Looks up one member of the workspace by email. Fails when no member matches, or when several do. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
+  Looks up one member of the workspace by email. Fails when no member or several members match. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
 ---
 
 # multica_workspace_member (Data Source)
 
-Looks up one member of the workspace by email. Fails when no member matches, or when several do. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
+Looks up one member of the workspace by email. Fails when no member or several members match. Guests are not returned: the server only lists them to clients that declare they can show them, and the provider does not.
 
 ## Example Usage
 
@@ -29,7 +29,7 @@ resource "multica_project" "website" {
 
 ### Required
 
-- `email` (String) Email address of the member. Compared case-insensitively.
+- `email` (String) Email address of the member. Compared case-insensitively, because Multica stores emails in lower case.
 
 ### Read-Only
 

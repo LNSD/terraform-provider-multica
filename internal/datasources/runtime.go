@@ -6,7 +6,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/LNSD/terraform-provider-multica/internal/client"
@@ -44,16 +43,16 @@ func (d *runtimeDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *runtimeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one runtime in the workspace by name, and optionally runtime_provider. Fails unless exactly one visible runtime matches.",
+		Description: "Looks up one runtime the token can see by name, and optionally `runtime_provider`. Fails when no runtime or several runtimes match.",
 		Attributes:  runtimeAttributes(),
 	}
 	// The lookup keys are inputs here; every other attribute is computed.
 	resp.Schema.Attributes["name"] = schema.StringAttribute{
-		Description: "Name of the runtime as Multica shows it: the name a user set, otherwise the one its daemon reported.",
+		Description: "Name of the runtime as Multica shows it: the name a user set, otherwise the one its daemon reported. Compared exactly, case included.",
 		Required:    true,
 	}
 	resp.Schema.Attributes["runtime_provider"] = schema.StringAttribute{
-		Description: "Agent CLI behind the runtime, for example `claude` or `codex`. Set it to pick one of several runtimes with the same name.",
+		Description: "Agent CLI behind the runtime, for example `claude` or `codex`. Set it to pick one of several runtimes with the same name. Compared exactly, case included.",
 		Optional:    true,
 		Computed:    true,
 	}
@@ -82,6 +81,11 @@ func (d *runtimeDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
+	key := lookup{Attribute: "name", Kind: "runtime", Plural: "runtimes", Value: name}
+	if provider != "" {
+		key.Qualifier = fmt.Sprintf(" and runtime_provider %q", provider)
+	}
+
 	// The match takes two keys, name and runtime_provider, so it does not go
 	// through findOne, which matches on one attribute.
 	var matches []client.Runtime
@@ -96,30 +100,17 @@ func (d *runtimeDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	}
 
 	if len(matches) == 0 {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("name"),
-			"Runtime not found",
-			fmt.Sprintf("No runtime named %q%s is visible to the token. Check the name in the Multica runtimes page; private runtimes are only visible to their owner and the members they are shared with.", name, providerSuffix(provider)),
-		)
+		noneFoundError(key, "Private runtimes are only visible to their owner and the members they are shared with.", &resp.Diagnostics)
 		return
 	}
 	if len(matches) > 1 {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("name"),
-			"Several runtimes found",
-			fmt.Sprintf("%d runtimes are named %q%s. Set runtime_provider, or give the runtimes distinct names in Multica.", len(matches), name, providerSuffix(provider)),
-		)
+		fix := renameFix
+		if provider == "" {
+			fix = "Set runtime_provider, or rename one of them in Multica, so the lookup names exactly one."
+		}
+		severalFoundError(key, len(matches), fix, &resp.Diagnostics)
 		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, newRuntimeModel(matches[0]))...)
-}
-
-// providerSuffix describes the provider filter in a diagnostic, or returns
-// "" when there is none.
-func providerSuffix(provider string) string {
-	if provider == "" {
-		return ""
-	}
-	return fmt.Sprintf(" with provider %q", provider)
 }

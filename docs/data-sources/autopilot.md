@@ -27,7 +27,7 @@ output "triage_status" {
 
 ### Required
 
-- `title` (String) Title of the autopilot.
+- `title` (String) Title of the autopilot. Compared exactly, case included.
 
 ### Read-Only
 
