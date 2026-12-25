@@ -13,14 +13,14 @@ Looks up one member of the workspace by email. Fails when no member or several m
 ## Example Usage
 
 ```terraform
-data "multica_workspace_member" "alice" {
-  email = "alice@example.com"
+data "multica_workspace_member" "reviewer" {
+  email = "reviewer@example.com"
 }
 
-resource "multica_project" "website" {
-  title     = "Website"
+resource "multica_project" "provider" {
+  title     = "Provider"
   lead_type = "member"
-  lead_id   = data.multica_workspace_member.alice.user_id
+  lead_id   = data.multica_workspace_member.reviewer.user_id
 }
 ```
 

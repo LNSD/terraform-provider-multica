@@ -9,13 +9,13 @@ resource "multica_workspace_member" "reviewer" {
   deletion_protection = true
 }
 
-resource "multica_project" "client_portal" {
-  title = "Client portal"
+resource "multica_project" "provider" {
+  title = "Provider"
 }
 
 # A guest sees only the projects it is given.
 resource "multica_workspace_member" "contractor" {
   email       = "contractor@example.com"
   role        = "guest"
-  project_ids = [multica_project.client_portal.id]
+  project_ids = [multica_project.provider.id]
 }

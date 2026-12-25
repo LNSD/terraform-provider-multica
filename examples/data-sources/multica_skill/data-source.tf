@@ -3,6 +3,10 @@ data "multica_skill" "release_notes" {
   name = "release-notes"
 }
 
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
 resource "multica_agent" "writer" {
   name       = "writer"
   runtime_id = data.multica_runtime.laptop.id

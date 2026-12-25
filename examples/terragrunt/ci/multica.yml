@@ -6,8 +6,8 @@
 # - An S3 bucket for state: repository variables TG_STATE_BUCKET and
 #   AWS_REGION (the bucket's region), credentials in AWS_* secrets, so apply
 #   on merge sees what earlier applies created. See root.hcl.
-# - The provider is not on a registry yet: the job builds it from source at
-#   PROVIDER_REF and installs it through a filesystem mirror.
+# - The provider is not published to a registry yet: the job builds it from
+#   source at PROVIDER_REF and installs it through a filesystem mirror.
 name: multica
 
 on:

@@ -16,6 +16,11 @@ Multica never returns `config`, so a change made to it outside Terraform is not 
 ## Example Usage
 
 ```terraform
+variable "docs_token" {
+  type      = string
+  sensitive = true
+}
+
 resource "multica_mcp_server" "docs" {
   name = "docs"
   config = jsonencode({

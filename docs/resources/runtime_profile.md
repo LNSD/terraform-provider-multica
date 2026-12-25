@@ -14,7 +14,7 @@ A custom runtime profile: the command a machine's daemon launches for a custom r
 
 ```terraform
 data "multica_runtime" "laptop" {
-  name = "Claude (laptop)"
+  name = "laptop"
 }
 
 resource "multica_runtime_profile" "claude_sandboxed" {

@@ -20,7 +20,7 @@ data "multica_workspace_member" "reviewer" {
   email = "reviewer@example.com"
 }
 
-resource "multica_project" "example" {
+resource "multica_project" "provider" {
   title       = "Provider"
   description = "Manage the workspace as code."
   icon        = "🧱"
@@ -74,7 +74,7 @@ In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp
 
 ```terraform
 import {
-  to = multica_project.example
+  to = multica_project.provider
   identity = {
     id = "00000000-0000-0000-0000-000000000000"
   }
@@ -92,5 +92,5 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 # Import a project by its UUID.
-terraform import multica_project.example 00000000-0000-0000-0000-000000000000
+terraform import multica_project.provider 00000000-0000-0000-0000-000000000000
 ```

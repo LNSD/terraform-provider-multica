@@ -1,8 +1,6 @@
 package provider
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"testing"
 
@@ -63,10 +61,6 @@ func TestProvider_EveryExampleDirectory_IsRegistered(t *testing.T) {
 	var examples []string
 	for _, kind := range []string{"resources", "list-resources", "data-sources"} {
 		entries, err := os.ReadDir("../../examples/" + kind)
-		// No list resource has an example yet.
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,8 +103,8 @@ func TestProviderServer_GetProviderSchema_ReportsNoError(t *testing.T) {
 	}
 }
 
-// List resources have no example directory, so
-// TestProvider_EveryExampleDirectory_IsRegistered does not cover them.
+// Every resource is adoptable through `terraform query`, unless ListResources
+// says why not.
 func TestProvider_EveryResource_HasAListResource(t *testing.T) {
 	//* Given
 	ctx := t.Context()

@@ -13,6 +13,10 @@ A saved issue view: a filter over the workspace's issues and the layout it opens
 ## Example Usage
 
 ```terraform
+resource "multica_project" "provider" {
+  title = "Provider"
+}
+
 # A shared triage list: urgent and high-priority issues nobody has picked up.
 resource "multica_issue_view" "triage" {
   name       = "Triage"
@@ -31,7 +35,7 @@ resource "multica_issue_view" "triage" {
 resource "multica_issue_view" "agent_board" {
   name          = "Agent board"
   scope_type    = "project"
-  scope_id      = multica_project.platform.id
+  scope_id      = multica_project.provider.id
   scope_variant = "agents"
   query         = jsonencode({})
   display = jsonencode({

@@ -71,7 +71,7 @@ func (p *multicaProvider) Schema(_ context.Context, _ provider.SchemaRequest, re
 				Sensitive:   true,
 			},
 			"workspace": schema.StringAttribute{
-				Description: "Workspace to manage. Falls back to the `" + envWorkspace + "` environment variable.",
+				Description: "UUID of the workspace to manage; its slug is not accepted. Falls back to the `" + envWorkspace + "` environment variable.",
 				Optional:    true,
 			},
 			"max_retries": schema.Int64Attribute{

@@ -1,3 +1,12 @@
+data "multica_runtime" "laptop" {
+  name = "laptop"
+}
+
+resource "multica_agent" "dispatcher" {
+  name       = "Dispatcher"
+  runtime_id = data.multica_runtime.laptop.id
+}
+
 resource "multica_issue_status" "human_review" {
   name     = "Human review"
   category = "started"

@@ -35,6 +35,6 @@ State is a local file under `.state/` by default. Set `TG_STATE_BUCKET` (and
 `TG_STATE_ENDPOINT` for an S3-compatible server) to keep it in S3; CI needs
 this, because each run starts on a fresh runner.
 
-The provider is not published to a registry yet. Until it is, install a build
-through a `filesystem_mirror` in your CLI configuration (`TF_CLI_CONFIG_FILE`);
-`ci/multica.yml` shows how.
+The provider is not published to the Terraform Registry or the OpenTofu
+Registry yet. Until it is, install a build through a `filesystem_mirror` in
+your CLI configuration (`TF_CLI_CONFIG_FILE`); `ci/multica.yml` shows how.
