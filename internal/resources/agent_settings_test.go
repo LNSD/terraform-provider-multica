@@ -44,9 +44,9 @@ func TestValidateStarterText_WithLabelOverLimit_NamesLabelAndLimit(t *testing.T)
 	//* Given
 	label := types.StringValue(strings.Repeat("é", 81))
 	starter := path.Root("conversation_starters").AtListIndex(1)
+	var diags diag.Diagnostics
 
 	//* When
-	var diags diag.Diagnostics
 	validateStarterText(label, starter, "label", conversationStarterLabelMaxLength, &diags)
 
 	//* Then

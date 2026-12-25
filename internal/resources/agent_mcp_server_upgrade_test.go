@@ -1,7 +1,6 @@
 package resources_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
@@ -17,7 +16,7 @@ const agentMCPServerIdentityV010 = `{
 
 func TestAgentMCPServerUpgradeIdentity_FromV010_NamesServerID(t *testing.T) {
 	//* Given
-	ctx := context.Background()
+	ctx := t.Context()
 	server, err := testProviderFactories["multica"]()
 	if err != nil {
 		t.Fatal(err)

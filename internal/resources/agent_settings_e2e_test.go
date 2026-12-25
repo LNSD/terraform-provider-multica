@@ -67,6 +67,7 @@ func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
 	})
 
 	//* Then
+	// No destroy assertion: the API archives an agent and never deletes it.
 	setState.Check(t,
 		statecheck.ExpectKnownValue("multica_agent.test", at("conversation_starters").AtSliceIndex(1).AtMapKey("label"), knownvalue.StringExact("Summarise")),
 		statecheck.ExpectKnownValue("multica_agent.test", at("service_tier"), knownvalue.StringExact("")),
@@ -82,5 +83,4 @@ func TestAccAgent_Settings_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_agent.test", at("runtime_config"), knownvalue.StringExact("{}")),
 	)
 	unsetting.Check(t, plancheck.ExpectEmptyPlan())
-	// No destroy assertion: the API archives an agent and never deletes it.
 }

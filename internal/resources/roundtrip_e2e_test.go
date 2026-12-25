@@ -61,11 +61,8 @@ resource "multica_project" "test" {
 `, runtimeID, name, text, file)
 }
 
-// testRoundTrip applies roundTripConfig with text, also written to a file,
-// then plans it again, and returns the recorded state of the apply and the
-// recorded second plan. resource.Test has destroyed everything when it
-// returns.
-func testRoundTrip(t *testing.T, label, text string) (*multicatest.State, *multicatest.Plan) {
+// roundTripCase prepares the apply and second plan and returns their recorders.
+func roundTripCase(t *testing.T, label, text string) (resource.TestCase, *multicatest.State, *multicatest.Plan) {
 	t.Helper()
 	runtimeID := requireAcceptanceEnv(t)
 	file := filepath.Join(t.TempDir(), "text.md")
@@ -75,14 +72,13 @@ func testRoundTrip(t *testing.T, label, text string) (*multicatest.State, *multi
 	config := roundTripConfig(runtimeID, testName("roundtrip-"+label), text, file)
 	applied := multicatest.NewState("applied")
 	replanned := multicatest.NewPlan("replanned")
-	resource.Test(t, resource.TestCase{
+	return resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config, ConfigStateChecks: []statecheck.StateCheck{applied.Record()}},
 			{Config: config, ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{replanned.Record()}}},
 		},
-	})
-	return applied, replanned
+	}, applied, replanned
 }
 
 // assertRoundTrip fails t unless the second plan was empty and destroy
@@ -99,9 +95,10 @@ func assertRoundTrip(t *testing.T, applied *multicatest.State, replanned *multic
 func TestAccRoundTrip_LFText_SecondPlanEmpty(t *testing.T) {
 	//* Given
 	text := "line one\nline two\n"
+	testCase, applied, replanned := roundTripCase(t, "lf", text)
 
 	//* When
-	applied, replanned := testRoundTrip(t, "lf", text)
+	resource.Test(t, testCase)
 
 	//* Then
 	assertRoundTrip(t, applied, replanned)
@@ -110,9 +107,10 @@ func TestAccRoundTrip_LFText_SecondPlanEmpty(t *testing.T) {
 func TestAccRoundTrip_CRLFText_SecondPlanEmpty(t *testing.T) {
 	//* Given
 	text := "line one\r\nline two\r\n"
+	testCase, applied, replanned := roundTripCase(t, "crlf", text)
 
 	//* When
-	applied, replanned := testRoundTrip(t, "crlf", text)
+	resource.Test(t, testCase)
 
 	//* Then
 	assertRoundTrip(t, applied, replanned)
@@ -121,9 +119,10 @@ func TestAccRoundTrip_CRLFText_SecondPlanEmpty(t *testing.T) {
 func TestAccRoundTrip_PaddedText_SecondPlanEmpty(t *testing.T) {
 	//* Given
 	text := "  padded  \n\n"
+	testCase, applied, replanned := roundTripCase(t, "padded", text)
 
 	//* When
-	applied, replanned := testRoundTrip(t, "padded", text)
+	resource.Test(t, testCase)
 
 	//* Then
 	assertRoundTrip(t, applied, replanned)

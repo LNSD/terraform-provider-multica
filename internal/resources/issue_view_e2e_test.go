@@ -190,7 +190,7 @@ func getIssueView(ctx context.Context, c *client.Client, id string) error {
 	return err
 }
 
-func TestAccIssueView_ScopeIDOnWorkspaceView_FailsThePlan(t *testing.T) {
+func TestAccIssueView_ScopeIDOnWorkspaceView_FailsPlan(t *testing.T) {
 	//* Given
 	// Multica would drop the scope_id of a workspace view.
 	config := `
@@ -215,8 +215,8 @@ resource "multica_issue_view" "test" {
 	})
 
 	//* Then
-	failed.Match(t, regexp.MustCompile("Unused scope_id"))
 	// No destroy assertion: the plan fails, so the test creates nothing.
+	failed.Match(t, regexp.MustCompile("Unused scope_id"))
 }
 
 func TestAccIssueView_Query_FindsView(t *testing.T) {

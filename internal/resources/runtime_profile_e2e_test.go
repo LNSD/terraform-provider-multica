@@ -185,7 +185,7 @@ resource "multica_runtime_profile" "test" {
 	assertDestroyed(t, vanished.recreated, "multica_runtime_profile", getRuntimeProfile)
 }
 
-func TestAccRuntimeProfile_EmptyCommandName_FailsAtPlan(t *testing.T) {
+func TestAccRuntimeProfile_EmptyCommandName_FailsPlan(t *testing.T) {
 	//* Given
 	requireServerEnv(t)
 	var failed multicatest.Errors

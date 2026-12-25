@@ -124,8 +124,8 @@ func TestAccIssueStatus_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	})
 
 	//* Then
-	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives an issue status and never deletes it.
+	vanished.assertRecreated(t)
 }
 
 func TestAccIssueStatus_ImportBuiltIn_Refuses(t *testing.T) {

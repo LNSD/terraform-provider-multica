@@ -126,8 +126,7 @@ lint:
     set -e # Exit on error
     echo "🔎 Linting code..."
     golangci-lint run ./...
-    # docs/code/tests-functions.md §2: each marker once, in order, at the
-    # test body's indent, and at least one statement under //* Then.
+    # See docs/code/tests-functions.md §2.
     go run ./tools/testphases .
 
 # Vet Go code (go vet)

@@ -73,6 +73,7 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 	})
 
 	//* Then
+	// No destroy assertion: the API archives an autopilot and never deletes it.
 	created.Check(t,
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("id"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("status"), knownvalue.StringExact("paused")),
@@ -87,7 +88,6 @@ func TestAccAutopilot_CreateUpdateImport_ConvergesWithConfig(t *testing.T) {
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("description"), knownvalue.StringExact("")),
 		statecheck.ExpectKnownValue("multica_autopilot.test", tfjsonpath.New("issue_title_template"), knownvalue.StringExact("")),
 	)
-	// No destroy assertion: the API archives an autopilot and never deletes it.
 }
 
 func TestAccAutopilot_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
@@ -107,8 +107,8 @@ func TestAccAutopilot_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	})
 
 	//* Then
-	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives an autopilot and never deletes it.
+	vanished.assertRecreated(t)
 }
 
 func TestAccAutopilot_Query_ListsLiveAndOmitsArchived(t *testing.T) {
@@ -159,8 +159,8 @@ resource "multica_autopilot" "archived" {
 	})
 
 	//* Then
-	listed.Check(t, expectFinds("multica_autopilot", idOf(&keptID), idOf(&archivedID))...)
 	// No destroy assertion: the API archives an autopilot and never deletes it.
+	listed.Check(t, expectFinds("multica_autopilot", idOf(&keptID), idOf(&archivedID))...)
 }
 
 func TestAccAutopilot_ChatTurnMovedToAnotherProject_ConvergesWithConfig(t *testing.T) {

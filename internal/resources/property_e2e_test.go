@@ -89,8 +89,8 @@ func TestAccProperty_ArchivedOutsideTerraform_IsCreatedAgain(t *testing.T) {
 	})
 
 	//* Then
-	vanished.assertRecreated(t)
 	// No destroy assertion: the API archives a property and never deletes it.
+	vanished.assertRecreated(t)
 }
 
 func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
@@ -133,7 +133,7 @@ func TestAccProperty_SelectAddRemoveOption_KeepsOptionIDs(t *testing.T) {
 	)
 }
 
-func TestAccProperty_OptionsOnTextType_FailsAtPlan(t *testing.T) {
+func TestAccProperty_OptionsOnTextType_FailsPlan(t *testing.T) {
 	//* Given
 	config := `
 resource "multica_property" "text" {
@@ -174,7 +174,7 @@ func checkPropertyArchived(ctx context.Context, id string) error {
 	return nil
 }
 
-func TestAccProperty_TypeChangeUnderSameName_FailsAtPlan(t *testing.T) {
+func TestAccProperty_TypeChangeUnderSameName_FailsPlan(t *testing.T) {
 	//* Given
 	name := testName("retype")
 	var failed multicatest.Errors

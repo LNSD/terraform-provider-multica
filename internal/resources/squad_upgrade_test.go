@@ -1,7 +1,6 @@
 package resources_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
@@ -52,7 +51,7 @@ const squadProposedV010 = `{
 
 func TestSquadPlan_WithStateFromV010_PlansNoChange(t *testing.T) {
 	//* Given
-	ctx := context.Background()
+	ctx := t.Context()
 	server, err := testProviderFactories["multica"]()
 	if err != nil {
 		t.Fatal(err)

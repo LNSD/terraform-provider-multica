@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -58,6 +59,21 @@ func TestProvider_EveryExampleDirectory_IsRegistered(t *testing.T) {
 	}
 
 	//* When
+	examples := exampleDirectories(t)
+
+	//* Then
+	if len(examples) == 0 {
+		t.Fatal("found no example directory")
+	}
+	for _, example := range examples {
+		if !registered[example] {
+			t.Errorf("examples/%s has no registered object of that name", example)
+		}
+	}
+}
+
+func exampleDirectories(t *testing.T) []string {
+	t.Helper()
 	var examples []string
 	for _, kind := range []string{"resources", "list-resources", "data-sources"} {
 		entries, err := os.ReadDir("../../examples/" + kind)
@@ -70,16 +86,7 @@ func TestProvider_EveryExampleDirectory_IsRegistered(t *testing.T) {
 			}
 		}
 	}
-
-	//* Then
-	if len(examples) == 0 {
-		t.Fatal("found no example directory")
-	}
-	for _, example := range examples {
-		if !registered[example] {
-			t.Errorf("examples/%s has no registered object of that name", example)
-		}
-	}
+	return examples
 }
 
 // The framework validates every resource, data source and list resource
@@ -122,12 +129,7 @@ func TestProvider_EveryResource_HasAListResource(t *testing.T) {
 	}
 
 	//* When
-	listed := map[string]bool{}
-	for _, newList := range p.ListResources(ctx) {
-		metadata := &resource.MetadataResponse{}
-		newList().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "multica"}, metadata)
-		listed[metadata.TypeName] = true
-	}
+	listed := listResourceNames(ctx, p)
 
 	//* Then
 	for _, newResource := range p.Resources(ctx) {
@@ -137,4 +139,14 @@ func TestProvider_EveryResource_HasAListResource(t *testing.T) {
 			t.Errorf("resource %s has no list resource, want one", metadata.TypeName)
 		}
 	}
+}
+
+func listResourceNames(ctx context.Context, p *multicaProvider) map[string]bool {
+	listed := map[string]bool{}
+	for _, newList := range p.ListResources(ctx) {
+		metadata := &resource.MetadataResponse{}
+		newList().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "multica"}, metadata)
+		listed[metadata.TypeName] = true
+	}
+	return listed
 }

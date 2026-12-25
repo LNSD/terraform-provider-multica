@@ -17,7 +17,7 @@ what should happen. Each segment is `MixedCaps`. The expectation is the segment 
 what makes the CI line legible: `TestReadAgent_With404` says something about 404s broke, not what.
 
 The condition is left out only when the unit takes no input that varies between cases. The word "Test" never
-appears again after the prefix.
+appears again after the prefix. Use `FailsPlan` when the expected outcome is a failed plan.
 
 ```go
 // ❌ Bad — the CI line names a topic, not a broken promise
@@ -112,7 +112,8 @@ resource.Test(t, resource.TestCase{
 failed.Match(t, regexp.MustCompile("No member found"))
 ```
 
-`just lint` fails on a marker out of place or inside a string, and on an empty `//* Then`.
+`just lint` rejects misplaced markers, marker lines inside strings, a `//* When` with anything other than
+one statement, and an empty `//* Then`.
 
 ## 3. One Behaviour Per Test
 

@@ -53,16 +53,21 @@ func TestSchemas_SensitiveAttributes_KeepBaseType(t *testing.T) {
 	}
 
 	//* When
-	var violations []string
-	for owner, schema := range schemas {
-		violations = append(violations, selfValidatingSensitive(ctx, owner, reflect.ValueOf(schema))...)
-	}
+	violations := sensitiveSchemaViolations(ctx, schemas)
 
 	//* Then
 	sort.Strings(violations)
 	for _, violation := range violations {
 		t.Errorf("%s is Sensitive but its type validates itself and may quote the value; keep the base type (docs/code/tf-attrs-sensitive.md)", violation)
 	}
+}
+
+func sensitiveSchemaViolations(ctx context.Context, schemas map[string]any) []string {
+	var violations []string
+	for owner, schema := range schemas {
+		violations = append(violations, selfValidatingSensitive(ctx, owner, reflect.ValueOf(schema))...)
+	}
+	return violations
 }
 
 // selfValidatingSensitive returns the paths of the Sensitive attributes

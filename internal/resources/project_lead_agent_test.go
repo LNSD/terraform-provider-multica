@@ -34,7 +34,7 @@ resource "multica_project" "test" {
 	assertNoWrites(t, server)
 }
 
-func TestProjectPlan_CheckinEnabledWithFeatureFlagOff_Fails(t *testing.T) {
+func TestProjectPlan_CheckinEnabledWithFeatureFlagOff_FailsPlan(t *testing.T) {
 	//* Given
 	startFakeWithFlagOff(t)
 	var failed multicatest.Errors
@@ -56,7 +56,7 @@ resource "multica_project" "test" {
 	failed.Match(t, regexp.MustCompile(`checkin_enabled\s+needs\s+the\s+server's\s+multica_v1`))
 }
 
-func TestProjectPlan_CheckinIntervalWithFeatureFlagOff_Fails(t *testing.T) {
+func TestProjectPlan_CheckinIntervalWithFeatureFlagOff_FailsPlan(t *testing.T) {
 	//* Given
 	startFakeWithFlagOff(t)
 	var failed multicatest.Errors
@@ -98,7 +98,7 @@ func assertNoWrites(t *testing.T, server *multicatest.Server) {
 	}
 }
 
-func TestProjectPlan_CheckinWithoutLeadAgent_Fails(t *testing.T) {
+func TestProjectPlan_CheckinWithoutLeadAgent_FailsPlan(t *testing.T) {
 	//* Given
 	server := startFakeMultica(t)
 	server.AnswerJSON("GET /api/workspaces/"+fakeWorkspaceID, http.StatusOK,
