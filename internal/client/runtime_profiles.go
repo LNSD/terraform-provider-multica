@@ -129,7 +129,11 @@ func (s *RuntimeProfilesService) Create(ctx context.Context, request CreateRunti
 	return &profile, nil
 }
 
-// Update changes the non-nil fields of request and returns the profile.
+// Update changes the non-nil fields of request and returns the profile. A
+// display name already in use is a 409. From v0.19.0 the server also answers
+// 409, with code runtime_delete_busy, when another operation holds the
+// profile's runtimes, but only to a request that changes the machine, which
+// UpdateRuntimeProfileRequest cannot.
 //
 // PATCH /api/workspaces/{id}/runtime-profiles/{profileId}
 //
@@ -143,8 +147,10 @@ func (s *RuntimeProfilesService) Update(ctx context.Context, id RuntimeProfileID
 }
 
 // Delete removes the profile and the runtimes registered from it. It is a
-// 409, naming the agents, while active agents are bound to those runtimes. An
-// unknown ID is a 404 (IsNotFound).
+// 409, naming the agents, while active agents are bound to those runtimes.
+// From v0.19.0 it is also a 409, with code runtime_delete_busy, while another
+// operation holds those runtimes; a later attempt can succeed. An unknown ID
+// is a 404 (IsNotFound).
 //
 // DELETE /api/workspaces/{id}/runtime-profiles/{profileId}
 //
