@@ -99,7 +99,6 @@ test-acceptance-server-start VERSION="":
       pgvector/pgvector:pg17 > /dev/null
     # APP_ENV=test enables the fixed verification code used to sign in.
     # The Composio flag lets the server store an agent's toolkit allow-list.
-    # The Multica 1.0 flag lets it store a project's Lead Agent and check-in.
     docker run -d --name "$run-backend" --label "$label" \
       --network "$run" -p 127.0.0.1::8080 \
       -e DATABASE_URL='postgres://multica:multica@postgres:5432/multica?sslmode=disable' \
@@ -107,7 +106,6 @@ test-acceptance-server-start VERSION="":
       -e APP_ENV=test \
       -e MULTICA_DEV_VERIFICATION_CODE=888888 \
       -e FF_COMPOSIO_MCP_APPS=true \
-      -e FF_MULTICA_V1=true \
       "ghcr.io/multica-ai/multica-backend:$version" > /dev/null
     server="http://$(docker port "$run-backend" 8080/tcp)"
 
