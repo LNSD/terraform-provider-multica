@@ -11,8 +11,9 @@ import (
 )
 
 // ProjectLeadAgentSince is the release that added a project's Lead Agent and
-// check-in, Workspace.FeatureFlags and AutopilotChatTurn. The server accepts
-// them only while [FeatureMulticaV1] is on.
+// check-in, Workspace.FeatureFlags and AutopilotChatTurn. Before
+// v0.19.2 the server accepts them only while [FeatureMulticaV1] or
+// [FeatureNewProject] is on.
 var ProjectLeadAgentSince = version.Must(version.NewVersion("v0.17.1"))
 
 // ProjectStatus is where a project stands.

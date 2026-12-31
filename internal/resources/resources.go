@@ -172,11 +172,12 @@ func checkStateWorkspace(c *client.Client, stateID types.String, kind string, di
 
 // multicaV1Requirement is what checkMulticaV1Supported demands of the server,
 // for the descriptions of the attributes it checks.
-var multicaV1Requirement = fmt.Sprintf("Multica %s or later with the `%s` feature flag on",
-	client.ProjectLeadAgentSince.Original(), client.FeatureMulticaV1)
+var multicaV1Requirement = fmt.Sprintf("Multica %s or later. Before v0.19.2, the server must also have the `%s` feature flag on, or `%s` from v0.18.0",
+	client.ProjectLeadAgentSince.Original(), client.FeatureMulticaV1, client.FeatureNewProject)
 
 // multicaV1Setting is a configured value the server accepts only from
-// client.ProjectLeadAgentSince on, with its multica_v1 flag on.
+// client.ProjectLeadAgentSince on, and before v0.19.2 only with its
+// multica_v1 or new_project flag on.
 type multicaV1Setting struct {
 	attribute path.Path
 	// name is how a diagnostic names the setting, such as lead_agent_id.
@@ -184,8 +185,9 @@ type multicaV1Setting struct {
 }
 
 // checkMulticaV1Supported rejects settings, those the configuration sets,
-// on a server that is too old for them or has multica_v1 off. Without it the
-// apply would fail halfway. It asks the server only when there are any.
+// on a server that is too old for them or has both multica_v1 and new_project
+// off. Without it the apply would fail halfway. It asks the server only when
+// there are any.
 func checkMulticaV1Supported(ctx context.Context, c *client.Client, settings []multicaV1Setting, diags *diag.Diagnostics) {
 	// A nil client is an unconfigured provider.
 	if c == nil || len(settings) == 0 {
@@ -210,16 +212,19 @@ func checkMulticaV1Supported(ctx context.Context, c *client.Client, settings []m
 		)
 		return
 	}
-	if workspace.FeatureFlags[client.FeatureMulticaV1] {
+	// From v0.19.2 the server needs no flag and always reports new_project on.
+	if workspace.FeatureFlags[client.FeatureMulticaV1] || workspace.FeatureFlags[client.FeatureNewProject] {
 		return
 	}
 	for _, setting := range settings {
 		diags.AddAttributeError(
 			setting.attribute,
 			"Attribute needs a Multica feature flag",
-			fmt.Sprintf("%s needs the server's %s feature flag, which is off for this workspace. "+
-				"Enable it on the server (FF_MULTICA_V1=true when self-hosted) or remove the attribute.",
-				setting.name, client.FeatureMulticaV1),
+			fmt.Sprintf("%s needs a server feature flag that is off for this workspace. "+
+				"Upgrade the server to Multica v0.19.2 or later, which needs no flag, "+
+				"enable %s or, from v0.18.0, %s on the server (FF_MULTICA_V1=true or FF_NEW_PROJECT=true when self-hosted), "+
+				"or remove the attribute.",
+				setting.name, client.FeatureMulticaV1, client.FeatureNewProject),
 		)
 	}
 }

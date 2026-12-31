@@ -11,10 +11,17 @@ import (
 	"strings"
 )
 
-// FeatureMulticaV1 is the key in Workspace.FeatureFlags of the flag that
-// gates a project's Lead Agent and check-in, and AutopilotChatTurn. It is off
-// by default.
-const FeatureMulticaV1 = "multica_v1"
+// Keys in Workspace.FeatureFlags. Before v0.19.2 the server accepts a
+// project's Lead Agent and check-in, and AutopilotChatTurn, only while one of
+// them is on. From v0.19.2 it always accepts them.
+const (
+	// FeatureMulticaV1 is off by default. From v0.19.2 it no longer gates
+	// anything the client uses.
+	FeatureMulticaV1 = "multica_v1"
+	// FeatureNewProject is sent from v0.18.0 on. It is off by default before
+	// v0.19.2, and always on from then.
+	FeatureNewProject = "new_project"
+)
 
 // Other keys of the workspace settings document.
 const (
@@ -98,7 +105,7 @@ type Workspace struct {
 	// IsServedAvatarURLFor.
 	AvatarURL *string `json:"avatar_url"`
 	// FeatureFlags says which gated features the server has on for the
-	// workspace, by key, such as FeatureMulticaV1.
+	// workspace, by key: FeatureMulticaV1 and FeatureNewProject.
 	//
 	//upstream:since v0.17.1
 	FeatureFlags map[string]bool `json:"feature_flags"`
